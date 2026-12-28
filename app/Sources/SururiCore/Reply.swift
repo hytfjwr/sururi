@@ -1,0 +1,41 @@
+/// The text that is shown inline, not yet committed.
+public struct Marked: Equatable, Sendable {
+    public enum Style: Equatable, Sendable {
+        /// Kana as they are typed.
+        case typing
+        /// A phrase of a conversion.
+        case phrase
+        /// What the next keys are about.
+        case focused
+    }
+
+    public struct Segment: Equatable, Sendable {
+        public var text: String
+        public var style: Style
+    }
+
+    public var segments: [Segment] = []
+    /// From the start, in UTF-16 units.
+    public var cursor = 0
+}
+
+/// The window of choices.
+public enum Panel: Sendable {
+    case hidden
+    case suggestions(ChoiceList, selected: Int?)
+    case candidates(ChoiceList, selected: Int)
+}
+
+/// What the app layer has to do after a key.
+public struct Reply: Sendable {
+    /// False: the app gets the key.
+    public var handled = true
+    /// Text to insert, before `marked` is shown.
+    public var commit = ""
+    public var marked = Marked()
+    public var panel = Panel.hidden
+    /// Records of the history for this commit.
+    public var rows: [UInt8] = []
+    /// A switch of the input mode to make.
+    public var mode: InputMode?
+}

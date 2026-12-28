@@ -1,0 +1,79 @@
+/// A reading cut into phrases, and what the person has picked for each.
+struct Conversion {
+    struct Clause {
+        var start: Int
+        var length: Int
+        var choices: ChoiceList
+        var selected = 0
+        /// A function key's way of writing, which replaces the candidate that is selected.
+        var form: (form: Form, text: String)?
+
+        var range: Range<Int> { start..<start + length }
+        var text: String { form?.text ?? choices.candidate(selected).string }
+
+        /// What a commit writes for this phrase.
+        func candidate(_ reading: Reading) -> Candidate {
+            guard let form else { return choices.candidate(selected) }
+            return Candidate.plain(Array(reading.codes[range]), form.text)
+        }
+    }
+
+    let reading: Reading
+    var clauses: [Clause]
+    var focus = 0
+    var showsPanel = false
+
+    var marked: Marked {
+        var marked = Marked()
+        for (i, clause) in clauses.enumerated() {
+            let text = clause.text
+            if i < focus { marked.cursor += text.utf16.count }
+            marked.segments.append(.init(text: text, style: i == focus ? .focused : .phrase))
+        }
+        return marked
+    }
+
+    var panel: Panel {
+        showsPanel ? .candidates(clauses[focus].choices, selected: clauses[focus].selected) : .hidden
+    }
+
+    /// Moves to another candidate of the focused phrase and shows them. Leaving a form starts at
+    /// the first.
+    mutating func turn(by delta: Int, wraps: Bool) {
+        showsPanel = true
+        var clause = clauses[focus]
+        let count = clause.choices.count
+        if clause.form != nil {
+            clause.form = nil
+            clause.selected = 0
+        } else if wraps {
+            clause.selected = (clause.selected + delta % count + count) % count
+        } else {
+            clause.selected = min(max(clause.selected + delta, 0), count - 1)
+        }
+        clauses[focus] = clause
+    }
+
+    mutating func focus(on index: Int) {
+        focus = (index + clauses.count) % clauses.count
+        showsPanel = false
+    }
+
+    /// Picks the candidate with a number on the page that is shown, and goes on.
+    mutating func pick(_ number: Int) {
+        let index = clauses[focus].selected / 9 * 9 + number - 1
+        if index >= clauses[focus].choices.count { return }
+        clauses[focus].selected = index
+        showsPanel = false
+        if focus + 1 < clauses.count { focus += 1 }
+    }
+}
+
+extension Candidate {
+    /// Text that no word of the dictionary stands behind: one phrase without particles.
+    static func plain(_ reading: [UInt8], _ text: String) -> Candidate {
+        let text = Array(text.utf8)
+        let part = Part(reading: reading.count, readingHead: reading.count, text: text.count, textHead: text.count)
+        return Candidate(isCorrection: false, isUsed: false, rightID: 0, parts: [part], reading: reading, text: text)
+    }
+}

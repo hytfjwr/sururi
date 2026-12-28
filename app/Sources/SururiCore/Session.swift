@@ -1,0 +1,110 @@
+/// One input context: it takes keys and says what to show and what to commit. It lives on the main
+/// thread. It reads no file and no clock of its own.
+public final class Session {
+    enum Stage {
+        case empty
+        case composing
+        /// A suggestion is selected.
+        case choosing(Int)
+        case converting(Conversion)
+    }
+
+    let dictionary: DictionaryFile
+    let now: () -> UInt32
+
+    public var past = Past.none
+    public var settings = Settings()
+    public var mode = InputMode.hiragana
+    /// A password field: nothing is suggested or recorded.
+    public var isPrivate = false {
+        didSet { if isPrivate { front = .none } }
+    }
+    /// False in an excluded app or while paused: nothing is recorded.
+    public var records = true
+
+    var stage = Stage.empty
+    var composition: Composition
+    var suggestions = ChoiceList([])
+    /// The phrase in front of the input.
+    var front = Front.none
+    /// When the last record was written, if the next one may go on with its sentence.
+    var openSentence: UInt32?
+
+    public init(dictionary: DictionaryFile, now: @escaping () -> UInt32) {
+        self.dictionary = dictionary
+        self.now = now
+        composition = Composition(dictionary)
+    }
+
+    public func handle(_ key: KeyPress) -> Reply {
+        var reply = Reply()
+        var key = key.normalized
+        if case .empty = stage {
+            idle(key, &reply)
+        } else {
+            if key.control {
+                guard let alias = key.alias else { return shown(reply) }
+                key = alias
+            }
+            switch stage {
+            case .empty: break
+            case .composing: composing(key, &reply)
+            case .choosing(let selected): choosing(selected, key, &reply)
+            case .converting(let conversion): converting(conversion, key, &reply)
+            }
+        }
+        return shown(reply)
+    }
+
+    /// Focus is lost: commits what is shown.
+    public func commit() -> Reply {
+        var reply = Reply()
+        commitAll(&reply)
+        return shown(reply)
+    }
+
+    /// Discards what is being typed.
+    public func cancel() -> Reply {
+        discard()
+        return shown(Reply())
+    }
+
+    /// The cursor moved elsewhere: the text in front is no longer what was committed.
+    public func breakContext() {
+        front = .none
+        openSentence = nil
+    }
+
+    /// Ends the composition without committing it.
+    func discard() {
+        stage = .empty
+        composition = Composition(dictionary)
+        suggestions = ChoiceList([])
+    }
+
+    func switchMode(_ new: InputMode, _ reply: inout Reply) {
+        mode = new
+        reply.mode = new
+    }
+
+    /// Adds what is on the screen now.
+    private func shown(_ reply: Reply) -> Reply {
+        var reply = reply
+        switch stage {
+        case .empty:
+            break
+        case .composing:
+            let display = composition.display(settings.width, katakana: mode == .katakana)
+            reply.marked = Marked(segments: [.init(text: display.text, style: .typing)], cursor: display.cursor)
+            if !suggestions.isEmpty { reply.panel = .suggestions(suggestions, selected: nil) }
+        case .choosing(let selected):
+            let text = suggestions.candidate(selected).string
+            reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
+            reply.panel = .suggestions(suggestions, selected: selected)
+        case .converting(let conversion):
+            reply.marked = conversion.marked
+            reply.panel = conversion.panel
+        }
+        return reply
+    }
+}

@@ -1,0 +1,162 @@
+import SururiCore
+import Testing
+
+@Suite struct CompositionTests {
+    @Test(arguments: [
+        ("kya", "きゃ"), ("nn", "ん"), ("nka", "んか"), ("kka", "っか"), ("ltu", "っ"), ("xtu", "っ"),
+        ("-", "ー"), ("kyouha", "きょうは"), ("n", "ｎ"), ("k", "ｋ"), ("sh", "ｓｈ"), ("k1", "k1"),
+    ])
+    func romaji(keys: String, text: String) {
+        #expect(shown(keys) == text)
+    }
+
+    @Test func pendingKeysAreCommittedAsTheyWouldEnd() {
+        #expect(committed("n<enter>") == "ん")
+        #expect(committed("k<enter>") == "k")
+        #expect(committed("kan<enter>") == "かん")
+    }
+
+    @Test(arguments: [
+        ("sh<bs>", "ｓ"), ("sh<bs><bs>", ""), ("kak<bs>", "か"), ("kya<bs>", "き"), ("nka<bs>", "ん"),
+        ("kka<bs>", "っ"), ("kya<bs><bs>", ""), ("aiu<left><bs>", "あう"), ("aiu<home><del>", "いう"),
+        ("aiu<left><left>e", "あえいう"), ("aiu<home>ka<end>o", "かあいうお"), ("kya<left><del>", "き"),
+        ("kya<left><bs>", "ゃ"), ("k<left>a", "あk"), ("aiu<left><right>e", "あいうえ"),
+    ])
+    func editing(keys: String, text: String) {
+        #expect(shown(keys) == text)
+    }
+
+    /// The keys that are left behind spell what is left, which F10 shows.
+    @Test(arguments: [
+        ("kya<bs>", "ki"), ("nka<bs>", "nn"), ("kya<left><del>", "ki"), ("kya<left><bs>", "xya"),
+        ("kan<left><right><bs>a", "kaa"), ("nka<left>a", "nnaka"), ("kka<bs>", "ltu"),
+    ])
+    func keysFollowAnEdit(keys: String, typed: String) {
+        let t = Typist()
+        t.type(keys + "<f10>")
+        #expect(t.marked == typed || (typed == "ltu" && ["xtu", "ltsu", "xtsu"].contains(t.marked)))
+    }
+
+    @Test func theCursorIsCountedInUTF16() {
+        let t = Typist()
+        t.type("aiu<left>")
+        #expect(t.reply.marked.cursor == 2)
+        t.type("k")
+        #expect(t.marked == "あいｋう" && t.reply.marked.cursor == 3)
+        t.type("<home>")
+        #expect(t.reply.marked.cursor == 0)
+    }
+
+    @Test func deletingEverythingEndsTheComposition() {
+        let t = Typist()
+        t.type("a<bs>")
+        #expect(t.marked.isEmpty && t.isHidden && t.reply.handled)
+        t.type("<bs>")
+        #expect(!t.reply.handled)
+        t.type("a<left><del>")
+        #expect(t.marked.isEmpty && t.reply.handled)
+    }
+
+    @Test(arguments: [
+        ("3.14", "3.14"), ("1,000", "1,000"), ("10.", "10。"), ("03-1234", "03-1234"), ("a-1", "あー1"),
+        ("3.a", "3。あ"), ("Google", "Google"), ("Wi-Fi", "Wi-Fi"), ("kyouhaGoogle", "きょうはGoogle"),
+        ("kA", "kA"), ("sugoi!", "すごい！"), ("(", "（"), ("(warai)", "（わらい）"), ("100%", "100%"),
+        ("10:30", "10:30"), ("sugoi!?", "すごい！？"),
+    ])
+    func numbersLiteralsAndWidth(keys: String, text: String) {
+        #expect(committed(keys + "<enter>") == text)
+    }
+
+    @Test func widthSettings() {
+        let t = Typist()
+        t.session.settings.width = .init(digits: .full, symbols: .half)
+        t.type("100%sugoi!<enter>")
+        #expect(t.committed == "１００%すごい!")
+        t.type("(1)<enter>")
+        #expect(t.committed.hasSuffix("(１)"))
+    }
+
+    @Test func literalInputEndsWithTheComposition() {
+        #expect(committed("A-,.<enter>ka<enter>") == "A-,.か")
+    }
+
+    @Test func katakanaMode() {
+        let t = Typist()
+        t.session.mode = .katakana
+        t.type("ra-men!")
+        #expect(t.marked == "ラーメン！")
+        t.type("<kana>")
+        #expect(t.marked == "らーめん！" && t.reply.mode == .hiragana && t.session.mode == .hiragana)
+    }
+
+    @Test func spacesOutsideOfAComposition() {
+        let t = Typist()
+        t.type("<space>")
+        #expect(t.committed == "\u{3000}" && t.reply.handled && t.reply.rows.isEmpty)
+        t.type("<S-space>")
+        #expect(!t.reply.handled && t.reply.commit.isEmpty)
+        t.session.settings.fullWidthSpace = false
+        t.type("<space>")
+        #expect(!t.reply.handled)
+        t.type("<S-space>")
+        #expect(t.reply.commit == "\u{3000}")
+    }
+
+    @Test func keysThatAreNotTaken() {
+        let t = Typist()
+        for key in ["<enter>", "<left>", "<tab>", "<esc>", "<del>", "<pgup>", "<other>", "<C-h>", "<f7>"] {
+            t.type(key)
+            #expect(!t.reply.handled, "\(key)")
+        }
+        t.type("<eisu>")
+        #expect(t.reply.handled && t.reply.mode == .roman)
+        t.type("a<space>")
+        #expect(!t.reply.handled && t.marked.isEmpty)
+        t.type("<kana>a")
+        #expect(t.marked == "あ")
+    }
+
+    @Test func controlShortcuts() {
+        #expect(shown("aiu<C-h>") == "あい")
+        #expect(shown("aiu<C-b><C-d>") == "あい")
+        #expect(shown("aiu<C-a><C-f>e") == "あえいう")
+        #expect(committed("aiu<C-m>") == "あいう")
+        #expect(shown("aiu<C-g>") == "")
+        #expect(shown("aiu<C-k>") == "アイウ")
+        let t = Typist()
+        t.type("a<C-z>")
+        #expect(t.marked == "あ" && t.reply.handled)
+    }
+
+    @Test func otherKeysWhileTyping() {
+        let t = Typist()
+        t.type("a<up><pgdn><other><kana>")
+        #expect(t.marked == "あ" && t.reply.handled)
+        t.type("<eisu>")
+        #expect(t.committed == "あ" && t.reply.mode == .roman && t.marked.isEmpty)
+    }
+
+    @Test func focusLostAndCancel() {
+        let t = Typist()
+        t.type("aiu")
+        t.take(t.session.commit())
+        #expect(t.committed == "あいう" && t.marked.isEmpty)
+        t.type("aiu")
+        t.take(t.session.cancel())
+        #expect(t.committed == "あいう" && t.marked.isEmpty)
+        #expect(t.take(t.session.commit()).commit.isEmpty)
+    }
+
+    @Test func aLongReadingIsNeverLost() {
+        let kana = String(repeating: "ka", count: 300)
+        let text = String(repeating: "か", count: 300)
+        #expect(committed(kana + "<enter>") == text)
+        let t = Typist()
+        t.type(kana + "<space>")
+        #expect(t.marked == text)
+        t.type("<space>")
+        #expect(t.marked == String(repeating: "カ", count: 300))
+        t.type("<enter>")
+        #expect(t.committed == String(repeating: "カ", count: 300) && t.rows.isEmpty)
+    }
+}

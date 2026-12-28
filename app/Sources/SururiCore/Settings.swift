@@ -1,0 +1,15 @@
+/// What the keys are turned into.
+public enum InputMode: Equatable, Sendable {
+    case hiragana, katakana, roman
+}
+
+/// What the person has set.
+public struct Settings: Equatable, Sendable {
+    public var width = WidthRule()
+    /// Suggest while typing.
+    public var suggests = true
+    /// A space outside of a composition is full width; shift gives the other one.
+    public var fullWidthSpace = true
+
+    public init() {}
+}

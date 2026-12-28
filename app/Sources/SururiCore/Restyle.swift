@@ -1,0 +1,86 @@
+/// Gives the ASCII characters of candidates the width that they have in the reading. What the person
+/// has used before stays as it was.
+enum Restyle {
+    /// A candidate with its characters mapped. Heads and tails are mapped one by one, so that the
+    /// lengths of the parts stay right.
+    static func map(_ candidate: Candidate, _ table: [Unicode.Scalar: Unicode.Scalar]) -> Candidate {
+        if table.isEmpty || candidate.isUsed { return candidate }
+        func mapped(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
+            var out = String.UnicodeScalarView()
+            for s in String(decoding: bytes, as: UTF8.self).unicodeScalars { out.append(table[s] ?? s) }
+            return Array(String(out).utf8)
+        }
+        var result = candidate
+        var text: [UInt8] = []
+        var at = 0
+        for (i, part) in candidate.parts.enumerated() {
+            let head = mapped(candidate.text[at..<at + part.textHead])
+            let tail = mapped(candidate.text[at + part.textHead..<at + part.text])
+            text += head + tail
+            result.parts[i].textHead = head.count
+            result.parts[i].text = head.count + tail.count
+            at += part.text
+        }
+        result.text = text
+        return result
+    }
+
+    /// The digits and symbols that are full width everywhere in this part of the reading.
+    static func widths(_ reading: Reading, _ range: Range<Int>) -> [Unicode.Scalar: Unicode.Scalar] {
+        var table: [Unicode.Scalar: Unicode.Scalar] = [:]
+        var half: Set<UInt8> = []
+        for i in range where reading.codes[i] < 0x80 {
+            let code = reading.codes[i]
+            if reading.full[i] { table[Unicode.Scalar(code)] = Ascii.fullWidth(code) } else { half.insert(code) }
+        }
+        for code in half { table[Unicode.Scalar(code)] = nil }
+        return table
+    }
+
+    /// Suggestions, each in the widths of its own reading.
+    static func suggestions(_ candidates: Candidates, rule: WidthRule, literal: Bool) -> [Candidate] {
+        candidates.map { candidate in
+            let reading = Reading(candidate.reading, rule: rule, literal: literal)
+            return map(candidate, widths(reading, 0..<reading.count))
+        }
+    }
+
+    /// The candidates of a phrase that has ASCII in its reading: in the widths of the reading,
+    /// without the duplicates this makes, and with the first one in half and in full width.
+    static func phrase(_ candidates: Candidates, _ reading: Reading, _ range: Range<Int>) -> [Candidate] {
+        let table = widths(reading, range)
+        var list: [Candidate] = []
+        var places: [[UInt8]: Int] = [:]
+        for candidate in candidates {
+            let styled = map(candidate, table)
+            if let place = places[styled.text] {
+                list[place].isUsed = list[place].isUsed || styled.isUsed
+            } else {
+                places[styled.text] = list.count
+                list.append(styled)
+            }
+        }
+        guard let first = list.first else { return list }
+
+        var half: [Unicode.Scalar: Unicode.Scalar] = [:]
+        var full: [Unicode.Scalar: Unicode.Scalar] = [:]
+        for code in reading.codes[range] where code < 0x80 {
+            half[Ascii.fullWidth(code)] = Unicode.Scalar(code)
+            full[Unicode.Scalar(code)] = Ascii.fullWidth(code)
+        }
+        func plain(_ candidate: Candidate) -> Candidate {
+            var candidate = candidate
+            candidate.isUsed = false
+            return candidate
+        }
+        var place = reading.codes[range].allSatisfy { $0 < 0x80 } ? 1 : list.count
+        for table in [half, full] {
+            let variant = map(plain(first), table)
+            if places[variant.text] != nil { continue }
+            places[variant.text] = place
+            list.insert(variant, at: place)
+            place += 1
+        }
+        return list
+    }
+}
