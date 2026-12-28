@@ -37,8 +37,8 @@ Sururi works out from the keys which parts are which.
 | `README.mdwonaosita` | README.mdを直した | fixed README.md |
 | `siryouhahttps://example.com/kaigiwomite.` | 資料はhttps:<!-- -->//example.com/kaigiを見て。 | for the material, see https://… |
 
-Some English words, such as `demo` and `node`, are also valid Japanese syllables, and Sururi can take them the wrong way.
-The plain letters are always among the choices, so you can still pick them.
+The keys you pressed are always among the choices as plain letters.
+Pick them there when a word that can also be read as Japanese, such as `demo` or `node`, comes out as kana.
 
 ## Suggestions, and a second look at typos
 
@@ -59,7 +59,7 @@ Choose 履歴を探す… in the input menu to find a sentence and paste it agai
 - **Some things are never recorded:** passwords, and anything typed in the apps you exclude. You can also pause recording from the input menu.
 - **You can delete it:** one sentence, a period, or everything. You also choose how much is kept, and for how long.
 
-It cannot fully protect you from other programs that run under your own account, because the history has to be readable in memory while Sururi is working.
+[The design (in Japanese)](docs/design.md#履歴の保護) explains how the history is protected, and where that protection ends.
 
 ## Measurements
 
@@ -145,8 +145,7 @@ To delete the history as well, do that first: in the settings under 履歴 (hist
 | F6–F10 | Turn into hiragana, katakana, half-width katakana, full-width letters, half-width letters |
 | Esc | Undo the conversion; press again to clear what you typed |
 
-The keys you pressed are always among the choices as plain letters.
-Control shortcuts work too, such as Control + H to delete a character and Control + J for hiragana.
+Control shortcuts work, such as Control + H to delete a character and Control + J for hiragana.
 
 The history search, the switch for recording and the settings are in the input menu in the menu bar.
 
