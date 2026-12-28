@@ -3,7 +3,7 @@ import SururiCore
 import Testing
 
 /// Sentences that mix both languages, typed key by key as a person does. How well they are told apart
-/// on a larger scale is measured by tools/check-english.sh.
+/// on a larger scale is measured by tools/check-quality.sh.
 @Suite struct MixedTextTests {
     struct Sentence {
         var keys: String
