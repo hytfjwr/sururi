@@ -35,6 +35,12 @@ final class DeletePeriodSheet: NSViewController {
         }
     }
 
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        // An update must be able to end the process.
+        view.window?.preventsApplicationTerminationWhenModal = false
+    }
+
     override func loadView() {
         choice.show(Self.titles, selected: 0)
         choice.onChoose = { [weak self] _ in self?.update() }

@@ -103,11 +103,12 @@ extension Generation {
         while at < data.count {
             guard let entry = JournalEntry.next(data, from: at, key, number: number) else {
                 stale = true
-                // Nothing more can be read. What does not even have a length is a torn write.
+                // Nothing more can be read. What a torn write has left is no damage.
                 while let next = JournalEntry.end(data, at: at) {
                     if number >= end { damaged += 1 }
                     (at, number) = (next, number + 1)
                 }
+                if number >= end, JournalEntry.isDamaged(data, at: at) { damaged += 1 }
                 break
             }
             if entry.start > at { stale = true }

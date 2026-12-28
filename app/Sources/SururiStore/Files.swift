@@ -4,6 +4,8 @@ import Foundation
 public enum StoreError: Error, Equatable {
     /// The history on disk cannot be opened. Only `deleteAll` helps.
     case unreadable
+    /// Its key cannot be used now.
+    case locked
     /// Something went wrong that says nothing about the files, or a system call failed.
     case failed
     /// Another process has the history.

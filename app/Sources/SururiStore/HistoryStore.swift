@@ -13,6 +13,9 @@ public final class HistoryStore: Sendable {
         /// The files or their key are not as they should be. Nothing is deleted or written until
         /// the person decides on `deleteAll`.
         case unreadable
+        /// The key is there, but the system does not give it out: the person may have said no. It is
+        /// tried again when they want to see the history, and before the process ends.
+        case locked
         /// Loading, saving or keeping to the limits failed. It is tried again.
         case failed
         /// Another process has the history. Nothing is read or written before that ends.
@@ -55,8 +58,8 @@ public final class HistoryStore: Sendable {
         var loaded = false
         /// Why it did not work. Nothing is written then.
         var problem: StoreError?
-        /// When loading, or making the first files, was tried.
-        var lastTry: UInt32 = 0
+        /// When loading, or making the first files, was tried. Nil lets the next try come at once.
+        var lastTry: UInt32?
         /// Nil until there is something to write.
         var generation: Generation?
         /// Rows that are not written yet.
@@ -69,6 +72,8 @@ public final class HistoryStore: Sendable {
         var syncScheduled = false
         var limitsApplied: UInt32 = 0
         var limitsFailed = false
+        /// The person has set them, and they have not been kept to since.
+        var limitsAreNew = false
         /// Keys, and the files of each, that are of no use any more and could not be removed yet.
         var leftovers: Set<[UInt8]> = []
         var lastCleaning: UInt32 = 0
@@ -124,8 +129,9 @@ public final class HistoryStore: Sendable {
         set {
             shared.withLock { $0.limits = newValue }
             queue.async {
+                self.disk.limitsAreNew = true
                 guard self.disk.loaded else { return }
-                self.applyLimits(areNew: true)
+                self.applyLimits()
                 self.report()
             }
         }
@@ -150,11 +156,22 @@ public final class HistoryStore: Sendable {
         set { shared.withLock { $0.onChange = newValue } }
     }
 
-    /// Returns once everything added before is on disk.
-    public func flush() async {
+    /// Returns once everything added before is on disk, as far as that is possible.
+    public func flush() async { await flush(isLast: false) }
+
+    /// The same before the process ends. What did not work before is tried once more, whatever the
+    /// reason was and however short a time ago, because what is not written now is lost.
+    public func close() async { await flush(isLast: true) }
+
+    private func flush(isLast: Bool) async {
         await withCheckedContinuation { continuation in
             queue.async(qos: .userInitiated, flags: .enforceQoS) {
-                self.ensureLoaded()
+                if isLast, !self.disk.unsaved.isEmpty {
+                    self.disk.lastTry = nil
+                    self.ensureLoaded(isWanted: true, patience: Self.patience)
+                } else {
+                    self.ensureLoaded()
+                }
                 self.save()
                 try? self.disk.generation?.syncJournal()
                 self.report()
@@ -163,16 +180,17 @@ public final class HistoryStore: Sendable {
         }
     }
 
-    /// The matching sentences, newest first. If there are none because the history could not be
-    /// loaded, it throws the reason.
+    /// The matching sentences, newest first. If the history could not be loaded, only those that wait to
+    /// be saved can be found, and the result has the reason. If there are none, it is thrown.
     public func search(_ query: SearchQuery, limit: Int) async throws -> SearchResult {
         let (snapshot, problem) = try await onQueue {
             self.ensureLoaded(isWanted: true)
             return (try self.snapshot(), self.disk.problem)
         }
         try Task.checkCancellation()
-        let result = try snapshot.search(query, limit: limit)
+        var result = try snapshot.search(query, limit: limit)
         if result.sentences.isEmpty, let problem { throw problem }
+        result.problem = problem
         return result
     }
 
@@ -190,6 +208,7 @@ public final class HistoryStore: Sendable {
         if disk.loaded {
             status.state = switch disk.problem {
             case .unreadable: .unreadable
+            case .locked: .locked
             case .failed: .failed
             case .taken: .taken
             case nil: disk.saveFailed || disk.limitsFailed ? .failed : .ready

@@ -101,6 +101,7 @@ public final class HistoryWindow {
         view.message = model.message?.text
         view.footer.content = switch model.footer {
         case .hints: .hints
+        case .incomplete: .incomplete
         case .asking: .asking
         case .failed: .failed
         }

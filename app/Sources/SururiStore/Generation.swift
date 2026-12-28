@@ -143,8 +143,9 @@ struct Generation {
         historySize = length
     }
 
-    /// Moves the older rows of a full journal into blocks. A crash before the journal is replaced
-    /// leaves rows in both files; loading takes them from the history.
+    /// Moves the older rows of a full journal into blocks. The newest sentence stays, because it may go
+    /// on, unless it is longer than any that is kept in one piece. A crash before the journal is
+    /// replaced leaves rows in both files; loading takes them from the history.
     mutating func pack() throws {
         guard journalRows.count >= Self.blockSize else { return }
         let before = (size: historySize, blocks: blocks.count)
@@ -153,10 +154,12 @@ struct Generation {
         do {
             while journalRows.count - taken >= Self.blockSize {
                 let length = Rows.cut(journalRows, from: taken, target: Self.blockSize)
+                if taken + length == journalRows.count { break }
                 try writeBlock(Array(journalRows[taken..<taken + length]), first: first)
                 first += UInt64(blocks[blocks.count - 1].frame.records)
                 taken += length
             }
+            guard taken > 0 else { return }
             try syncHistory()
         } catch {
             try? truncateHistory(to: before.size)

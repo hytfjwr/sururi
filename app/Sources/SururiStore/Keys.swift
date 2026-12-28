@@ -23,7 +23,6 @@ public protocol KeyKeeper: Sendable {
     /// Every key that can be used now.
     func keys() throws -> [DataKey]
     /// The ids of all stored keys, also of those that cannot be read or unwrapped at the moment.
-    /// Their files must not be taken for leftovers.
     func ids() throws -> [[UInt8]]
     /// Makes a new key and stores it.
     func create() throws -> DataKey

@@ -22,6 +22,8 @@ final class HistoryModel {
 
     enum Footer: Equatable {
         case hints
+        /// These are not all: the history on disk could not be read.
+        case incomplete
         /// Whether to delete this sentence.
         case asking(Sentence)
         /// Deleting did not work.
@@ -49,6 +51,8 @@ final class HistoryModel {
     private(set) var sentences: [Sentence] = []
     private(set) var selection: Int?
     private(set) var footer = Footer.hints
+    /// What the footer says when there is nothing to ask or to tell.
+    private var resting = Footer.hints
     /// Counts the changes of `sentences`.
     private(set) var revision = 0
 
@@ -115,6 +119,7 @@ final class HistoryModel {
         revision += 1
         selection = nil
         footer = .hints
+        resting = .hints
         outcome = .waiting
         isSlow = false
         isComplete = true
@@ -168,8 +173,13 @@ final class HistoryModel {
         let isNew = selectsFirst
         selectsFirst = false
         selection = sentences.isEmpty ? nil : isNew ? 0 : min(selection ?? 0, sentences.count - 1)
+        resting = result?.problem == nil ? .hints : .incomplete
+        switch footer {
         // The question is about the sentence that is marked in the list, never about another.
-        if case .asking(let sentence) = footer, sentence != selected { footer = .hints }
+        case .asking(let sentence) where sentence == selected: break
+        case .failed: break
+        default: footer = resting
+        }
         onChange(isNew)
         let action = waiting
         waiting = nil
@@ -195,7 +205,7 @@ final class HistoryModel {
         let row = min(max(row, 0), sentences.count - 1)
         waiting = nil
         selection = row
-        footer = .hints
+        footer = resting
         onChange(true)
         reached(row)
     }
@@ -218,14 +228,14 @@ final class HistoryModel {
     /// Takes back the question, the note that deleting did not work, and what has not been done yet.
     func dismiss() {
         waiting = nil
-        guard footer != .hints else { return }
-        footer = .hints
+        guard footer != resting else { return }
+        footer = resting
         onChange(false)
     }
 
     func confirmDelete() {
         guard case .asking(let sentence) = footer else { return }
-        footer = .hints
+        footer = resting
         isDeleting = true
         deletion = Task { [weak self, store, session] in
             var failed = false

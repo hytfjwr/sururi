@@ -40,6 +40,28 @@ import Testing
         #expect(store.count == 10 && store.state == .ready)
     }
 
+    /// However few there are too many, the person has been told that they go.
+    @Test func newLimitsAreKeptToExactlyWhateverComesInBetween() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add((0..<1001).map { entry($0) }, to: place.store())
+        // They are set before the history has been loaded, and there is no key to rewrite it with.
+        let store = place.store(start: false)
+        place.keys.state.withLock { $0.failsCreate = true }
+        store.limits = .init(count: 1000)
+        store.start()
+        await store.flush()
+        #expect(store.count == 1001 && store.state == .failed)
+        place.keys.state.withLock { $0.failsCreate = false }
+        place.clock.set(baseTime + 3600)
+        await add([entry(1001)], to: store)
+        #expect(store.count == 1000 && store.state == .ready)
+        // From then on a few more are left for a while.
+        place.clock.set(baseTime + 3600 + 86400)
+        await add([entry(1002)], to: store)
+        #expect(store.count == 1001 && store.state == .ready)
+    }
+
     @Test func aDayLaterTheyAreAppliedAgain() async throws {
         let place = Place()
         defer { place.remove() }

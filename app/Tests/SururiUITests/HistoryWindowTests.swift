@@ -462,6 +462,24 @@ private final class Search {
         #expect(locked.model.message == .unreadable)
     }
 
+    /// What has been committed since is found, and the window says that there is more.
+    @Test func whatIsFoundWhileTheHistoryCannotBeRead() async throws {
+        let search = await Search()
+        search.keys.state.withLock { $0.failsKeys = true }
+        await search.start()
+        search.store.add(meetings[0].rows)
+        await search.open()
+        #expect(search.texts == [meetings[0].text] && search.model.message == nil)
+        #expect(search.model.footer == .incomplete && search.window.view.footer.content == .incomplete)
+        try search.commandBackspace()
+        #expect(search.model.isAsking)
+        try search.escape()
+        #expect(search.model.footer == .incomplete)
+        try search.type("a")
+        await search.settle()
+        #expect(search.model.message == .unreadable)
+    }
+
     @Test func loadingIsSaidOnlyWhenItTakesLong() async throws {
         let search = await Search()
         search.store.queue.suspend()

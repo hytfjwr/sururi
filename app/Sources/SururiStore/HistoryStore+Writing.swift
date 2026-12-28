@@ -117,11 +117,12 @@ extension HistoryStore {
         }
     }
 
-    /// Rewrites without what is over the limits. When the person has just set them, all of it goes.
-    /// Later some records too many are left until it is worth it.
-    func applyLimits(areNew: Bool = false) {
+    /// Rewrites without what is over the limits. When the person has set them, all of it goes. Later
+    /// some records too many are left until it is worth it.
+    func applyLimits() {
         guard disk.loaded, disk.problem == nil else { return }
         let time = now()
+        let areNew = disk.limitsAreNew
         let limits = limits
         var excess = 0
         var due = false
@@ -143,6 +144,7 @@ extension HistoryStore {
         do {
             if due { try rewrite { ordinal, _, time in ordinal >= excess && time >= cutoff } }
             disk.limitsFailed = false
+            disk.limitsAreNew = false
             disk.limitsApplied = time
         } catch {
             // The old files stay. A rewrite takes a while, so not every record tries it again.

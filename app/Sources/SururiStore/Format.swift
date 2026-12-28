@@ -84,6 +84,14 @@ struct JournalEntry {
         return offset + 4 + length
     }
 
+    /// Whether the length at `offset` is one that is never written. A torn write has none, zeros, or one
+    /// that goes past the end.
+    static func isDamaged(_ data: Data, at offset: Int) -> Bool {
+        guard offset + 4 <= data.count else { return false }
+        let length = Int(Format.u32(data, offset))
+        return length > 0 && length < Format.sealOverhead || length > Format.maxEntry
+    }
+
     /// The first entry from `offset` on that can be read, where the one at `offset` has this number.
     /// The length of a damaged one may be wrong, so the next can be anywhere behind it. It has the
     /// same number if the first is a torn write that was tried again.

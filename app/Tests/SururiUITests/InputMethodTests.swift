@@ -114,6 +114,22 @@ func wait(until isDone: () -> Bool) async throws {
         }
     }
 
+    /// The focus had gone elsewhere before the sentence was chosen.
+    @Test func whoHasTheFocusDecidesWhereASentenceGoes() async throws {
+        for (app, text) in [("com.example.browser", ""), ("com.example.editor", "明日の会議です")] {
+            let desk = Desk()
+            desk.method.pasteDelay = 0.02
+            let field = FakeField()
+            field.app = app
+            let other = Typing(desk.method, field)
+            other.activate()
+            desk.method.paste("明日の会議です", desk.typing)
+            try await Task.sleep(for: .milliseconds(60))
+            await desk.settle()
+            #expect(field.text == text && desk.field.text.isEmpty)
+        }
+    }
+
     @Test func nothingIsLostWhenTheProcessEnds() async throws {
         let desk = Desk()
         desk.typing.activate()

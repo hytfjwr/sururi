@@ -3,20 +3,23 @@ import SururiEngine
 
 /// Opening what is on disk. On the queue.
 extension HistoryStore {
-    /// The first time waits a moment for another process that has the history: an update has told it
-    /// to end. What did not work is tried again later, but not all the time. A key that cannot be
-    /// read may make the system ask the person, so that waits until they want to see the history.
-    func ensureLoaded(isWanted: Bool = false) {
+    /// Seconds to wait for another process that has the history: an update has told it to end.
+    static let patience = 3.0
+
+    /// The first time waits that long. What did not work is tried again later, but not all the time. A
+    /// key that cannot be read may make the system ask the person, so that waits until they want to see
+    /// the history.
+    func ensureLoaded(isWanted: Bool = false, patience: Double = 0) {
         if disk.loaded {
             switch disk.problem {
             case nil: return
             case .taken: break
             case .failed: guard mayTryAgain else { return }
-            case .unreadable: guard isWanted, mayTryAgain else { return }
+            case .unreadable, .locked: guard isWanted, mayTryAgain else { return }
             }
         }
         do {
-            try load(patience: disk.loaded ? 0 : 3)
+            try load(patience: disk.loaded ? patience : Self.patience)
             disk.problem = nil
         } catch {
             disk.problem = error as? StoreError ?? .failed
@@ -29,7 +32,7 @@ extension HistoryStore {
         report()
     }
 
-    var mayTryAgain: Bool { now() &- disk.lastTry >= 60 }
+    var mayTryAgain: Bool { disk.lastTry.map { now() &- $0 >= 60 } ?? true }
 
     /// Makes the directory and keeps others away from it.
     func takeDirectory(patience: Double) throws {
@@ -42,8 +45,9 @@ extension HistoryStore {
         try takeDirectory(patience: patience)
         guard let current = try Files.map(currentURL) else { return try startAnew() }
         guard let id = Hex.id(String(decoding: current, as: UTF8.self)) else { throw StoreError.unreadable }
-        let usable = try keys.keys()
-        guard let key = usable.first(where: { $0.id == id }) else { throw StoreError.unreadable }
+        guard let key = try keys.keys().first(where: { $0.id == id }) else {
+            throw try keys.ids().contains(id) ? StoreError.locked : .unreadable
+        }
         var index = IndexBuilder()
         let (generation, damaged) = try Generation.load(directory, key: key, into: &index)
         disk.generation = generation
@@ -59,8 +63,9 @@ extension HistoryStore {
         try? FileManager.default.removeItem(
             at: Generation.journalURL(Generation.directory(directory, id)).appendingPathExtension("tmp"))
         guard let stored = try? keys.ids(), let ids = try? generationIDs() else { return }
-        // A key that cannot be read at the moment keeps its files.
-        discard(Set(stored + ids).subtracting(Set(stored).subtracting(usable.map(\.id))).subtracting([id]))
+        // Whatever is not the current one is a rewrite that did not finish, or what one has replaced. That
+        // goes for a key that cannot be read too: what it opens has been deleted.
+        discard(Set(stored + ids).subtracting([id]))
     }
 
     func generationIDs() throws -> [[UInt8]] {

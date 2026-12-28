@@ -4,7 +4,7 @@ import AppKit
 /// that it did not work.
 final class FooterView: NSView {
     enum Content: Equatable {
-        case hints, asking, failed
+        case hints, incomplete, asking, failed
     }
 
     static let height: CGFloat = 30
@@ -31,6 +31,7 @@ final class FooterView: NSView {
         }
         let note: String? = switch content {
         case .hints: nil
+        case .incomplete: "保存した履歴を読めません。新しい文だけです"
         case .asking: "この文を履歴から消しますか?"
         case .failed: "消せませんでした"
         }

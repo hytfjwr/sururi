@@ -65,6 +65,27 @@ import Testing
         #expect(sentences.last?.text == entries[0..<3].map(\.text).joined())
     }
 
+    /// Somebody types without a pause for a long time. The sentence is cut only at four blocks' length.
+    @Test func aLongSentenceStaysInOnePiece() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let entries = (0..<1500).map {
+            var e = entry($0, padding: 55)
+            e.continues = $0 > 0
+            return e
+        }
+        let store = place.store()
+        await add(entries[..<1000].map { $0 }, to: store)
+        #expect(rows(Array(entries[..<1000])).count > Generation.blockSize * 2)
+        #expect(try await all(store).map(\.count) == [1000])
+        let again = await place.reopen()
+        #expect(try await all(again).map(\.count) == [1000] && again.damaged == 0)
+        await add(entries[1000...].map { $0 }, to: again)
+        let sentences = try await all(again)
+        #expect(sentences.count == 2 && sentences.map(\.count).reduce(0, +) == 1500)
+        #expect(sentences.reversed().map(\.text).joined() == entries.map(\.text).joined())
+    }
+
     @Test func aHugeAdditionBecomesSeveralBlocks() async throws {
         let place = Place()
         defer { place.remove() }
@@ -222,12 +243,65 @@ import Testing
         let id = try #require(place.currentID)
         place.keys.state.withLock { $0.unreadable = [id] }
         let store = await place.reopen()
-        #expect(store.state == .unreadable)
-        place.keys.state.withLock { $0.unreadable = [] }
-        place.clock.set(baseTime + 60)
+        #expect(store.state == .locked)
         await add([entry(1)], to: store)
-        #expect(store.state == .unreadable)
-        #expect(try await texts(store) == [entry(1).text, entry(0).text])
+        // What can be found is not all, and the answer says so.
+        let some = try await store.search(SearchQuery("", dictionary: dictionary), limit: 10)
+        #expect(some.sentences.map(\.text) == [entry(1).text] && some.problem == .locked)
+
+        place.keys.state.withLock { $0.unreadable = [] }
+        place.clock.set(baseTime + 120)
+        await add([entry(2)], to: store)
+        #expect(store.state == .locked)
+        let found = try await store.search(SearchQuery("", dictionary: dictionary), limit: 10)
+        #expect(found.sentences.map(\.text) == [2, 1, 0].map { entry($0).text } && found.problem == nil)
         #expect(store.state == .ready)
+    }
+
+    /// What is not written before the process ends is lost, so everything is tried once more then.
+    @Test(arguments: ["locked", "failed", "no first key", "taken"])
+    func theLastTryBeforeTheEnd(_ how: String) async throws {
+        let place = Place()
+        defer { place.remove() }
+        if how != "no first key" { await add([entry(0)], to: place.store()) }
+        let id = place.currentID
+        place.keys.state.withLock {
+            switch how {
+            case "locked": $0.unreadable = [id ?? []]
+            case "failed": $0.failsKeys = true
+            case "no first key": $0.failsCreate = true
+            default: break
+            }
+        }
+        // The one that is to end while the other still has the history.
+        let store = how == "taken" ? place.another() : place.store()
+        store.start()
+        await add([entry(1), entry(2)], to: store, portion: 1)
+        #expect(store.state != .ready && store.count == 2)
+
+        place.keys.state.withLock { ($0.unreadable, $0.failsKeys, $0.failsCreate) = ([], false, false) }
+        // It is a moment later only.
+        await store.flush()
+        #expect(store.state != .ready)
+        if how == "taken" {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { place.running.end() }
+        }
+        await store.close()
+        #expect(store.state == .ready)
+        place.running.start(store)
+        let again = await place.reopen()
+        #expect(try await texts(again) == (id == nil ? [2, 1] : [2, 1, 0]).map { entry($0).text })
+    }
+
+    /// Without anything to save, nobody is asked for the key again.
+    @Test func theEndWithoutAnythingToSave() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add([entry(0)], to: place.store())
+        place.keys.state.withLock { [id = place.currentID] in $0.unreadable = [id ?? []] }
+        let store = await place.reopen()
+        place.keys.state.withLock { $0.unreadable = [] }
+        await store.close()
+        #expect(store.state == .locked)
     }
 }

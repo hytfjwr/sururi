@@ -47,7 +47,8 @@ running() {
 stop() {
     for pid in $(running); do
         kill "$pid" 2> /dev/null || continue
-        tries=100
+        # More than the process takes before it gives up.
+        tries=250
         while kill -0 "$pid" 2> /dev/null; do
             tries=$((tries - 1))
             [ "$tries" -gt 0 ] || {
@@ -70,6 +71,8 @@ install)
     # Put together under another name, so that a copy that fails leaves the old app in place.
     NEW="${DIR:?}/.Sururi.app.new"
     OLD="${DIR:?}/.Sururi.app.old"
+    # If the last time was interrupted between the two moves, this is the only one.
+    [ -e "$APP" ] || [ ! -e "$OLD" ] || mv "$OLD" "$APP"
     rm -rf "${NEW:?}" "${OLD:?}"
     trap 'rm -rf "${NEW:?}"' EXIT
     ditto build/Sururi.app "$NEW"

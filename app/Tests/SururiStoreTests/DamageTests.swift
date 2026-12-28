@@ -100,7 +100,8 @@ import Testing
     /// The entries behind a damaged length are not lost, wherever it points.
     @Test func aDamagedLengthInTheJournal() async throws {
         let some = (0..<30).map { entry($0) }
-        for (byte, bit) in [(0, 0x01), (0, 0x40), (1, 0x01), (1, 0x80), (2, 0x01), (3, 0x80)] as [(Int, UInt8)] {
+        // The last three make a length that no entry has.
+        for (byte, bit) in [(0, 0x01), (0, 0x40), (1, 0x01), (1, 0x80), (0, 0x20), (2, 0x01), (3, 0x80)] as [(Int, UInt8)] {
             for damaged in [[0], [7], [7, 8], [3, 12, 28], [29]] {
                 let place = Place()
                 defer { place.remove() }
@@ -110,12 +111,14 @@ import Testing
                 #expect(places.count == 30)
                 for i in damaged { data[places[i].lowerBound + byte] ^= bit }
                 try data.write(to: place.journal)
+                let last = Int(Format.u32(data, places[29].lowerBound))
 
                 let store = await place.reopen()
                 let left = some.indices.filter { !damaged.contains($0) }.map { some[$0].text }
                 #expect(try await texts(store) == left.reversed(), "byte \(byte), entries \(damaged)")
-                // A length at the very end that goes too far cannot be told from a torn write.
-                #expect(store.damaged == damaged.count || damaged == [29] && store.damaged == 0)
+                // One at the very end that only goes too far cannot be told from a torn write.
+                let looksTorn = last > places[29].count - 4 && last <= Format.maxEntry
+                #expect(store.damaged == damaged.count - (looksTorn ? 1 : 0), "byte \(byte), entries \(damaged)")
                 await add([entry(500)], to: store)
                 let again = await place.reopen()
                 #expect(try await texts(again) == [entry(500).text] + left.reversed() && again.damaged <= 1)
@@ -271,11 +274,14 @@ import Testing
         let keys = place.keys.all.map(\.id)
 
         let store = await place.reopen()
-        #expect(store.state == .unreadable)
-        await #expect(throws: StoreError.unreadable) { try await all(store) }
+        let problem = how == "key unreadable" ? StoreError.locked : .unreadable
+        #expect(store.state == (problem == .locked ? .locked : .unreadable))
+        await #expect(throws: problem) { try await all(store) }
         await add([entry(2)], to: store)
         #expect(try await texts(store) == [entry(2).text])
-        await #expect(throws: StoreError.unreadable) { try await store.delete(from: 0, through: .max) }
+        await #expect(throws: problem) { try await store.delete(from: 0, through: .max) }
+        // Nor does the last try before the end change anything.
+        await store.close()
         #expect(try place.files() == before)
         #expect(place.keys.all.map(\.id) == keys)
 

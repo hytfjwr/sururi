@@ -130,16 +130,23 @@ import Testing
         // A generation that never became the current one.
         let key = try place.keys.create()
         _ = try Generation.create(place.directory, key: key, dictionary: seed)
-        // And one whose key cannot be read just now.
+        // And one that has been deleted, whose key cannot be read just now.
         let hidden = try place.keys.create()
         _ = try Generation.create(place.directory, key: hidden, dictionary: seed)
         place.keys.state.withLock { _ = $0.unreadable.insert(hidden.id) }
 
+        place.keys.state.withLock { $0.failsRemove = true }
         let store = await place.reopen()
-        #expect(store.count == 1)
-        #expect(Set(place.keys.all.map(\.id)) == [current, hidden.id])
-        #expect(!FileManager.default.fileExists(atPath: Generation.directory(place.directory, key.id).path))
-        #expect(FileManager.default.fileExists(atPath: Generation.directory(place.directory, hidden.id).path))
+        #expect(store.count == 1 && store.state == .ready && store.hasLeftovers)
+        #expect(place.keys.all.count == 3)
+        place.keys.state.withLock { $0.failsRemove = false }
+        place.clock.set(baseTime + 60)
+        await add([entry(1)], to: store)
+        try await wait { !store.hasLeftovers }
+        #expect(!store.hasLeftovers && place.keys.all.map(\.id) == [current])
+        for id in [key.id, hidden.id] {
+            #expect(!FileManager.default.fileExists(atPath: Generation.directory(place.directory, id).path))
+        }
     }
 
     @Test func aFirstStartThatDidNotFinish() async throws {

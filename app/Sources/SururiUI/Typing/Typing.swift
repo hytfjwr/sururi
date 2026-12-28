@@ -159,6 +159,8 @@ public final class Typing {
     private func take(_ reply: Reply) {
         turns += 1
         let turn = turns
+        // The system is told in any case, unless another call has changed the mode again.
+        defer { if let mode = reply.mode, mode == session.mode { client.select(mode) } }
         if !reply.rows.isEmpty { method.store.add(reply.rows) }
         if !reply.commit.isEmpty {
             client.insert(reply.commit)
@@ -175,7 +177,6 @@ public final class Typing {
         }
         // There is one of this for every field, and an index that has been replaced is to go.
         if marked.isEmpty { session.past = .none }
-        if let mode = reply.mode { client.select(mode) }
         show(reply.panel)
     }
 
@@ -195,10 +196,13 @@ public final class Typing {
         guard let panel = waiting else { return }
         waiting = nil
         if case .hidden = panel { return hide() }
+        // A password that begins now is no place for what the history suggests.
+        if method.isSecure() && !session.isPrivate { return hide() }
+        let turn = turns
         let place = findPlace(panel)
         // Other calls come in while the app is asked. The text may have ended, or gone on.
         if marked.isEmpty { self.place = nil }
-        guard !marked.isEmpty, waiting == nil else { return }
+        guard turn == turns else { return }
         method.choices.onPick = { [weak self] in self?.pick($0) }
         method.choices.show(panel, at: place.rect, level: place.level)
         isOpen = true

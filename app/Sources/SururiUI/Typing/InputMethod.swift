@@ -77,7 +77,7 @@ public final class InputMethod {
 
     private func note(_ obstacle: Typing.Obstacle?) -> String? {
         switch store.state {
-        case .unreadable, .failed, .taken: return "履歴を読み書きできません。設定を確かめてください"
+        case .unreadable, .locked, .failed, .taken: return "履歴を読み書きできません。設定を確かめてください"
         case .loading, .ready: break
         }
         guard preferences.recordsHistory else { return nil }
@@ -123,7 +123,11 @@ public final class InputMethod {
         guard isLast else { return }
         closing.map(NotificationCenter.default.removeObserver)
         closing = nil
-        if NSApp.isActive { previous?.activate(from: .current) }
+        if NSApp.isActive {
+            // If that one has quit, the one whose menus are shown is next.
+            let next = previous?.isTerminated == false ? previous : NSWorkspace.shared.menuBarOwningApplication
+            next?.activate(from: .current)
+        }
         previous = nil
     }
 
@@ -166,7 +170,11 @@ public final class InputMethod {
     private func finishPaste() {
         let all = pasting
         pasting = []
-        for (text, typing) in all { typing.insert(text) }
+        for (text, typing) in all {
+            // An app may have made a new field for the old place. In another app the text has no place.
+            let field = active ?? typing
+            if field === typing || field.isOfSameApp(as: typing) { field.insert(text) }
+        }
     }
 
     // MARK: The focus
@@ -174,8 +182,6 @@ public final class InputMethod {
     func activated(_ typing: Typing) {
         active = typing
         guard !pasting.isEmpty else { return }
-        // An app may have made a new field for the old place. In another app the text has no place.
-        pasting = pasting.filter { $0.typing === typing || typing.isOfSameApp(as: $0.typing) }.map { ($0.text, typing) }
         DispatchQueue.main.async { [weak self] in self?.finishPaste() }
     }
 
@@ -186,6 +192,6 @@ public final class InputMethod {
     /// Before the process ends: what is being typed goes to its field, and all records to the disk.
     public func finish() async {
         active?.commit()
-        await store.flush()
+        await store.close()
     }
 }

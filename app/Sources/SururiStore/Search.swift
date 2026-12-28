@@ -118,6 +118,8 @@ public struct SearchResult: Sendable {
     public let sentences: [Sentence]
     /// False if the limit cut the list off.
     public let isComplete: Bool
+    /// Why these are not from the history on disk, but only what waits to be saved.
+    public var problem: StoreError?
 }
 
 /// The records as they are at one moment. It stays good while the store goes on: the mapped file

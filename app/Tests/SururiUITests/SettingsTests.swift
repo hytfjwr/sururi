@@ -153,6 +153,11 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(HistoryRules.trouble(.loading, damaged: 0) == nil)
         #expect(HistoryRules.trouble(.ready, damaged: 3) == "読めない部分が 3 か所あります。")
         #expect(HistoryRules.trouble(.unreadable, damaged: 3)?.hasPrefix("鍵かファイルが足りず") == true)
+        // Opening the history is the way out of this one, and not deleting it.
+        #expect(HistoryRules.trouble(.locked, damaged: 0)?.contains("「履歴を探す…」を開くと、もう一度試します") == true)
+        for state in [HistoryStore.State.unreadable, .locked] {
+            #expect(HistoryRules.trouble(state, damaged: 0)?.contains("いま確定した文も") == true)
+        }
         #expect(HistoryRules.trouble(.failed, damaged: 0)?.hasPrefix("履歴を読み書きできませんでした。") == true)
         #expect(HistoryRules.trouble(.taken, damaged: 0)?.hasPrefix("別に動いている「するり」") == true)
         #expect(HistoryRules.trouble(.ready, damaged: 0, hasLeftovers: true)?.hasPrefix("消した履歴の") == true)
@@ -220,6 +225,17 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
             #expect(alert.buttons.map(\.keyEquivalent) == ["", "\u{1b}"])
             #expect(alert.buttons[0].hasDestructiveAction)
         }
+    }
+
+    /// AppKit refuses to end a process that has a sheet open, unless the sheet allows it.
+    @Test func noSheetKeepsTheProcessFromEnding() throws {
+        _ = NSApplication.shared
+        #expect(!Prompts.alert(.everything).window.preventsApplicationTerminationWhenModal)
+        let sheet = DeletePeriodSheet(now: date(2027, 3, 2, 10), calendar: tokyo)
+        let window = NSWindow(contentViewController: sheet)
+        #expect(window.preventsApplicationTerminationWhenModal)
+        sheet.viewDidAppear()
+        #expect(!window.preventsApplicationTerminationWhenModal)
     }
 
     @Test func controlsWriteAndShowPreferences() async throws {

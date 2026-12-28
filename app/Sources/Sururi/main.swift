@@ -43,8 +43,10 @@ enum Sururi {
 /// Lets the process end only when nothing would be lost.
 @MainActor
 final class Ending: NSObject, NSApplicationDelegate {
-    /// Seconds after which a field or a disk that does not answer is given up.
-    private static let patience = 5.0
+    /// Seconds after which a field, a disk or a keychain that does not answer is given up. Deleting from
+    /// a large history takes a few, and what has been typed since is written only then. It is less than
+    /// `input-method.sh` waits.
+    private static let patience = 20.0
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {

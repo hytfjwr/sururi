@@ -32,6 +32,7 @@ struct Prompts {
             let alert = NSAlert()
             alert.messageText = "消せませんでした"
             alert.informativeText = "履歴はそのまま残っています。もう一度お試しください。"
+            alert.window.preventsApplicationTerminationWhenModal = false
             alert.beginSheetModal(for: window)
         })
 
@@ -45,6 +46,8 @@ struct Prompts {
         confirm.hasDestructiveAction = true
         confirm.keyEquivalent = ""
         alert.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+        // An update must be able to end the process.
+        alert.window.preventsApplicationTerminationWhenModal = false
         return alert
     }
 }

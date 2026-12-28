@@ -329,6 +329,53 @@ final class Desk {
         #expect(!desk.choices.isOpen || !desk.choices.texts.contains("にょろりもっせ"))
     }
 
+    /// Nor can it be chosen from what is on the screen, which would record it once more.
+    @Test func whatHasBeenDeletedCannotBeChosen() async throws {
+        let desk = Desk()
+        try desk.type("nyororimosse")
+        try desk.enter()
+        try desk.type("nyoro")
+        await desk.settle()
+        #expect(desk.choices.isOpen && desk.choices.texts.first == "にょろりもっせ")
+        try await desk.store.deleteAll()
+        try desk.press(48, [], "\t")
+        try desk.enter()
+        await desk.store.flush()
+        #expect(desk.field.text.count > 7 && desk.field.text != "にょろりもっせにょろりもっせ")
+        let index = desk.store.past
+        for part in [index.main, index.recent] {
+            #expect(part.withUnsafeBytes { Data($0).range(of: Data("にょろりもっせ".utf8)) } == nil)
+        }
+    }
+
+    /// A password begins after the key, before the choices for it are drawn, or while one is chosen.
+    @Test func aPasswordThatBeginsHidesWhatTheHistorySuggests() async throws {
+        let desk = Desk()
+        try desk.type("nyororimosse")
+        try desk.enter()
+        try desk.type("nyoro")
+        desk.isSecure = true
+        await desk.settle()
+        #expect(desk.choices.shown.isEmpty && !desk.choices.isOpen)
+
+        desk.isSecure = false
+        try desk.type("r")
+        await desk.settle()
+        #expect(desk.choices.texts.first == "にょろりもっせ")
+        try desk.press(48, [], "\t")
+        await desk.settle()
+        let count = desk.choices.shown.count
+        desk.isSecure = true
+        for _ in 0..<3 { try desk.press(48, [], "\t") }
+        await desk.settle()
+        #expect(desk.choices.shown.count == count && !desk.choices.isOpen)
+        // What has been chosen is a part of the text by now.
+        #expect(desk.field.marked.attributed.string == "にょろりもっせ")
+        try desk.press(53)
+        await desk.settle()
+        #expect(!desk.choices.isOpen && desk.field.marked.attributed.string == "にょろｒ")
+    }
+
     /// There is one for every text field that has been used, and an index can be large.
     @Test func aFieldWithoutTextHoldsNoIndex() async throws {
         let desk = Desk()
@@ -554,6 +601,18 @@ final class Desk {
         #expect(desk.choices.isOpen && desk.choices.shown.count == 1 && desk.choices.texts.contains("会議"))
     }
 
+    /// That key leaves nothing to choose.
+    @Test func theCursorMovesWhileTheAppIsAskedForThePlace() async throws {
+        let desk = Desk()
+        try desk.type("kai")
+        desk.field.onRect = { [unowned desk] in
+            desk.field.onRect = {}
+            _ = try? desk.press(123)
+        }
+        await desk.settle()
+        #expect(!desk.choices.isOpen && desk.choices.shown.isEmpty && desk.field.marked.attributed.string == "かい")
+    }
+
     @Test func aPlaceThatTheAppTellsLate() async throws {
         let desk = Desk()
         try desk.type("kai")
@@ -587,5 +646,18 @@ final class Desk {
         try desk.type("asita ")
         try desk.enter()
         #expect(desk.field.text.hasSuffix("明日"))
+    }
+
+    /// The system is told about the mode that the key has switched to, whatever the app does.
+    @Test func theFocusMovesWhileTheModeChanges() async throws {
+        let desk = Desk()
+        desk.typing.activate()
+        try desk.type("kaigi")
+        desk.field.onInsert = { [unowned desk] in
+            desk.field.onInsert = {}
+            desk.typing.deactivate()
+        }
+        try desk.press(102)
+        #expect(desk.field.text == "かいぎ" && desk.field.calls.last == .select(.roman))
     }
 }
