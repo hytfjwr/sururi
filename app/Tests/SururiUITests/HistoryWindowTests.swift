@@ -319,6 +319,12 @@ private final class Search {
 
         try search.type("s")
         try search.enter()
+        search.window.click(1, count: 1)
+        await search.settle()
+        #expect(search.window.isOpen && search.calls.isEmpty)
+
+        try search.type("i")
+        try search.enter()
         try search.escape()
         await search.open()
         #expect(search.window.isOpen && search.calls == ["close"])

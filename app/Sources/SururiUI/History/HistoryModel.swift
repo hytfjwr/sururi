@@ -191,6 +191,7 @@ final class HistoryModel {
     func select(_ row: Int) {
         guard !sentences.isEmpty else { return }
         let row = min(max(row, 0), sentences.count - 1)
+        waiting = nil
         selection = row
         footer = .hints
         onChange(true)
