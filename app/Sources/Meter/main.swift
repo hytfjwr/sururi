@@ -34,8 +34,8 @@ func usage() -> Never {
 @MainActor func measure() async throws {
     switch arguments.first {
     case "make":
-        guard let folder = folder(1), arguments.count == 3, let records = Int(arguments[2]) else { usage() }
-        try await makeHistory(folder, records)
+        guard let folder = folder(1), arguments.count == 3, let records = UInt32(arguments[2]) else { usage() }
+        try await makeHistory(folder, Int(records))
     case "store":
         guard let folder = folder(1) else { usage() }
         try await measureStore(folder)
