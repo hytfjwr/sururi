@@ -1,0 +1,33 @@
+/// `mkseed <phrases> <out file>`: makes the first compression dictionary of a history from phrases
+/// that are often written.
+namespace tools.mkseed
+
+/// All readings and then all texts, as `hist.dict` lays a dictionary out. A line is a reading, a tab
+/// and the text, and one that starts with `#` is a comment.
+pub fn compose(d: [u8]) -> Vec<u8> fails { tools.source.Bad } {
+    let readings: Vec<u8> = []
+    let texts: Vec<u8> = []
+    let number: u64 = 0
+    for line in tools.source.lines(d) {
+        number += 1
+        if tools.source.is_comment(d[line.from..line.to]) { continue }
+        let tab = std.bytes.find_byte(d, line.from, line.to, '\t')
+        if tab == line.to {
+            fail tools.source.Bad { what: "line $number of the phrases has no tab" }
+        }
+        let .Some(codes) = base.kana.encode(tools.source.owned(d[line.from..tab])) else {
+            fail tools.source.Bad { what: "line $number of the phrases has a reading that is not kana" }
+        }
+        readings.append_copy(codes)
+        texts.push_bytes(d[(tab + 1)..line.to])
+    }
+    readings.append_copy(texts)
+    readings
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, tools.source.Bad } {
+    let args = std.os.args()
+    let out = compose(std.sys.Fs.read(args[0])?)?
+    std.sys.Fs.write(args[1], out)?
+    std.sys.Stdio.write_out("${args[1]}: ${out.len()} bytes\n")?
+}

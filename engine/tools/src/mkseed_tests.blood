@@ -1,0 +1,22 @@
+namespace tools.mkseed
+
+/// Whether this text is refused.
+fn refused(text: str) -> bool {
+    let nothing: Vec<u8> = []
+    let out = compose(std.bytes.of_str(text)) catch { tools.source.Bad { .. } => nothing }
+    out.len() == 0
+}
+
+test "readings come before texts" {
+    let out = compose(std.bytes.of_str("# a comment\nかい\t会\n\nぎ\t議\n"))?
+    let codes = base.kana.encode("かいぎ") ?? []
+    assert codes.len() == 3
+    assert out.view_of()[0..3] == codes.view_of()
+    assert out.view_of()[3..] == std.bytes.of_str("会議")
+}
+
+test "bad lines are refused" {
+    assert refused("かい\n")
+    assert refused("会\t会\n")
+    assert !refused("かい\t会")
+}
