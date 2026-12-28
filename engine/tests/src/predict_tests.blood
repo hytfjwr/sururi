@@ -48,6 +48,25 @@ test "input that makes no sense as it is leaves only the corrections" {
     assert suggest(d, [], "arigatpu") == "?ありがとう ?有難う "
 }
 
+test "no suggestion is longer than an input can be" {
+    let d = tests.small.dic()?
+    let x = base.dic.open(d)
+    for bars in 238..conv.lattice.MAX_KEY - 1 {
+        let keys: Vec<u8> = Vec.filled(1, 'a')
+        keys.resize_u8(1 + bars, '-')
+        keys.push_bytes(b"tou")
+        let t = tests.small.typed(x, d, keys.into_str() ?? "")
+        let out: Vec<u8> = []
+        pred.predict.run(x, d, [], [], conv.past.Past.new(NOW), t.key, t.state, [], t.spans, 0, 9, mut out)
+        let at: u64 = 4
+        for _ in 0..std.bytes.load_u32_le(out, 0) {
+            let c = conv.wire.read(out, at)
+            assert c.text - c.key <= conv.lattice.MAX_KEY
+            at = c.end
+        }
+    }
+}
+
 test "digits are not mistakes" {
     let d = tests.small.dic()?
     let s = suggest(d, [], "2026nen")
@@ -81,7 +100,7 @@ test "the past comes first, and the stronger past before the weaker" {
     assert s.starts_with("*東京の天気 ")
     assert s.contains("*灯台に行く ")
     // A mistake does not hide the past either.
-    assert suggest(d, past, "touyknotenki").contains("?東京の天気 ") || suggest(d, past, "toukyunotenki").contains("?東京の天気 ")
+    assert suggest(d, past, "toukyunotenki").contains("?東京の天気 ")
 }
 
 test "what was written behind the phrase in front comes before what is used more often" {
@@ -109,7 +128,8 @@ test "text that is only the typed kana is not suggested" {
 test "English words are suggested, alone and in Japanese" {
     let d = tests.small.dic()?
     assert suggest(d, [], "githu").contains("GitHub ") && suggest(d, [], "googlech").contains("Google Chrome ")
-    assert suggest(d, [], "konorustde").contains("このRustで ") || suggest(d, [], "konorustde") == ""
+    // This is what is shown already.
+    assert suggest(d, [], "konorustde") == ""
     // The past of an input with an English word in it.
     let w = hist.record.Writer.new()
     tests.small.seg(mut w, "このrustで", "このRustで", "この", "この")

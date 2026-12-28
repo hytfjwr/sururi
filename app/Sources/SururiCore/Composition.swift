@@ -159,7 +159,8 @@ struct Composition {
     // MARK: Editing
     //
     // What is shown changes only by typing, and only in front of the cursor. Taking away a character
-    // leaves the others as they are, and so does moving the cursor.
+    // leaves the others as they are, and so does moving the cursor. Only the width of a mark goes with
+    // what stands beside it: あ:30 without its 30 is あ：.
 
     /// Types a printable ASCII key at the cursor.
     mutating func insert(_ key: UInt8) {
@@ -178,6 +179,36 @@ struct Composition {
         if isWaiting { return read(cursor: place, options: .ended) }
         respell()
         read(cursor: keys.count, options: .ended)
+    }
+
+    /// Nothing more will be typed, and there is no conversion. What is shown stays, but a known word that
+    /// is in letters only in part becomes whole: keys that wait at the end of about leave it as あぼうｔ.
+    mutating func completeWords() {
+        guard context.findsEnglish, inside == 0 else { return }
+        func starts(_ units: [Split.Unit]) -> [Int] { units.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.keys) } }
+        let place = place
+        var ended = self
+        ended.read(cursor: place, options: .ended)
+        let new = ended.units
+        let newStarts = starts(new)
+        let oldStarts = starts(units)
+        // An n that waits is ん, and leaves no letter.
+        let left = dictionary.flush(state)
+        let leavesLetter = waitsBehindWord || left.isEmpty || left.contains { $0 < 0x80 }
+        var end = new.count
+        while end > 0 {
+            var first = end - 1
+            if new[first].isEnglish { while first > 0, !new[first].isFirst, new[first - 1].isEnglish { first -= 1 } }
+            if new[first].isKnown, let from = oldStarts.firstIndex(of: newStarts[first]),
+               let to = oldStarts.firstIndex(of: newStarts[end])
+            {
+                let isLetter = units[from..<to].map { $0.isEnglish || ($0.isWaiting && leavesLetter) }
+                if isLetter.contains(true) && isLetter.contains(false) { units.replaceSubrange(from..<to, with: new[first..<end]) }
+            }
+            end = first
+        }
+        cursor = starts(units).firstIndex(of: place) ?? units.count
+        if !isWaiting { state = 0 }
     }
 
     mutating func backspace() {
@@ -302,8 +333,7 @@ struct Composition {
     /// What waiting keys are when no key follows: ん, or the letters.
     private func flushed(_ unit: Split.Unit) -> [Split.Unit] {
         let codes = waitsBehindWord ? [] : dictionary.flush(state)
-        if !codes.isEmpty { return [Split.Unit(keys: unit.keys, codes: codes)] }
-        return unit.codes.map { Split.Unit(keys: 1, codes: [$0], isEnglish: true) }
+        return (codes.count == unit.keys ? codes : unit.codes).map { Split.Unit(keys: 1, codes: [$0], isEnglish: $0 < 0x80) }
     }
 
     /// Makes codes of the waiting keys.
@@ -311,19 +341,15 @@ struct Composition {
         guard isWaiting else { return }
         let place = place
         let made = flushed(units[cursor - 1])
-        if made.count == 1 && !made[0].isEnglish {
-            units[cursor - 1] = made[0]
-        } else {
-            for (i, unit) in made.enumerated() {
-                keys[place - made.count + i].kept = unit.codes[0]
-                keys[place - made.count + i].isCut = true
-            }
-            units.replaceSubrange(cursor - 1..<cursor, with: made)
-            // The kana in front has lost what made it, like the っ of tt.
-            cursor -= 1
-            settle()
-            cursor += made.count
+        for (i, unit) in made.enumerated() where unit.isEnglish {
+            keys[place - made.count + i].kept = unit.codes[0]
+            keys[place - made.count + i].isCut = true
         }
+        units.replaceSubrange(cursor - 1..<cursor, with: made)
+        // The kana in front has lost what made it, like the っ of tt.
+        cursor -= 1
+        settle()
+        cursor += made.count
         state = 0
     }
 

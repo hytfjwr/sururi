@@ -228,6 +228,7 @@ Amazon Bedrock	4	amazonbedrock
 Amazon Linux	4	amazonlinux
 Amazon MQ	4	amazonmq
 Amazon Music	2	amazonmusic
+Amazon Prime	3	amazonprime
 Amazon Q	4	amazonq
 AMD	2
 amd64	3
@@ -350,6 +351,7 @@ ArchiCAD	4
 Arduino	3
 are	2
 area	4
+aren't	4
 argmax	3
 argmin	3
 Argo	4
@@ -888,6 +890,7 @@ campaign	4
 CAMPFIRE	3
 Camtasia	4
 can	2
+can't	3
 Canada Goose	4	canadagoose
 canary	3
 cancel	1
@@ -1189,6 +1192,7 @@ Coca-Cola	2	cocacola
 CockroachDB	4
 CocoaPods	3
 code	1
+code review	3	codereview
 CodeArtifact	4
 CodeBuild	3
 codec	3
@@ -1347,6 +1351,7 @@ CotEditor	4
 cotton	4
 CouchDB	4
 could	4
+couldn't	4
 council	4
 count	4
 counter	4
@@ -1588,6 +1593,7 @@ decorator	3
 DECORTE	4
 decrease	4
 deep	4
+deep learning	4	deeplearning
 DeepL	2
 DeepSeek	3
 DeepSpeed	4
@@ -1667,6 +1673,7 @@ DICOM	3
 dict	4
 DID	4
 DiDi	4
+didn't	3
 Diesel	4
 diet	4
 diff	3
@@ -1739,6 +1746,7 @@ DocBase	4
 Dock	3
 Docker	2
 Docker Compose	3	dockercompose
+Docker Desktop	4	dockerdesktop
 docker run	4	dockerrun
 docker-compose	3	dockercompose
 docker-compose.yml	4	dockercomposeyml
@@ -1754,6 +1762,7 @@ DOCX	3
 DOD	4
 doda	3
 Dodgers	4
+doesn't	3
 dog	4
 DoH	4
 DOI	3
@@ -1767,6 +1776,7 @@ domain	2
 domestic	4
 dominant	4
 Domino's	3	dominos
+don't	3
 donate	4
 done	2
 door	4
@@ -2480,6 +2490,8 @@ Gitflow	4
 GitGuardian	4
 GitHub	2
 GitHub Actions	3	githubactions
+GitHub Copilot	3	githubcopilot
+GitHub Enterprise	4	githubenterprise
 GitHub Pages	4	githubpages
 GitKraken	4
 GitLab	2
@@ -2541,6 +2553,7 @@ Google Ads	4	googleads
 Google Analytics	2	googleanalytics
 Google Calendar	2	googlecalendar
 Google Chat	4	googlechat
+Google Chrome	3	googlechrome
 Google Classroom	4	googleclassroom
 Google Cloud	2	googlecloud
 Google Docs	2	googledocs
@@ -2551,6 +2564,7 @@ Google Maps	1	googlemaps
 Google Meet	2	googlemeet
 Google Pay	4	googlepay
 Google Photos	2	googlephotos
+Google Pixel	3	googlepixel
 Google Play	1	googleplay
 Google Scholar	4	googlescholar
 Google Sheets	2	googlesheets
@@ -2646,6 +2660,7 @@ Haagen-Dazs	3	haagendazs
 HACK	4
 Hacker News	4	hackernews
 had	4
+hadn't	4
 Hadoop	3
 HafH	4
 Haier	4
@@ -2681,10 +2696,12 @@ HashMap	4
 Hashnode	4
 HashSet	4
 Haskell	3
+hasn't	4
 Hasselblad	4
 Hatch	4
 Hatena	3
 have	4
+haven't	4
 HAVING	4
 HBA	4
 HbA1c	3
@@ -2699,6 +2716,7 @@ HDL	3
 HDMI	1
 HDR	3
 HDR10	4
+he's	4
 HEAD	3
 header	2
 Headspace	4
@@ -2714,12 +2732,14 @@ Heinz	4
 Helinox	4
 Helix	4
 hello	1
+Hello World	4	helloworld
 Helm	3
 help	4
 helper	4
 HENNGE	4
 her	4
 here	4
+here's	4
 heredoc	4
 Hermes	2
 hero	4
@@ -2781,6 +2801,7 @@ Houdini	4
 hour	4
 house	4
 how	2
+how's	4
 HoYoverse	4
 HP	2
 HP-UX	4	hpux
@@ -2828,6 +2849,10 @@ Hypothesis	4
 Hyundai	3
 Hz	2
 I love you	3	iloveyou
+I'd	4
+I'll	3
+I'm	3
+I've	3
 I-ODATA	4	iodata
 i.e.	3	ie
 i.i.d.	3	iid
@@ -3040,6 +3065,7 @@ ISBN	3
 iSCSI	4
 ISMAP	4
 ISMS	3
+isn't	3
 ISO	2
 ISO 8601	4	iso8601
 ISO-2022-JP	4	iso2022jp
@@ -3053,6 +3079,8 @@ ISSN	3
 issue	2
 Istio	3
 IT	1
+it'll	4
+it's	3
 Itamae	4
 Itanium	4
 item	2
@@ -3432,6 +3460,7 @@ Leonardo.Ai	4	leonardoai
 Lerna	4
 less	3
 let	3
+let's	3
 Let's Encrypt	4	let'sencrypt,letsencrypt
 Let's note	4	let'snote,letsnote
 LEUCHTTURM1917	4
@@ -3604,6 +3633,7 @@ MacBook	1
 MacBook Air	2	macbookair
 MacBook Pro	2	macbookpro
 machine	2
+machine learning	4	machinelearning
 Macie	4
 Mackerel	3
 macOS	1
@@ -3616,6 +3646,7 @@ MADHOUSE	4
 MAE	3
 MAFF	4
 Magento	4
+Magic Keyboard	4	magickeyboard
 MagicPod	4
 Magnet	4
 MagSafe	3
@@ -3779,7 +3810,10 @@ Micronaut	4
 microSD	4
 Microsoft	1
 Microsoft 365	2	microsoft365
+Microsoft Edge	4	microsoftedge
 Microsoft Fabric	4	microsoftfabric
+Microsoft Office	3	microsoftoffice
+Microsoft Teams	3	microsoftteams
 middle	4
 middleware	3
 MIDI	4
@@ -4195,6 +4229,8 @@ Nx	4
 NYC	3
 NYSE	3
 NYT	4
+o'clock	4
+O'Reilly	4	oreilly
 O2O	3
 Oakley	4
 Oasis	3
@@ -4281,6 +4317,7 @@ OOP	4
 OPA	4
 OPEC	3
 open	1
+open source	3	opensource
 OpenAI	2
 OpenAPI	4
 OpenBSD	4
@@ -5265,6 +5302,7 @@ share	1
 SharePoint	2
 SHARP	2
 she	4
+she's	4
 shebang	4
 sheet	3
 SHEIN	2
@@ -5289,6 +5327,7 @@ Shopee	4
 Shopify	3
 shopping	2
 short	4
+shouldn't	4
 SHOWROOM	4
 Shueisha	4
 SHURE	3
@@ -5423,6 +5462,7 @@ SoundCloud	4
 Soundcore	4
 soup	4
 source	2
+source code	3	sourcecode
 Sourcetree	3
 SOW	3
 SPA	3
@@ -5581,7 +5621,7 @@ struct	3
 STS	4
 STT	3
 stub	3
-STUDIO	4
+studio	4
 Studio Ghibli	4	studioghibli
 study	4
 STUN	4
@@ -5795,6 +5835,7 @@ thank you very much	4	thankyouverymuch
 thanks	1
 Thanos	4
 that	2
+that's	3
 the	1
 The Beatles	3	thebeatles
 THE FIRST TAKE	3	thefirsttake
@@ -5806,9 +5847,13 @@ theme	4
 then	3
 THEO	4
 there	4
+there's	4
 THERMOS	4
 thesis	3
 they	4
+they'll	4
+they're	4
+they've	4
 think	4
 ThinkPad	2
 this	2
@@ -6233,6 +6278,7 @@ vision	3
 visionOS	3
 Visual Basic	3	visualbasic
 Visual Studio	2	visualstudio
+Visual Studio Code	3	visualstudiocode
 ViT	4
 Vite	3
 vite.config.ts	4	viteconfigts
@@ -6311,6 +6357,7 @@ was	4
 Waseda	4
 wash	4
 Wasm	3
+wasn't	4
 watch	4
 watchOS	3
 watchpoint	4
@@ -6321,6 +6368,9 @@ way	4
 Waze	4
 WBC	2
 WBS	2
+we'll	4
+we're	3
+we've	4
 weak	4
 WealthNavi	4
 Wear OS	4	wearos
@@ -6360,6 +6410,7 @@ well	4
 Wendy's	4	wendys
 WER	4
 were	4
+weren't	4
 WEST.	4	west
 Western Digital	4	westerndigital
 Westin	4
@@ -6372,16 +6423,19 @@ wget	3
 Wh	3
 WH-1000XM5	4	wh1000xm5
 what	2
+what's	3
 WhatsApp	2
 WHATWG	4
 when	2
 where	2
+where's	4
 which	2
 while	3
 Whimsical	4
 Whisper	3
 white	4
 WHO	2
+who's	4
 whoami	4
 whois	4
 why	2
@@ -6426,6 +6480,7 @@ woff2	4
 Wolt	4
 woman	4
 women	4
+won't	4
 WONDA	4
 wonderful	4
 WooCommerce	4
@@ -6443,6 +6498,7 @@ workshop	3
 worktree	3
 world	4
 World Series	4	worldseries
+wouldn't	4
 WOWOW	4
 WPA2	3
 WPA3	3
@@ -6531,10 +6587,15 @@ YOLO	4
 YONEX	4
 Yoshimoto	4
 you	1
+you'd	4
+you'll	4
+you're	3
+you've	4
 young	4
 your	2
 YouTube	1
 YouTube Music	2	youtubemusic
+YouTube Premium	3	youtubepremium
 yq	4
 YugabyteDB	4
 yum	3

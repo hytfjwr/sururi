@@ -71,7 +71,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
         if kind == 0 {
             keys.append_copy(last)
         } else {
-            for _ in 0..1 + rng.below(30) {
+            // Now and then more than fits into one conversion.
+            for _ in 0..1 + if rng.below(100) == 0 { rng.below(conv.mix.MAX_KEYS) } else { rng.below(30) } {
                 keys.push(if kind == 1 { (0x21 + rng.below(94)).to_u8() } else { b"aiueokstnhmyrwgzdbpaiueonn-,."[rng.below(29)] })
             }
         }
@@ -120,7 +121,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
             if some > 0 && rng.below(3) == 0 { h.pick(mut rng, out, at + 12, some) }
             at += 12 + std.bytes.load_u32_le(out, at + 8).to_u64()
         }
-        if covered != r.key.len() { wrong += 1 }
+        if covered != if r.key.len() > conv.lattice.MAX_KEY { 0 } else { r.key.len() } { wrong += 1 }
     }
     std.sys.Stdio.write_out("$count inputs, ${h.picks} picks, $wrong wrong results, no trap\n")?
     if wrong > 0 { 1 } else { 0 }

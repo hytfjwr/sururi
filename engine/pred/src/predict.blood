@@ -155,7 +155,9 @@ fn Line.add_old(mut v: Line, main: [u8], recent: [u8], o: conv.past.Old) {
     v.rid = 0
 }
 
-fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]) {
+/// Adds a word, unless the whole would be longer than any input.
+fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]) -> bool {
+    if v.key.len() + reading.len() > conv.lattice.MAX_KEY { return false }
     let w = x.word(d, word)
     let p = x.pair(d, w.pair)
     let at = v.text.len()
@@ -172,6 +174,7 @@ fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]
     v.key.push_bytes(reading)
     v.rid = p.rid
     if p.flags & base.dic.CORRECTED != 0 { v.flags |= conv.wire.CORRECTED }
+    true
 }
 
 /// Appends up to `limit` suggestions to `out`: their number as `u32`, then each as in `conv.wire`.
@@ -268,8 +271,7 @@ pub fn run(
         let line = v.front(x, d, whole, from)
         let reading = key[from..].to_vec()
         reading.push_bytes(hits.tail.view_of()[h.at.to_u64()..(h.at + h.len).to_u64()])
-        line.add_word(x, d, h.word.to_u64(), reading)
-        let _ = sheet.add(move line)
+        if line.add_word(x, d, h.word.to_u64(), reading) { let _ = sheet.add(move line) }
     }
 
     sheet.as_typed_first()
@@ -391,7 +393,7 @@ fn correct(
             let reading: Vec<u8> = []
             pred.typo.reading(x, d, typed[froms[r.guess.to_u64()].1..], g.fix, mut reading)
             reading.push_bytes(hits.tail.view_of()[h.at.to_u64()..(h.at + h.len).to_u64()])
-            line.add_word(x, d, h.word.to_u64(), reading)
+            if !line.add_word(x, d, h.word.to_u64(), reading) { continue }
         } else {
             line.add_old(main, recent, olds[r.id.to_u64()])
         }

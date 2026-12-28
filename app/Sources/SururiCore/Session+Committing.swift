@@ -3,12 +3,13 @@ extension Session {
     /// A commit ending in one of these ends its sentence.
     private static let sentenceEnds: Set<Unicode.Scalar> = ["。", "．", ".", "！", "？", "!", "?", "\n"]
 
-    /// Commits what is shown, whatever the stage.
-    func commitAll(_ reply: inout Reply) {
+    /// Commits what is shown, whatever the stage. It `goesOn` if more is typed behind it at once.
+    func commitAll(_ reply: inout Reply, goesOn: Bool = false) {
         switch stage {
         case .empty:
             return
         case .composing:
+            if !goesOn { composition.completeWords() }
             let typed = asTyped()
             write(Self.direct(typed), rightID: typed.rightID, &reply)
         case .choosing(let selected):

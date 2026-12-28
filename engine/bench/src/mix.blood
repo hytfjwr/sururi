@@ -8,6 +8,8 @@
 /// - `mix <dictionary> typing <file> [-v]` types such sentences key by key, and counts how often what
 ///   stands some keys in front of the cursor is not what it is in the end.
 /// - `mix <dictionary> middle <file> [-v]` types Japanese with one kana missing, and puts it in last.
+/// - `mix <dictionary> cut <file> [-v]` types Japanese without its last key, and counts where more than
+///   the keys that wait for it turn into letters at the end.
 /// - `mix <dictionary> pairs <file> <frames> [-v]` puts every word of the first file, whose first field
 ///   it is, into every line of the second in place of `@`. Words whose keys make kana from end to end
 ///   are counted apart, since either can be meant. With `-c` each word gets a capital.
@@ -70,6 +72,8 @@ fn weights(args: Vec<str>) -> conv.mix.Weights {
         if f[0] == "torn" { w.torn = v }
         if f[0] == "learned" { w.learned = v }
         if f[0] == "lean" { w.lean = v }
+        if f[0] == "held" { w.held = v }
+        if f[0] == "alone" { w.alone = v }
     }
     w
 }
@@ -496,16 +500,20 @@ fn learned(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], frames: [u8],
 }
 
 /// Prints the words of the cheapest way.
+/// While typing, and at the end.
 fn why(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: [u8]) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let t = conv.mix.Typed { keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended: false, find: true }
-    let g = conv.mix.build(x, d, [], [], conv.past.Past.new(0), t, 0, w)
-    let l = g.l
-    let from: i32 = 0
-    for id in l.best_path() {
-        let v = l.nodes[id.to_u64()]
-        let part = tools.source.owned(keys[v.start.to_u64()..v.end.to_u64()])
-        std.sys.Stdio.write_out("  $part: word ${v.word}, link ${v.cost - from - v.word}, total ${v.cost}, flags ${v.flags}\n")?
-        from = v.cost
+    for ended in [false, true] {
+        std.sys.Stdio.write_out(if ended { "at the end:\n" } else { "${tools.source.owned(keys)}:\n" })?
+        let t = conv.mix.Typed { keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended, find: true }
+        let g = conv.mix.build(x, d, [], [], conv.past.Past.new(0), t, 0, w)
+        let l = g.l
+        let from: i32 = 0
+        for id in l.best_path() {
+            let v = l.nodes[id.to_u64()]
+            let part = tools.source.owned(keys[v.start.to_u64()..v.end.to_u64()])
+            std.sys.Stdio.write_out("  $part: word ${v.word}, link ${v.cost - from - v.word}, total ${v.cost}, flags ${v.flags}\n")?
+            from = v.cost
+        }
     }
 }
 
@@ -616,6 +624,30 @@ fn middle(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool)
     std.sys.Stdio.write_out("letters in the middle: ${bench.typo.percent(without, places)} without a kana, ${bench.typo.percent(within, places)} with it, of $places\n")?
 }
 
+fn letters(text: Vec<u8>) -> u64 {
+    let count: u64 = 0
+    for c in text { count += if base.kana.is_alpha(c) { 1 } else { 0 } }
+    count
+}
+
+fn cut(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let lines: u64 = 0
+    let turned: u64 = 0
+    for whole in romaji_lines(x, d, v) {
+        let keys = whole.view_of()[0..whole.len() - 1]
+        if keys.is_empty() { continue }
+        let before = split(x, d, w, keys, false)
+        // A last n is ん.
+        if !before.waits || before.english || keys[keys.len() - 1] == 'n' { continue }
+        lines += 1
+        let after = settled(x, d, w, keys)
+        if letters(after.text) == letters(before.text) { continue }
+        turned += 1
+        if verbose { std.sys.Stdio.write_out("${tools.source.owned(keys)}: ${tools.source.owned(after.look)}\n")? }
+    }
+    std.sys.Stdio.write_out("turned into letters without the last key: ${bench.typo.percent(turned, lines)}, $turned of $lines\n")?
+}
+
 fn others(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let lines: u64 = 0
     let offered: u64 = 0
@@ -681,6 +713,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     if args[1] == "japanese" { japanese(x, d, w, v, verbose)? }
     if args[1] == "typing" { typing(x, d, w, v, verbose)? }
     if args[1] == "middle" { middle(x, d, w, v, verbose)? }
+    if args[1] == "cut" { cut(x, d, w, v, verbose)? }
     if args[1] == "others" { others(x, d, w, v, verbose)? }
     if args[1] == "people" { people(x, d, w, v, std.sys.Fs.read(args[3])?, verbose)? }
     if args[1] == "learned" { learned(x, d, w, v, std.sys.Fs.read(args[3])?, verbose)? }

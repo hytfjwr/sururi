@@ -77,6 +77,19 @@ test "what was chosen comes first the next time" {
     assert convert(d, tests.small.index(old), "はしを", [])[0].starts_with("橋を ")
 }
 
+test "of a great many ways to write a reading the strongest come first" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    for i in 0..300u32 {
+        tests.small.seg(mut w, "はし", "橋$i", "はし", "橋$i")
+        w.end(NOW - 900000 + i * 3000, 0)
+    }
+    let past = tests.small.index(w)
+    let line = convert(d, past, "はし", [])[0]
+    assert line.starts_with("*橋299 *橋298 *橋297 ")
+    assert convert(d, past, "はしが", [])[0].starts_with("橋が ")
+}
+
 test "a word that the dictionary does not have is learned" {
     let d = tests.small.dic()?
     let w = hist.record.Writer.new()

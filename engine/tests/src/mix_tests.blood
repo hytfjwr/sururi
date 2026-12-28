@@ -97,6 +97,30 @@ test "keys wait in front of the cursor, and are what they are at the end" {
     assert tests.small.typed(x, d, "kyo").state == 0
 }
 
+/// The end of an input, with this cost for a word that only its last keys speak for.
+fn held(d: [u8], keys: str, cost: i32) -> str {
+    let out: Vec<u8> = []
+    let w = conv.mix.Weights { held: cost, ..conv.mix.WEIGHTS }
+    conv.mix.run(base.dic.open(d), d, [], [], conv.past.Past.new(NOW), typed(keys, true, true), 0, w, mut out)
+    show(out)
+}
+
+test "a missing key at the end makes no word of the kana in front of it" {
+    let d = tests.small.dic()?
+    // is is a word.
+    assert held(d, "konois", 0) == "この[is]" && held(d, "konois", 30000) == "このい[s]"
+    assert held(d, "is", 30000) == "[is]" && ended(d, "arigatoudes") == "ありがとうで[s]"
+    // Usual words are meant all the same, and those with other keys that make no kana.
+    assert held(d, "konotest", 30000) == "この[test]" && held(d, "konorust", 30000) == "この[Rust]"
+    assert held(d, "konothis", 30000) == "この[this]" && held(d, "konomozc", 30000) == "この[mozc]"
+}
+
+test "a word that is all there is needs less to be one" {
+    let d = tests.small.dic()?
+    assert split(d, "vga") == "[v]が" && ended(d, "vga") == "[VGA]"
+    assert ended(d, "vgaii") == "[v]がいい" && ended(d, "node") == "ので"
+}
+
 test "no kana is made of keys on both sides of the cursor" {
     let d = tests.small.dic()?
     assert split(d, "k^a") == "<k>あ"
@@ -179,6 +203,12 @@ test "keys that stay are never kana" {
     // Without looking for English words, only these are letters.
     assert show(split_with(d, [], typed("rusutoha'R'u's't", false, false))) == "るすとは[Rust]"
     assert show(split_with(d, [], typed("rust", false, false))) == "る[s]<t>"
+}
+
+test "an n that stays is no ん of the word in front of it" {
+    let d = tests.small.dic()?
+    assert split(d, "honapiha") == "ほん[API]は"
+    assert !split(d, "ho'napi").contains("ん") && !split(d, "ho'n2").contains("ん")
 }
 
 test "what the person has written before counts" {

@@ -64,8 +64,8 @@ test-engine: build/sururi.dic ## Run the tests of the engine, also with random i
 	@cd engine && $(BLOOD) test && $(BLOOD) build bench.fuzz.main -o ../build/fuzz
 	@printf '%s\n' 1 2 3 4 | xargs -P 4 -I SEED build/fuzz build/sururi.dic SEED 15000
 
-test-app: build/engine/libsururi.a build/sururi.dic ## Run the tests of the app
-	@swift test --package-path app
+test-app: build/engine/libsururi.a build/sururi.dic ## Run the tests of the app (SEEDS=50: random typing for longer)
+	@$(if $(SEEDS),SURURI_SEEDS=$(SEEDS)) swift test --package-path app
 
 lint: ## Check the types and the style of the engine
 	@cd engine && $(BLOOD) check && $(BLOOD) lint

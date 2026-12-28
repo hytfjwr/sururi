@@ -81,7 +81,7 @@ import Testing
     /// What is shown, with the letters small and everything half width, to be compared.
     static func plain(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map {
-            (0xFF01...0xFF5E).contains($0.value) ? UnicodeScalar($0.value - 0xFEE0)! : $0
+            (0xFF01...0xFF5E).contains($0.value) ? UnicodeScalar($0.value - 0xFEE0)! : ["’": "'", "”": "\""][$0] ?? $0
         })).lowercased()
     }
 
@@ -134,7 +134,7 @@ import Testing
     func type(_ keys: String, into t: Typist) { for key in keys.utf8 { t.press(KeyPress(.character(key))) } }
 
     /// Going through a text changes nothing in it, but for keys that were still waiting.
-    @Test(arguments: 1...6 as ClosedRange<UInt64>)
+    @Test(arguments: seeds(from: 1))
     func movingChangesNothing(seed: UInt64) {
         var random = Seeded(state: seed)
         for _ in 0..<60 {
@@ -163,7 +163,7 @@ import Testing
 
     /// And after that it is converted, written with a function key and committed as it is shown,
     /// wherever the cursor is.
-    @Test(arguments: 41...46 as ClosedRange<UInt64>)
+    @Test(arguments: seeds(from: 41))
     func whatIsShownIsWhatIsConverted(seed: UInt64) {
         var random = Seeded(state: seed)
         for _ in 0..<60 {
@@ -187,7 +187,7 @@ import Testing
 
     /// In a text without words, kana can be typed anywhere. Nothing changes behind them, and in front
     /// of them only what makes a word with them.
-    @Test(arguments: 61...66 as ClosedRange<UInt64>)
+    @Test(arguments: seeds(from: 61))
     func kanaBetweenKana(seed: UInt64) {
         var random = Seeded(state: seed)
         var same = 0
@@ -213,8 +213,9 @@ import Testing
         #expect(total > 50 && Double(same) >= 0.95 * Double(total), "\(same) of \(total)")
     }
 
-    /// Enter commits what is shown. Only keys that wait for more look different: they are full width.
-    @Test(arguments: 51...56 as ClosedRange<UInt64>)
+    /// Enter commits what is shown. Only keys that wait for more look different: they are full width. And
+    /// a word that is in letters only in part becomes whole.
+    @Test(arguments: seeds(from: 51))
     func whatIsShownIsWhatIsCommitted(seed: UInt64) {
         var random = Seeded(state: seed)
         for _ in 0..<8 {
@@ -226,9 +227,24 @@ import Testing
                 for key in keys[...i] { u.press(KeyPress(.character(key))) }
                 #expect(u.marked == t.marked && u.committed.isEmpty)
                 u.type("<enter>")
-                #expect(u.committed == Self.settled(t.marked), "\(String(decoding: keys[...i], as: UTF8.self))")
+                let text = Self.settled(t.marked)
+                #expect(
+                    u.committed == text || Self.isCompleted(text, u.committed),
+                    "\(String(decoding: keys[...i], as: UTF8.self)): \(text), \(u.committed)")
             }
         }
+    }
+
+    /// Whether the second text differs only by one word, which is in kana and letters in the first.
+    static func isCompleted(_ text: String, _ committed: String) -> Bool {
+        let front = zip(text, committed).prefix { $0 == $1 }.count
+        let back = zip(text.dropFirst(front).reversed(), committed.dropFirst(front).reversed()).prefix { $0 == $1 }.count
+        let old = text.dropFirst(front).dropLast(back)
+        let new = committed.dropFirst(front).dropLast(back)
+        func isLetter(_ c: Character?) -> Bool { c.map { $0.isASCII && $0.isLetter } ?? false }
+        let touchesLetters = old.contains { isLetter($0) } || isLetter(text.dropFirst(front + old.count).first)
+            || isLetter(text.prefix(front).last)
+        return !new.isEmpty && new.allSatisfy { $0.isASCII } && touchesLetters
     }
 
     /// What is shown, with the keys that wait at its end as they are when nothing follows.
@@ -236,11 +252,12 @@ import Testing
         let waiting = text.reversed().prefix { ("ａ"..."ｚ").contains($0) }
         if waiting.isEmpty { return text }
         let front = text.dropLast(waiting.count)
-        return front + (waiting.count == 1 && waiting.first == "ｎ" ? "ん" : plain(String(waiting.reversed())))
+        let keys = plain(String(waiting.reversed()))
+        return front + (["n": "ん", "ny": "んy"][keys] ?? keys)
     }
 
     /// One key takes away one character, from either side, until nothing is left.
-    @Test(arguments: 11...16 as ClosedRange<UInt64>)
+    @Test(arguments: seeds(from: 11))
     func deletingTakesOneAtATime(seed: UInt64) {
         var random = Seeded(state: seed)
         for _ in 0..<60 {
@@ -266,7 +283,7 @@ import Testing
 
     /// What is typed in the middle leaves the text behind it as it was. What is in front of it hardly
     /// ever changes either, unless it is typed into a word.
-    @Test(arguments: 21...26 as ClosedRange<UInt64>)
+    @Test(arguments: seeds(from: 21))
     func typingInTheMiddle(seed: UInt64) {
         var random = Seeded(state: seed)
         var same = 0
@@ -286,10 +303,15 @@ import Testing
             type(more, into: t)
             let after = sides()
             let what = "\(keys), \(more) behind \(before.front): \(after.front)|\(after.back)"
-            #expect(Self.plain(after.back) == Self.plain(before.back), "\(what)")
-            func isLetter(_ c: Character?) -> Bool { c.map { $0.isASCII && $0.isLetter } ?? false }
-            if !isLetter(before.front.last) || !isLetter(before.back.first) {
-                #expect(after.front.count > before.front.count, "\(what)")
+            // With a digit in front of it, the 。 of 。1 is the point of a number.
+            func look(_ text: String) -> String { Self.plain(text).replacing("。", with: ".").replacing("、", with: ",") }
+            #expect(look(after.back) == look(before.back), "\(what)")
+            // A word can have marks, as re:Invent does.
+            let isInWord = before.front.last?.isASCII ?? false && before.back.first.map { $0.isASCII && $0.isLetter } ?? false
+            if !isInWord {
+                // A word in letters can turn into kana, which are fewer.
+                let changed = before.front.dropFirst(zip(before.front, after.front).prefix { $0 == $1 }.count)
+                #expect(after.front.count > before.front.count || changed.contains { $0.isASCII && $0.isLetter }, "\(what)")
                 total += 1
                 if Self.plain(after.front).hasPrefix(Self.plain(before.front)) { same += 1 }
             }
@@ -298,13 +320,13 @@ import Testing
                 #expect(after.back == before.back, "\(what)")
             }
             for _ in 0..<after.front.count { t.type("<bs>") }
-            #expect(Self.plain(t.marked) == Self.plain(after.back) && t.reply.marked.cursor == 0, "\(what)")
+            #expect(look(t.marked) == look(after.back) && t.reply.marked.cursor == 0, "\(what)")
         }
         #expect(Double(same) >= 0.85 * Double(total), "\(same) of \(total)")
     }
 
     /// A conversion that is given up shows the text again, and Enter commits what is shown.
-    @Test(arguments: 31...34 as ClosedRange<UInt64>)
+    @Test(arguments: seeds(from: 31, 4))
     func convertingAndGoingBack(seed: UInt64) {
         var random = Seeded(state: seed)
         for _ in 0..<60 {

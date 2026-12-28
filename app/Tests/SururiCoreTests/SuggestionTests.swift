@@ -69,6 +69,20 @@ import Testing
         #expect(t.selected == 1 && t.committed.isEmpty)
     }
 
+    /// The history has it in full width, and the dictionary's own suggestion is shown in that width, too.
+    @Test(arguments: ["10kai", "100nin", "2026nen", "3ji"])
+    func nothingIsSuggestedTwice(keys: String) throws {
+        let t = Typist()
+        t.session.settings.width.digits = .full
+        t.type(keys + "<space><enter>")
+        t.session.past.recent = try HistoryIndex.empty.adding(t.rows)
+        for end in 1...keys.count {
+            t.type("<esc><esc>" + keys.prefix(end))
+            let texts = t.choices.map(\.text)
+            #expect(Set(texts).count == texts.count, "\(keys.prefix(end)): \(texts)")
+        }
+    }
+
     // MARK: What was typed
 
     /// A word that nobody knows looks like a mistake. What it could have been comes after it.

@@ -112,7 +112,7 @@ extension Session {
         var isTyped = false
         if case .composing = stage { isTyped = true }
         let followedWord = composition.followsWord
-        commitAll(&reply)
+        commitAll(&reply, goesOn: true)
         let text = Array(reply.commit.utf8)
         // A number that a space sets apart is one of the words, as in iPhone 15 Pro.
         let goesOn = followedWord && text.first == 0x20 && text.allSatisfy { $0 < 0x80 }
@@ -126,7 +126,7 @@ extension Session {
     /// there is nothing to commit, and nothing more can be typed.
     private func makeRoom(for key: UInt8, _ reply: inout Reply) {
         guard var rest = composition.cutBehindCursor() else { return }
-        commitAll(&reply)
+        commitAll(&reply, goesOn: true)
         reply.isPartial = true
         rest.context = context
         rest.insert(key)

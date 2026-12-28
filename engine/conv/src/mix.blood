@@ -23,6 +23,8 @@ pub const ENGLISH: u8 = 1
 pub const FIRST: u8 = 2
 /// Keys in front of the cursor that are not kana yet.
 pub const WAITING: u8 = 4
+/// A character of an English word that the dictionary has, or that the person has written before.
+pub const FOUND: u8 = 8
 
 /// Flags of a node: what is in it.
 const WORD: u16 = 0x400
@@ -100,13 +102,18 @@ pub struct Weights {
     again: i32
     /// How much less a usual English word costs that could be kana as well.
     lean: i32
+    /// An English word that takes kana along although only the last keys make none, as in おもいmas.
+    /// One more key may be missing there. Usual words and longer ones that are known do not pay this.
+    held: i32
+    /// A usual English word that is all there is, and makes kana only in part: vga is no vが then.
+    alone: i32
 }
 
 pub const WEIGHTS: Weights = Weights {
     ambiguous: -200, fresh: 1500, short: 900, joined: 1500, stray: 3400, wasted: 5000, unknown: 2500, digit: 1500, mark: 0,
     front: 1500, version: -1500,
     single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
-    leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0,
+    leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0, held: 3000, alone: -3000,
 }
 
 /// English words that cost less are in the project's own list of what people write in Japanese.
@@ -212,6 +219,15 @@ fn rarity(keys: [u8]) -> u16 {
 
 const RARE: u16 = 2000
 
+/// What it costs to read n' as ん in front of a consonant, as in don't. People type it for んあ and んや.
+const NEEDLESS: u16 = 4000
+
+fn is_needless(keys: Vec<u8>, p: u64, next: u64) -> bool {
+    if next != p + 2 || next >= keys.len() || keys[p + 1] != '\'' { return false }
+    let k = base.spell.fold(keys[next])
+    is_letter(k) && !is_vowel(k) && k != 'y'
+}
+
 /// The least that a spelling costs which starts with keys that make no kana yet.
 fn least_rarity(keys: [u8]) -> u16 {
     if keys.len() > 1 { return rarity(keys) }
@@ -253,6 +269,24 @@ fn group(x: base.dic.Dic, d: [u8], t: Typed, p: u64) -> Group {
     let s = base.romaji.flush(d, x.romaji, state)
     if s.count == 0 || !base.kana.is_kana(s.codes.to_u8()) { return nothing }
     Group { codes: s.codes, next: limit.to_u16(), count: s.count, state: 0, rare: 0 }
+}
+
+/// Where the keys start that would wait for more in front of the cursor if this were not the end.
+fn first_held(x: base.dic.Dic, d: [u8], t: Typed) -> u64 {
+    let none = t.keys.len()
+    if !t.ended { return none }
+    let from = t.cursor - std.num.min(t.cursor, 3)
+    for p in from..t.cursor {
+        let state: u8 = 0
+        let waits = true
+        for i in p..t.cursor {
+            let s = base.romaji.step(d, x.romaji, state, t.keys[i])
+            waits = waits && s.count == 0 && s.next != 0 && t.flags[i] & STAYS == 0
+            state = s.next
+        }
+        if waits { return p }
+    }
+    none
 }
 
 fn is_letter(k: u8) -> bool { base.kana.is_alpha(k) }
@@ -298,6 +332,7 @@ fn build(
     g.l.ends[FREE] = 0
     for p in 0..n {
         let v = group(x, d, t, p)
+        if v.count == 1 && is_needless(t.keys, p, v.next.to_u64()) { v = Group { rare: NEEDLESS, ..v } }
         let k = t.keys[p]
         g.groups.push(v)
         g.shows.push(
@@ -309,6 +344,7 @@ fn build(
         }
     }
     let id = x.unknown_id
+    let held = first_held(x, d, t)
     let sure = NO_RUN
     let doubt = NO_RUN
     for p in 0..n {
@@ -340,7 +376,7 @@ fn build(
             doubt = NO_RUN
             continue
         }
-        g.add_known(x, d, main, recent, past, t, p, w)
+        g.add_known(x, d, main, recent, past, t, p, held, w)
 
         // English words that are not in the dictionary: the cheapest one that ends behind this key.
         let from = g.english(d, id, w.joined)
@@ -354,7 +390,9 @@ fn build(
             sure = a
             doubt = unsure
             if g.shows[p] {
-                if unsure.cost < sure.cost { sure = unsure }
+                let late = Run { cost: add(b.cost, if p < held { 0 } else { w.held }), ..b }
+                if late.cost < sure.cost { sure = late }
+                if c.cost < sure.cost { sure = c }
                 doubt = NO_RUN
             } else if behind_mark && c.cost < sure.cost {
                 sure = c
@@ -574,7 +612,7 @@ fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
     let rare: i32 = 0
     loop {
         let v = g.groups[q]
-        if t.keys[q] == 'n' && (v.count == 0 || v.next.to_u64() > q + 1) {
+        if t.keys[q] == 'n' && t.flags[q] & STAYS == 0 && (v.count == 0 || v.next.to_u64() > q + 1) {
             let k = x.keys.child8(d, node, NN)
             if k != 0 && x.keys.is_end(d, k) { g.add_words(x, d, k, p, q + 1, OPEN, rare + w.single, seam) }
         }
@@ -659,7 +697,7 @@ fn Net.add_words(
 /// written before.
 fn Net.add_known(
     mut g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, t: Typed, p: u64,
-    w: Weights,
+    held: u64, w: Weights,
 ) {
     let n = t.keys.len()
     let node: u64 = 0
@@ -670,6 +708,8 @@ fn Net.add_known(
     // ん in front of a consonant, but no Japanese word starts with it.
     let v = g.groups[p]
     let shown = t.keys[p] == 'n' && v.count == 1 && v.next.to_u64() == p + 1
+    // Only keys from `held` on make no kana.
+    let late = false
     let letters: u64 = 0
     let capitals: u64 = 0
     let q = p
@@ -684,6 +724,7 @@ fn Net.add_known(
         in_main.narrow(main, q - p, c)
         in_recent.narrow(recent, q - p, c)
         word.push(c)
+        late = late || (!shown && q >= held && p < held)
         shown = shown || g.shows[q]
         letters += if is_letter(k) { 1 } else { 0 }
         capitals += if base.spell.is_upper(k) { 1 } else { 0 }
@@ -704,7 +745,10 @@ fn Net.add_known(
                 found = true
                 let typed = t.keys.view_of()[p..q]
                 let odd = capitals > 0 && !is_cased(x, d, typed, letters, capitals, v.value)
-                let cost = v.cost + more + if odd { w.fall } else { 0 } - if !shown && v.cost < USUAL { w.lean } else { 0 }
+                let rare = late && v.cost >= USUAL && q - p < 4 && q - p < n
+                let is_all = t.ended && shown && v.cost < USUAL && q - p == n
+                let cost = v.cost + more + if rare { w.held } else { 0 } + if is_all { w.alone } else { 0 } + if odd { w.fall } else { 0 }
+                    - if !shown && v.cost < USUAL { w.lean } else { 0 }
                 let raised = capitals == 1 && base.spell.is_upper(typed[0]) && !is_surface(x, d, v.value, typed)
                 let slot = if raised { RAISED } else { BEHIND }
                 g.put(g.english(d, pair.lid, w.joined), p, q, slot, pair.lid, pair.rid, v.value, WORD | KNOWN, cost)
@@ -856,9 +900,10 @@ fn Net.write(
         if v.flags & (WORD | MARK) != 0 {
             let next = i + 1 < path.len() && g.l.nodes[path[i + 1].to_u64()].flags & (WORD | MARK) != 0
             let text = g.spelled(x, d, main, recent, t.keys.view_of()[p..end], v, !latin && !next)
+            let known = if v.flags & KNOWN != 0 { FOUND } else { 0 }
             for j in 0..text.len() {
                 let code = if t.flags[p + j] & STAYS != 0 { t.keys[p + j] } else { text[j] }
-                put_unit(1, ENGLISH | if j == 0 && v.flags & WORD != 0 { FIRST } else { 0 }, [code], mut out)
+                put_unit(1, ENGLISH | known | if j == 0 && v.flags & WORD != 0 { FIRST } else { 0 }, [code], mut out)
                 units += 1
             }
             latin = true

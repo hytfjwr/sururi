@@ -40,6 +40,7 @@ run japanese-words mix japanese "$OUT/words.txt" &
 run japanese-phrases mix japanese "$OUT/phrases.txt" &
 run typing mix typing $DATA/mixed-tune.tsv &
 run middle mix middle "$OUT/phrases.txt" &
+run cut mix cut "$OUT/phrases.txt" &
 wait
 
 missed=0
@@ -84,6 +85,7 @@ line "  40,000 common words" japanese-words "turned into letters: " most 0.5
 line "  10,000 sentences" japanese-phrases "turned into letters: " most 0.5
 line "  the same, for a moment while typing" japanese-phrases "keys, "
 line "  with one kana missing in the middle" middle "middle: "
+line "  converted before the last key is typed" cut "last key: "
 line "  10,000 sentences, once 24 words were chosen as letters" learned "into letters: "
 echo "Not yet as in the end, more than 2 keys in front of the cursor:"
 line "  keys of the first sentences" typing "more than 2: "

@@ -83,8 +83,9 @@ pub fn add(mut x: tools.words.Lexicon, t: Texts, id: u16) -> u64 fails { tools.s
             if !usual(word) { continue }
             let key = folded(word)
             let cost = list.cost
-            // A word of the own list is about as common with an s behind it.
-            if key.len() > 2 && key[key.len() - 1] == 's' {
+            // A word of the own list is about as common with an s behind it. Those of two letters are
+            // short for something, and mas is not their plural.
+            if key.len() > 3 && key[key.len() - 1] == 's' {
                 let single = key.view_of()[0..key.len() - 1].to_vec()
                 cost = std.num.min(cost, (costs.get(single) ?? cost) + WITH_S)
             }

@@ -16,8 +16,14 @@ struct Seeded: RandomNumberGenerator {
     }
 }
 
+/// The seeds of a random test. With SURURI_SEEDS there are that many, which find what the usual ones miss.
+func seeds(from first: UInt64, _ usual: UInt64 = 6) -> [UInt64] {
+    let count = ProcessInfo.processInfo.environment["SURURI_SEEDS"].flatMap(UInt64.init)
+    return Array(count.map { first * 1000..<first * 1000 + $0 } ?? first..<first + usual)
+}
+
 @Suite struct RandomTests {
-    @Test(arguments: [1, 2, 3, 4, 5, 6] as [UInt64])
+    @Test(arguments: seeds(from: 1))
     func anyKeys(seed: UInt64) throws {
         var random = Seeded(state: seed)
         let letters = Array("aiueoaiueokstnhmyrwgzdbpnnnxlqjfvc".utf8) + Array("-,.!?()[]/%:~'\"\\ 0123456789AZ<>`".utf8)
@@ -65,7 +71,7 @@ struct Seeded: RandomNumberGenerator {
     }
 
     /// Long compositions, where few keys end them.
-    @Test(arguments: [7, 8, 9] as [UInt64])
+    @Test(arguments: seeds(from: 7, 3))
     func longCompositions(seed: UInt64) throws {
         var random = Seeded(state: seed)
         let letters = Array("aiueoksn-.1".utf8)

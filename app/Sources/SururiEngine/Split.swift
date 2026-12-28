@@ -13,13 +13,19 @@ public struct Split: Equatable, Sendable {
         public var isFirst = false
         /// Keys in front of the cursor that are not kana yet. The codes are the keys themselves.
         public var isWaiting = false
+        /// The English word is in the dictionary, or has been written before.
+        public var isKnown = false
 
-        public init(keys: Int, codes: [UInt8], isEnglish: Bool = false, isFirst: Bool = false, isWaiting: Bool = false) {
+        public init(
+            keys: Int, codes: [UInt8], isEnglish: Bool = false, isFirst: Bool = false, isWaiting: Bool = false,
+            isKnown: Bool = false
+        ) {
             self.keys = keys
             self.codes = codes
             self.isEnglish = isEnglish
             self.isFirst = isFirst
             self.isWaiting = isWaiting
+            self.isKnown = isKnown
         }
     }
 
@@ -86,7 +92,7 @@ extension DictionaryFile {
             at = from + Int(out[at + 2])
             split.units.append(Split.Unit(
                 keys: Int(out[from - 3]), codes: Array(out[from..<at]), isEnglish: flags & 1 != 0, isFirst: flags & 2 != 0,
-                isWaiting: flags & 4 != 0))
+                isWaiting: flags & 4 != 0, isKnown: flags & 8 != 0))
         }
         return split
     }

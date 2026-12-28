@@ -35,6 +35,61 @@ import Testing
         #expect(shown(keys) == text)
     }
 
+    /// The last keys of these wait for more, and the kana in front of them is no word. Enter makes one of
+    /// it, as nobody means あぼうt.
+    @Test(arguments: [
+        ("about", "あぼうｔ", "about"), ("and", "あんｄ", "and"), ("know", "kのｗ", "know"), ("canary", "かなｒｙ", "canary"),
+        ("freedom", "freeどｍ", "freedom"), ("audio", "Audiお", "audio"), ("gke", "gけ", "GKE"), ("iostat", "iOSたｔ", "iostat"),
+        ("korehaabout", "これはあぼうｔ", "これはabout"), ("any", "あｎｙ", "any"),
+    ])
+    func aWordInPartIsWholeInTheEnd(keys: String, marked: String, text: String) {
+        #expect(shown(keys) == marked && committed(keys + "<enter>") == text)
+        #expect(shown(keys + "<space>") == text)
+        // In the middle of a text it has been seen, and stays.
+        #expect(committed(keys + "<left><right><enter>") == MixedTextTests.settled(marked))
+    }
+
+    /// Once the cursor has passed them, keys that waited are the letters that were typed. A conversion
+    /// that is given up does not make a word of them.
+    @Test(arguments: [("kaits", "かいts"), ("kait", "かいt"), ("kakk", "かっk"), ("hony", "ほんy"), ("hon", "ほん"), ("sakis", "さきs")])
+    func lettersThatWaitedStay(keys: String, text: String) {
+        #expect(shown(keys + "<left>") == text)
+        for after in ["<f6><esc>", "<space><esc>", "<space><space><esc>", "<right>", "<home><end>"] {
+            #expect(shown(keys + "<left>" + after) == text && committed(keys + "<left>" + after + "<enter>") == text, "\(after)")
+        }
+    }
+
+    /// A last n is ん, and what is in kana from end to end stays like that.
+    @Test(arguments: [
+        ("run", "るん"), ("pen", "ぺん"), ("won", "をん"), ("con", "こん"), ("korehapen", "これはぺん"), ("de1UP", "で1UP"),
+    ])
+    func whatCouldBeAWordStaysKana(keys: String, text: String) {
+        #expect(committed(keys + "<enter>") == text)
+    }
+
+    /// Letters behind the cursor stay letters, although an n there could be the ん of what is typed.
+    @Test(arguments: [("don't-", "n't-"), ("IKEAnDHC", "nDHC"), ("konon2.5", "n2.5"), ("konon2.5", "のn2.5")])
+    func lettersBehindTheCursorStay(keys: String, back: String) {
+        for more in ["ka", "sya", "te", "ho", "nihongo"] {
+            let t = Typist()
+            t.type(keys + String(repeating: "<left>", count: back.count) + more)
+            let behind = Array(t.marked.utf16)[t.reply.marked.cursor...]
+            #expect(String(decoding: behind, as: UTF16.self) == back, "\(more): \(t.marked)")
+        }
+    }
+
+    /// The last key is missing, or a w laughs. That makes no word of the kana in front.
+    @Test(arguments: [
+        ("arigatougozaimas", "ありがとうございまs"), ("onegaisimas", "おねがいしまs"), ("itumad", "いつまd"), ("kakkoiiw", "かっこいいw"),
+        ("otukaresamades", "おつかれさまでs"), ("wakarimasit", "わかりましt"), ("nodesuk", "のですk"),
+    ])
+    func aMissingKeyMakesNoWord(keys: String, text: String) {
+        #expect(committed(keys + "<enter>") == text)
+        let t = Typist()
+        t.type(keys + "<space>")
+        #expect(t.marked.filter { $0.isASCII && $0.isLetter }.count == 1, "\(t.marked)")
+    }
+
     /// Japanese that starts like an English word, or that is spelled like one.
     @Test(arguments: [
         ("arigatou", "ありがとう"), ("demo", "でも"), ("node", "ので"), ("made", "まで"), ("sore", "それ"), ("site", "して"),

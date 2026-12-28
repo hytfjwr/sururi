@@ -37,12 +37,27 @@ enum Restyle {
         return table
     }
 
-    /// Suggestions for an input, each in the widths of its own reading.
+    /// Only the first one of each text. It counts as used if one of them does.
+    private static func unique(_ candidates: some Sequence<Candidate>) -> [Candidate] {
+        var list: [Candidate] = []
+        var places: [[UInt8]: Int] = [:]
+        for candidate in candidates {
+            if let place = places[candidate.text] {
+                list[place].isUsed = list[place].isUsed || candidate.isUsed
+            } else {
+                places[candidate.text] = list.count
+                list.append(candidate)
+            }
+        }
+        return list
+    }
+
+    /// Suggestions for an input, each in the widths of its own reading, without the duplicates this makes.
     static func suggestions(_ candidates: Candidates, for input: Reading, rule: WidthRule) -> [Candidate] {
-        candidates.map { candidate in
+        unique(candidates.lazy.map { candidate in
             let reading = Reading(candidate.reading, after: input, rule: rule)
             return map(candidate, widths(reading, 0..<reading.count))
-        }
+        })
     }
 
     private static let printable: ClosedRange<UInt8> = 0x20...0x7E
@@ -53,18 +68,9 @@ enum Restyle {
     /// without the duplicates this makes, and with the first one in half and in full width.
     static func phrase(_ candidates: Candidates, _ reading: Reading, _ range: Range<Int>) -> [Candidate] {
         let table = widths(reading, range)
-        var list: [Candidate] = []
-        var places: [[UInt8]: Int] = [:]
-        for candidate in candidates {
-            let styled = map(candidate, table)
-            if let place = places[styled.text] {
-                list[place].isUsed = list[place].isUsed || styled.isUsed
-            } else {
-                places[styled.text] = list.count
-                list.append(styled)
-            }
-        }
+        var list = unique(candidates.lazy.map { map($0, table) })
         guard let first = list.first else { return list }
+        var texts = Set(list.map(\.text))
 
         func plain(_ candidate: Candidate) -> Candidate {
             var candidate = candidate
@@ -75,8 +81,7 @@ enum Restyle {
         var place = reading.codes[range].allSatisfy { $0 < 0x80 && !Ascii.isLetter($0) } ? 1 : list.count
         for table in [toHalf, toFull] {
             let variant = map(plain(first), table)
-            if places[variant.text] != nil { continue }
-            places[variant.text] = place
+            if !texts.insert(variant.text).inserted { continue }
             list.insert(variant, at: place)
             place += 1
         }

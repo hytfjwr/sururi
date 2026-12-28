@@ -38,7 +38,7 @@ fn connection() -> str {
 }
 
 /// English words: how they are written, how common they are, and other keys for them.
-const ENGLISH: str = "Rust\t1\nGitHub\t1\nnode\t3\ndemo\t2\nWi-Fi\t1\twifi\nAPI\t1\niPhone\t1\ntest\t2\nGoogle Chrome\t2\nEC2\t2\n"
+const ENGLISH: str = "VGA\t3\nRust\t1\nGitHub\t1\nnode\t3\ndemo\t2\nWi-Fi\t1\twifi\nAPI\t1\niPhone\t1\ntest\t2\nGoogle Chrome\t2\nEC2\t2\n"
 
 /// Romaji for plain syllables, small っ and ん.
 fn romaji() -> str {
