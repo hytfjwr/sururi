@@ -68,7 +68,8 @@ test "a correction takes the most expensive word and is skipped when the pair ex
     assert e.cost == 900 + 2302 && e.lid == 5 && e.rid == 6 && e.flags == base.dic.CORRECTED
     // The second one does not build on the first.
     assert g.lexicon.list[second[0]].cost == 900 + 2302
-    assert find(g.lexicon, "どさん", "土産").len() == 1
+    let known = find(g.lexicon, "どさん", "土産")
+    assert known.len() == 1 && g.lexicon.list[known[0]].cost == 100 && g.lexicon.list[known[0]].flags == 0
     assert g.tally.corrections == 2 && g.tally.corrections_known == 1 && g.tally.corrections_orphan == 1
 }
 

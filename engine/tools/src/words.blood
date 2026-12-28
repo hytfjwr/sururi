@@ -1,4 +1,7 @@
 /// Gathers the words from mozc's tables: the dictionary, then what the other files add to it.
+///
+/// What they add follows mozc's `text_dictionary_loader.cc`, `gen_filtered_dictionary.py` and
+/// `gen_aux_dictionary.py`. Copyright 2010-2021, Google Inc. The terms are in `licenses/mozc.txt`.
 namespace tools.words
 
 /// Added to the cost of a word offered for a wrong reading.
@@ -285,7 +288,8 @@ priv fn add_aux(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Vec<tools.
     }
 }
 
-/// Known mistakes in reading, offered with the right surface at a higher cost.
+/// Known mistakes in reading, offered with the right surface at a higher cost. Some of them are words
+/// of the dictionary all the same, such as はかせかてい for 博士課程. These stay as they are.
 priv fn add_corrections(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Vec<tools.source.CorrectionRow>) fails { tools.source.Bad } {
     let key: Vec<u8> = []
     // Words added here are not a source for further ones, so the extra cost is paid once.
@@ -296,9 +300,6 @@ priv fn add_corrections(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Ve
             continue
         }
         if f.has(x, key, r.surface) {
-            for i in f.of(r.surface) {
-                if x.key(i) == key.view_of() { x.list[i].flags = x.list[i].flags | base.dic.CORRECTED }
-            }
             tally.corrections_known += 1
             continue
         }

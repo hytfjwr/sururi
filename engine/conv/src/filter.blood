@@ -1,5 +1,8 @@
 /// Decides which ways to write a phrase are worth showing.
 ///
+/// This is mozc's `candidate_filter.cc` in Blood. Copyright 2010-2021, Google Inc. The terms are in
+/// `licenses/mozc.txt`.
+///
 /// The thresholds are differences of cost, so 6907 means a million times less likely.
 namespace conv.filter
 

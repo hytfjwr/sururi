@@ -13,6 +13,16 @@ import Testing
         #expect(t.committed == "私の名前は中野です" && t.marked.isEmpty && t.isHidden)
     }
 
+    /// A wrong reading finds its word, but not in the first place. Where the dictionary has the reading
+    /// as well, it is a word like any other.
+    @Test(arguments: [("taikukan", "体育館", true), ("hakasekatei", "博士課程", false), ("fuinki", "雰囲気", false)])
+    func wrongReadingsAreMarked(keys: String, word: String, isMarked: Bool) throws {
+        let t = Typist()
+        t.type(keys + "<space><space>")
+        let place = try #require(t.choices.firstIndex { $0.text == word })
+        #expect(t.choices[place].isCorrection == isMarked && (place == 0) == !isMarked)
+    }
+
     @Test func candidatesWrapAndPage() {
         let t = Typist()
         t.type("hasi<space>")

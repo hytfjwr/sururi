@@ -62,7 +62,10 @@ Control を使う割り当て（Control + H で 1 文字消す、Control + J で
 ## ライセンス
 
 Sururi のソースは [MIT License](LICENSE) です。
-アプリには次のものが含まれます。
+ただし、候補の列挙と絞り込み、辞書の表の読み込みは mozc のプログラムをもとにしていて、mozc の [BSD 3-Clause License](licenses/mozc.txt) にも従います。
+どのファイルかは、それぞれの先頭に書いています。
+
+アプリには次のものも含まれます。
 ライセンスの全文は、アプリの `Contents/Resources/Licenses` にあります。
 
 | 含まれるもの | 使いみち | ライセンス |

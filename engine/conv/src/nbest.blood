@@ -2,6 +2,9 @@
 ///
 /// The search runs from the end of the phrase to its start. The lattice already knows the exact
 /// cost from the start of the input to every word, so the first path to arrive is the cheapest one.
+///
+/// The search follows mozc's `nbest_generator.cc`. Copyright 2010-2021, Google Inc. The terms are in
+/// `licenses/mozc.txt`.
 namespace conv.nbest
 
 const MAX_STEPS: u64 = 500

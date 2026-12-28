@@ -130,7 +130,7 @@ public final class InputMethod {
     public func openAbout() {
         let credits = """
             変換の辞書は Mozc のオープンソースのデータから、英単語の表は SCOWL から作りました。
-            エンジンは Blood で書きました。
+            エンジンは Blood で書き、一部は Mozc のプログラムをもとにしています。
             それぞれのライセンスは、アプリの中の Resources/Licenses にあります。
             """
         noteFront()
