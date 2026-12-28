@@ -188,7 +188,7 @@ import Testing
         #expect(committed(keys) == text)
     }
 
-    @Test func theSpaceIsShownAndNotRecorded() {
+    @Test func theSpaceIsShownAndBelongsToNoWord() {
         let t = Typist()
         t.type("machine<space>l")
         #expect(t.committed == "machine" && t.marked == "ｌ")
@@ -200,7 +200,9 @@ import Testing
         #expect(t.marked == " learning")
         t.type("<enter>")
         #expect(t.committed == "machine learning")
-        #expect(Record.read(t.rows).flatMap(\.segments).map(\.text) == ["machine", "learning"])
+        let records = Record.read(t.rows)
+        #expect(records.flatMap(\.segments).map(\.text) == ["machine", "learning"])
+        #expect(records.map(\.flags) == [0, 0b111])
     }
 
     @Test func aSpaceBehindAWordIsHalfWidth() {

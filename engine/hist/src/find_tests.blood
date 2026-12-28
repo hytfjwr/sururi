@@ -149,6 +149,50 @@ test "a match may cross rows of a sentence" {
     assert search(r, 10) == "AbC山川|"
 }
 
+/// "Deep" "learning" "の" "本", with a space between the first two and a full-width one before the last.
+fn spaced() -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    w.word([0x80], bytes("Deep"))
+    w.end(10, 0)
+    w.word([0x81], bytes("learning"))
+    w.end(11, hist.record.CONTINUES | hist.record.SPACE)
+    w.word([0x82], bytes("の"))
+    w.end(12, hist.record.CONTINUES)
+    w.word([0x83], bytes("本"))
+    w.end(13, hist.record.CONTINUES | hist.record.WIDE_SPACE)
+    w.word([0x84], bytes("山"))
+    // What is not in the middle of a sentence has nothing in front.
+    w.end(99, hist.record.SPACE)
+    std.mem.take(mut w.rows)
+}
+
+test "the spaces between the rows of a sentence" {
+    let rows = spaced()
+    let block = hist.block.pack(rows, []) ?? []
+    assert (hist.block.unpack(block, []) ?? []) == rows
+    assert read(find_block(block, [], [], 10) ?? []).text == "山|Deep learningの　本|"
+    assert read(find_rows(rows, [], 10) ?? []).text == "山|Deep learningの　本|"
+    let across: Vec<u8> = []
+    needle(mut across, 0, SURFACE_LOWER, bytes("p l"))
+    assert read(find_rows(rows, across, 10) ?? []).marks == "[p l]|"
+    // What a reading finds behind a space is marked in its own place.
+    let late: Vec<u8> = []
+    needle(mut late, 0, READING, [0x81, 0x82])
+    needle(mut late, 1, READING, [0x83])
+    assert read(find_rows(rows, late, 10) ?? []).marks == "[learningの][本]|"
+}
+
+test "a first row with a space starts a sentence without it" {
+    let w = hist.record.Writer.new()
+    w.word([0x80], bytes("a"))
+    w.end(5, hist.record.CONTINUES | hist.record.SPACE)
+    w.word([0x81], bytes("b"))
+    w.end(6, hist.record.CONTINUES | hist.record.SPACE)
+    assert read(find_rows(w.rows, [], 10) ?? []).text == "a b|"
+    let block = hist.block.pack(w.rows, []) ?? []
+    assert (hist.block.unpack(block, []) ?? []) == w.rows
+}
+
 test "a match does not cross sentences" {
     let q: Vec<u8> = []
     needle(mut q, 0, SURFACE, bytes("川空"))
@@ -251,6 +295,13 @@ test "the same sentences as looking at each one" (seed: u64) {
         let i = readings.len() - 1
         for k in r.readings..r.surfaces {
             readings[i].push(rows[k])
+        }
+        if at > 0 && r.flags & hist.record.CONTINUES != 0 {
+            if r.flags & hist.record.SPACE != 0 {
+                surfaces[i].push_str(" ")
+            } else if r.flags & hist.record.WIDE_SPACE != 0 {
+                surfaces[i].push_str("\u{3000}")
+            }
         }
         for k in r.surfaces..(at + r.len) {
             surfaces[i].push(rows[k])

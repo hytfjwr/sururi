@@ -235,6 +235,8 @@ fn collect(img: [u8], im: hist.block.Image, stamp: Vec<u16>, want: u16) -> Optio
             shapes = row_shape
             reading = r
             from = f
+        } else if !hist.block.space_of_sentence(img, mut f, im.end, flags) {
+            return .None
         }
         if reading_len > im.surfaces - r || surface_len > im.end - f {
             return .None
@@ -301,8 +303,11 @@ fn surfaces_of(img: [u8], im: hist.block.Image, h: Hit, codes: Vec<Mark>, mut ou
     let s = h.shapes
     let reading: u64 = 0
     let surface: u64 = 0
-    for _ in 0..h.rows {
+    for i in 0..h.rows {
         let .Some(shape) = hist.block.shape(img, mut s, im.readings) else { return }
+        if i > 0 {
+            surface += hist.block.space(shape.flags)
+        }
         for k in 0..shape.count {
             let p = shape.segs + k * hist.record.SEG_BYTES
             let reading_len = img[p].to_u64()

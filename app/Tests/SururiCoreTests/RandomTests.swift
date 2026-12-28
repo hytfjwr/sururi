@@ -1,3 +1,4 @@
+import Foundation
 import SururiCore
 import Testing
 
@@ -47,7 +48,16 @@ struct Seeded: RandomNumberGenerator {
             if i % 900 == 0 { t.session.settings.width.digits = .half }
             if t.session.mode == .roman { t.press(KeyPress(.kana)) }
         }
-        if !t.rows.isEmpty { _ = try HistoryRows.count(t.rows) }
+        // The history has all of it. Only the number of spaces in a row is not kept, nor are those
+        // between two sentences.
+        func words(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        var rest = words(t.written)[...]
+        for sentence in try t.sentences() {
+            let next = try #require(rest.range(of: words(sentence)), "seed \(seed)")
+            #expect(rest[..<next.lowerBound].allSatisfy { $0.isWhitespace }, "seed \(seed)")
+            rest = rest[next.upperBound...]
+        }
+        #expect(rest.allSatisfy { $0.isWhitespace }, "seed \(seed)")
     }
 
     /// Long compositions, where few keys end them.

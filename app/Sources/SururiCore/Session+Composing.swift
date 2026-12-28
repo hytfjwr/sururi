@@ -16,8 +16,10 @@ extension Session {
             let isFull = settings.fullWidthSpace && !(settings.findsEnglish && Self.endsInWord(front.text))
             if isFull != key.shift {
                 reply.commit = "\u{3000}"
+                space = Records.wideSpace
             } else {
                 reply.handled = false
+                space = Records.space
             }
         default:
             // The app gets the key, and may move the cursor or add text with it.
@@ -30,7 +32,7 @@ extension Session {
         switch key.key {
         case .character(let c):
             if composition.isFull {
-                goOn(with: c, &reply)
+                if composition.isAtEnd { goOn(with: c, &reply) } else { makeRoom(for: c, &reply) }
             } else {
                 composition.insert(c)
                 suggest()
@@ -110,6 +112,18 @@ extension Session {
         commitAll(&reply)
         composition.followsWord = settings.findsEnglish && !isTyped && Self.endsInWord(Array(reply.commit.utf8))
         composition.insert(key)
+        stage = .composing
+        suggest()
+    }
+
+    /// Commits only what is in front of the cursor, so that a key can be typed there. At the very start
+    /// there is nothing to commit, and nothing more can be typed.
+    private func makeRoom(for key: UInt8, _ reply: inout Reply) {
+        guard var rest = composition.cutBehindCursor() else { return }
+        commitAll(&reply)
+        rest.context = context
+        rest.insert(key)
+        composition = rest
         stage = .composing
         suggest()
     }

@@ -24,13 +24,15 @@ extension Session {
 
     private func write(_ segments: [Segment], rightID: UInt16, flags: UInt8, _ reply: inout Reply) {
         guard let last = segments.last else { return }
-        // The space between two words is not a part of either, so the history does not get it.
         reply.commit = composition.lead + String(decoding: segments.flatMap(\.text), as: UTF8.self)
         let time = now()
         if records && !isPrivate {
             let goesOn = openSentence.map { time >= $0 && time - $0 <= 60 } ?? false
-            reply.rows = Records.rows(segments, time: time, flags: goesOn ? flags | Records.continues : flags)
+            // A space is not a part of the words around it, but of the sentence.
+            let between = composition.lead.isEmpty ? space : Records.space
+            reply.rows = Records.rows(segments, time: time, flags: goesOn ? flags | Records.continues | between : flags)
         }
+        space = 0
         // A record must not go on from text that left none.
         let ended = reply.commit.unicodeScalars.last.map(Self.sentenceEnds.contains) ?? false
         openSentence = reply.rows.isEmpty || ended ? nil : time

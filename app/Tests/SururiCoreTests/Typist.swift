@@ -18,6 +18,8 @@ final class Typist {
     let session: Session
     private(set) var reply: Reply
     private(set) var committed = ""
+    /// The same with the spaces that the app writes itself.
+    private(set) var written = ""
     private(set) var rows: [UInt8] = []
 
     init() {
@@ -32,12 +34,17 @@ final class Typist {
     }
 
     @discardableResult
-    func press(_ key: KeyPress) -> Reply { take(session.handle(key)) }
+    func press(_ key: KeyPress) -> Reply {
+        let reply = take(session.handle(key))
+        if [.space, .character(0x20)].contains(key.key), !key.control, !reply.handled { written += " " }
+        return reply
+    }
 
     @discardableResult
     func take(_ reply: Reply) -> Reply {
         self.reply = reply
         committed += reply.commit
+        written += reply.commit
         rows += reply.rows
         if !reply.rows.isEmpty {
             #expect(throws: Never.self) { _ = try HistoryRows.count(reply.rows) }
@@ -45,6 +52,19 @@ final class Typist {
         let length = reply.marked.segments.reduce(0) { $0 + $1.text.utf16.count }
         #expect(reply.marked.cursor >= 0 && reply.marked.cursor <= length)
         return reply
+    }
+
+    /// The sentences as the history has them, oldest first.
+    func sentences() throws -> [String] {
+        let found = try HistoryRows.find([], rows: rows, limit: 100_000)
+        var out: [String] = []
+        var at = 0
+        while at < found.count {
+            let length = Int(found.u32(at + 12))
+            out.append(String(decoding: found[at + 20..<at + 20 + length], as: UTF8.self))
+            at += 20 + length + 8 * Int(found.u32(at + 16))
+        }
+        return out.reversed()
     }
 
     /// The text shown inline.

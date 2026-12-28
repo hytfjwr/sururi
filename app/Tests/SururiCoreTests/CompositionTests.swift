@@ -37,6 +37,50 @@ import Testing
         #expect(t.marked == typed || (typed == "ltu" && ["xtu", "ltsu", "xtsu"].contains(t.marked)))
     }
 
+    /// Going through きゃ does not change how it was spelled. An edit in its middle does.
+    @Test(arguments: [
+        ("kya<left><right>", "kya"), ("kyakya<left><left><left>", "kyakya"), ("syasya<home><right><end>", "syasya"),
+        ("kkya<left><left><right>", "kkya"), ("kya<left><left><right>", "kya"), ("kya<left>i", "kiixya"),
+        ("kya<left><esc>kya<left><del>", "ki"), ("aja<left><bs>", "axya"),
+    ])
+    func keysThatTheCursorHasPassed(keys: String, typed: String) {
+        let t = Typist()
+        t.type(keys + "<f10>")
+        #expect(t.marked == typed)
+    }
+
+    @Test func theCursorInTheMiddleOfAKana() {
+        let t = Typist()
+        t.type("kkya<left>")
+        #expect(t.marked == "っきゃ" && t.reply.marked.cursor == 2)
+        t.type("<left>")
+        #expect(t.reply.marked.cursor == 1)
+        t.type("<left><left>")
+        #expect(t.reply.marked.cursor == 0)
+        t.type("<right><right><right><right>")
+        #expect(t.reply.marked.cursor == 3)
+    }
+
+    /// No more can be converted at once, but what is typed in the middle has to stay there.
+    @Test func typingInTheMiddleOfAFullComposition() {
+        let t = Typist()
+        t.type(String(repeating: "a", count: 240) + "<left><left>kya")
+        #expect(t.committed == String(repeating: "あ", count: 238))
+        #expect(t.marked == "きゃああ" && t.reply.marked.cursor == 2)
+        t.type("<enter>")
+        #expect(t.committed == String(repeating: "あ", count: 238) + "きゃああ")
+        let records = Record.read(t.rows)
+        #expect(records.map(\.flags) == [2, 3])
+        #expect(records.flatMap(\.segments).map(\.text).joined() == t.committed)
+
+        // At the start there is nothing to commit.
+        let start = Typist()
+        start.type(String(repeating: "a", count: 240) + "<home>k")
+        #expect(start.committed.isEmpty && start.marked == String(repeating: "あ", count: 240))
+        start.type("<right>k")
+        #expect(start.committed == "あ" && start.marked == "ｋ" + String(repeating: "あ", count: 239))
+    }
+
     @Test func theCursorIsCountedInUTF16() {
         let t = Typist()
         t.type("aiu<left>")

@@ -35,6 +35,8 @@ struct Record {
 @Suite struct RecordTests {
     let continues: UInt8 = 1
     let direct: UInt8 = 2
+    let space: UInt8 = 4
+    let wideSpace: UInt8 = 8
 
     /// The flags of the records of typing.
     func flags(_ t: Typist) -> [UInt8] { Record.read(t.rows).map(\.flags) }
@@ -88,7 +90,7 @@ struct Record {
         t.type("ki<enter><left>ku<enter><C-a>ke<enter>")
         #expect(flags(t) == [direct, direct, direct, direct])
         t.type("<space>ko<enter>")
-        #expect(flags(t).last == direct | continues)
+        #expect(flags(t).last == direct | continues | wideSpace)
     }
 
     @Test func nothingWhenPrivateOrNotRecording() {
@@ -113,6 +115,46 @@ struct Record {
         #expect(t.committed == String(repeating: "あ", count: 256))
         let records = Record.read(t.rows)
         #expect(flags(t) == [direct, direct | continues] && records.flatMap(\.segments).map(\.text).joined() == t.committed)
+    }
+
+    /// The keys are the reading of a text in letters, and more of them than a record holds can be typed.
+    @Test(arguments: ["<f9>", "<f10>", "<f10><f10>"])
+    func manyKeysAreRecordedInParts(form: String) {
+        let t = Typist()
+        t.type(String(repeating: "kya", count: 100) + "\(form)<enter>")
+        #expect(t.committed.count == 300)
+        let records = Record.read(t.rows)
+        #expect(records.map(\.flags) == [0, continues])
+        #expect(records.flatMap(\.segments).map(\.text).joined() == t.committed)
+        #expect(records.flatMap(\.segments).map(\.reading).joined() == String(repeating: "kya", count: 100))
+    }
+
+    /// No phrase is too long, but all of them are together.
+    @Test func manyKeysInSeveralPhrases() {
+        let t = Typist()
+        t.type(String(repeating: "kyouhasyaberu", count: 20) + "<space>")
+        for _ in t.segments { t.type("<f10><right>") }
+        t.type("<enter>")
+        #expect(t.committed == String(repeating: "kyouhasyaberu", count: 20))
+        let records = Record.read(t.rows)
+        #expect(records.count == 2 && records.flatMap(\.segments).map(\.text).joined() == t.committed)
+    }
+
+    @Test func theSpacesOfASentenceAreKept() throws {
+        func sentences(_ keys: String) throws -> [String] {
+            let t = Typist()
+            t.type(keys)
+            return try t.sentences()
+        }
+        // One that is put between two words, one that is typed, and a full-width one.
+        #expect(try sentences("machine<space>learning<space>no<enter>") == ["machine learningの"])
+        #expect(try sentences("GitHub<enter><space>Actions<enter>") == ["GitHub Actions"])
+        #expect(try sentences("yamada<space><enter><space>tarou<space><enter>") == ["山田　太郎"])
+        #expect(try sentences("yamada<space><enter><space><space>tarou<space><enter>") == ["山田　太郎"])
+        #expect(try sentences("ka<enter><S-space>ki<enter>") == ["か き"])
+        #expect(try sentences("ka<enter><space>ki<enter>ku<enter>") == ["か　きく"])
+        // Nothing stands in front of a new sentence.
+        #expect(try sentences("ka.<enter><space>ki<enter>") == ["か。", "き"])
     }
 
     @Test func manyPhrasesBecomeSeveralRecords() {

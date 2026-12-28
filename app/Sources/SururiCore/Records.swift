@@ -48,21 +48,30 @@ struct Segment {
 enum Records {
     static let continues: UInt8 = 1
     static let direct: UInt8 = 2
+    /// Between the record before it and this one stands a space, or a full-width one.
+    static let space: UInt8 = 4
+    static let wideSpace: UInt8 = 8
     private static let maxSegments = 64
     private static let maxReading = 255
 
-    /// The records of one commit, or nothing if it cannot be kept.
+    /// The records of one commit, as many as it takes, or nothing if there is nothing to keep.
     static func rows(_ segments: [Segment], time: UInt32, flags: UInt8) -> [UInt8] {
-        let readings = segments.reduce(0) { $0 + $1.reading.count }
-        guard readings >= 1, readings <= maxReading, segments.allSatisfy({ !$0.reading.isEmpty && !$0.text.isEmpty })
-        else { return [] }
+        guard segments.allSatisfy({ !$0.reading.isEmpty && !$0.text.isEmpty }) else { return [] }
+        let segments = segments.flatMap(pieces)
         var rows: [UInt8] = []
-        for from in stride(from: 0, to: segments.count, by: maxSegments) {
-            let some = segments[from..<min(from + maxSegments, segments.count)]
+        var from = 0
+        while from < segments.count {
+            var end = from
+            var readings = 0
+            while end < segments.count, end - from < maxSegments, readings + segments[end].reading.count <= maxReading {
+                readings += segments[end].reading.count
+                end += 1
+            }
+            let some = segments[from..<end]
             let length = some.reduce(8) { $0 + 6 + $1.reading.count + $1.text.count }
             guard length <= 0xFFFF else { return [] }
             rows.appendU16(length)
-            rows.append(from == 0 ? flags : flags | continues)
+            rows.append(from == 0 ? flags : flags & direct | continues)
             rows.append(UInt8(some.count))
             rows.appendU32(time)
             for segment in some {
@@ -73,7 +82,22 @@ enum Records {
             }
             for segment in some { rows += segment.reading }
             for segment in some { rows += segment.text }
+            from = end
         }
         return rows
+    }
+
+    /// The reading of a text in letters is its keys, and they can be more than a record holds. Each
+    /// of them is one character.
+    private static func pieces(_ segment: Segment) -> [Segment] {
+        guard segment.reading.count > maxReading else { return [segment] }
+        let text = Array(String(decoding: segment.text, as: UTF8.self).unicodeScalars)
+        guard text.count == segment.reading.count else {
+            return [Segment(reading: Array(segment.reading[..<maxReading]), text: segment.text)]
+        }
+        return stride(from: 0, to: text.count, by: maxReading).map { from in
+            let range = from..<min(from + maxReading, text.count)
+            return Segment(reading: Array(segment.reading[range]), text: text[range].flatMap { Array(String($0).utf8) })
+        }
     }
 }

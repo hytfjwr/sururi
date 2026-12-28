@@ -31,6 +31,8 @@ struct Composition {
     private var units: [Split.Unit] = []
     /// How many units are in front of the cursor. Waiting keys are right in front of it.
     private var cursor = 0
+    /// How many codes of the next unit are in front of the cursor too: it can be in the middle of きゃ.
+    private var inside = 0
     /// The romaji state of the waiting keys.
     private(set) var state: UInt8 = 0
     private var isLiteral = false
@@ -100,7 +102,7 @@ struct Composition {
     /// full width where kana will be, so that the text does not jump.
     func display(_ rule: WidthRule, katakana: Bool, waiting: WidthRule.Width = .full) -> (text: String, cursor: Int) {
         let settled = Reading(units.filter { !$0.isWaiting }, rule: rule)
-        let split = units[..<cursor].reduce(0) { $0 + ($1.isWaiting ? 0 : $1.codes.count) }
+        let split = units[..<cursor].reduce(inside) { $0 + ($1.isWaiting ? 0 : $1.codes.count) }
         var text = lead + settled.text(0..<split, katakana: katakana)
         if isWaiting {
             let keys = String(decoding: units[cursor - 1].codes, as: UTF8.self)
@@ -146,6 +148,7 @@ struct Composition {
 
     /// Types a printable ASCII key at the cursor.
     mutating func insert(_ key: UInt8) {
+        divide()
         if !isWaiting { settle() }
         if !context.findsEnglish, Ascii.isUpper(key), !isLiteral {
             flush()
@@ -162,6 +165,7 @@ struct Composition {
     mutating func finish() { read(cursor: place, options: .ended) }
 
     mutating func backspace() {
+        divide()
         guard cursor > 0 else { return }
         keepWords()
         let unit = units[cursor - 1]
@@ -185,6 +189,7 @@ struct Composition {
     }
 
     mutating func delete() {
+        divide()
         flush()
         guard cursor < units.count else { return }
         keepWords()
@@ -198,26 +203,46 @@ struct Composition {
 
     mutating func moveLeft() {
         stand()
-        guard cursor > 0 else { return }
-        divide(cursor - 1, units[cursor - 1].codes.count - 1)
-        cursor -= 1
+        if inside == 0 {
+            guard cursor > 0 else { return }
+            cursor -= 1
+            inside = units[cursor].codes.count
+        }
+        inside -= 1
     }
 
     mutating func moveRight() {
         stand()
         guard cursor < units.count else { return }
-        divide(cursor, 1)
-        cursor += 1
+        inside += 1
+        if inside == units[cursor].codes.count { (cursor, inside) = (cursor + 1, 0) }
     }
 
     mutating func moveToStart() {
         stand()
-        cursor = 0
+        (cursor, inside) = (0, 0)
     }
 
     mutating func moveToEnd() {
         stand()
-        cursor = units.count
+        (cursor, inside) = (units.count, 0)
+    }
+
+    /// Takes away what is behind the cursor and gives it back, with the cursor at its start. Nil, and
+    /// no change, if there is nothing in front of the cursor.
+    mutating func cutBehindCursor() -> Composition? {
+        guard cursor > 0 || inside > 0 else { return nil }
+        divide()
+        stand()
+        let place = place
+        var rest = self
+        rest.followsWord = false
+        rest.keys.removeFirst(place)
+        rest.units.removeFirst(cursor)
+        rest.cursor = 0
+        keys.removeLast(keys.count - place)
+        units.removeLast(units.count - cursor)
+        return rest
     }
 
     // MARK: Keys and units
@@ -239,7 +264,7 @@ struct Composition {
             state = 0
         }
         var end = 0
-        cursor = 0
+        (cursor, inside) = (0, 0)
         while end < place {
             end += units[cursor].keys
             cursor += 1
@@ -354,18 +379,19 @@ struct Composition {
         units[index] = Split.Unit(keys: spelled.count, codes: Array(codes))
     }
 
-    /// Makes two units of one, with `count` codes in the first.
-    private mutating func divide(_ index: Int, _ count: Int) {
-        let codes = units[index].codes
-        guard codes.count > 1 else { return }
-        let first = units[..<index].reduce(0) { $0 + $1.keys }
-        let parts = [codes[..<count], codes[count...]].map { part in
+    /// Makes two units of one that the cursor is in, each with its usual keys. Until something is
+    /// changed there, it keeps the keys that were typed.
+    private mutating func divide() {
+        guard inside > 0 else { return }
+        let codes = units[cursor].codes
+        let parts = [codes[..<inside], codes[inside...]].map { part in
             Split.Unit(keys: part.reduce(0) { $0 + dictionary.spelling($1).count }, codes: Array(part))
         }
         let spelled = codes.flatMap { dictionary.spelling($0) }
-        keys.replaceSubrange(first..<first + units[index].keys, with: spelled.map { Key(typed: $0, isKana: true) })
-        units.replaceSubrange(index...index, with: parts)
-        if cursor > index { cursor += 1 }
+        let place = place
+        keys.replaceSubrange(place..<place + units[cursor].keys, with: spelled.map { Key(typed: $0, isKana: true) })
+        units.replaceSubrange(cursor...cursor, with: parts)
+        (cursor, inside) = (cursor + 1, 0)
     }
 
     /// Rewrites the keys in front of the cursor if they only made their codes thanks to what followed

@@ -52,7 +52,13 @@ fn record(mut rng: Rng, mut w: hist.record.Writer, time: u32) {
         }
         w.seg(reading, surface, content, content_surface)
     }
-    w.end(time, if rng.below(4) == 0 { hist.record.CONTINUES } else { 0 })
+    let flags = if rng.below(4) == 0 { hist.record.CONTINUES } else { 0 }
+    match rng.below(4) {
+        0 => flags |= hist.record.SPACE,
+        1 => flags |= hist.record.WIDE_SPACE,
+        _ => {},
+    }
+    w.end(time, flags)
 }
 
 /// `n` records with times from `from` on, mostly close together, sometimes far apart or earlier.
