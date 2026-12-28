@@ -106,6 +106,8 @@ async function check(page, [width, height]) {
   const tell = (method, params) => send(method, params, sessionId)
   await tell('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
   await tell('Emulation.setFocusEmulationEnabled', { enabled: true })
+  // A Mac that is set to reduce motion, as those of GitHub are, would not see it play.
+  await tell('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await tell('Page.enable')
   await tell('Page.addScriptToEvaluateOnNewDocument', { source: `(${watch})()` })
   await tell('Page.navigate', { url: `http://127.0.0.1:${server.address().port}${BASE}${page}` })
