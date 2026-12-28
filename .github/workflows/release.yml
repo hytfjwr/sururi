@@ -37,12 +37,16 @@ jobs:
       contents: read # to check out
       checks: read # to see how the checks of this commit ended
     outputs:
+      last: ${{ steps.version.outputs.last }}
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: See that all checks have passed
+      - name: See that this is main as it is now, and that all checks have passed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A run from before can be started again, but old code must not get a new version.
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [ "$GITHUB_SHA" = "$main" ] || { echo "::error::main has gone on since. Start a new release."; exit 1; }
           result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=All%20checks" \
             --jq '.check_runs[0].conclusion // "not there yet"')
           [ "$result" = success ] || { echo "::error::All checks: $result. They have to pass before a release."; exit 1; }
@@ -64,6 +68,7 @@ jobs:
             patch) version="$major.$minor.$((patch + 1))" ;;
           esac
           echo "$last -> v$version"
+          echo "last=$last" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: make build
         env:
@@ -121,6 +126,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed
+      - name: See that nothing else has been released since it was built
+        run: |
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")')
+          newest=$(sort -V <<< "$tags" | tail -n 1)
+          [ "${newest:-v0.0.0}" = "$LAST" ] || { echo "::error::$newest is out already. Start a new release."; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST: ${{ needs.build.outputs.last }}
       - run: |
           gh release create "v$VERSION" Sururi.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "v$VERSION" --generate-notes --notes 'Install it with `brew install --cask hytfjwr/tap/sururi`.'

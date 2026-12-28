@@ -11,13 +11,20 @@ set -eu
     exit 2
 }
 VERSION=$1
-SUM=$(shasum -a 256 "$2" | cut -d ' ' -f 1)
+SUM=$(shasum -a 256 < "$2")
+SUM=${SUM%% *}
 TAP=hytfjwr/homebrew-tap
 BRANCH="release/sururi-v$VERSION"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "${WORK:?}"' EXIT
 git clone --quiet --depth 1 "https://github.com/$TAP.git" "$WORK/tap"
+# The job of an old release may be run again, and must not take the tap back to it.
+HAS=$(sed -n 's/^ *version "\(.*\)"$/\1/p' "$WORK/tap/Casks/sururi.rb" 2> /dev/null || true)
+[ "$(printf '%s\n' "$HAS" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || {
+    echo "The tap has $HAS already, which is newer than $VERSION." >&2
+    exit 1
+}
 sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SUM/" packaging/homebrew/sururi.rb.in > "$WORK/tap/Casks/sururi.rb"
 cd "$WORK/tap"
 git add Casks/sururi.rb
