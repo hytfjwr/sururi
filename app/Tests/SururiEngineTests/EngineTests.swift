@@ -1,0 +1,106 @@
+import Foundation
+import CSururi
+import Testing
+@testable import SururiEngine
+
+/// The dictionary that tools/build-dictionary.sh makes.
+let dictionary = try! DictionaryFile(
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../build/sururi.dic").standardizedFileURL)
+
+@Suite struct EngineTests {
+    let now: UInt32 = 1_800_000_000
+
+    /// A record of one phrase.
+    func record(_ reading: String, _ text: String, at time: UInt32) -> [UInt8] {
+        let key = Kana.encode(reading)!
+        var r: [UInt8] = []
+        r.appendU16(14 + key.count + text.utf8.count)
+        r += [0, 1]
+        r.appendU32(time)
+        r += [UInt8(key.count), UInt8(key.count)]
+        r.appendU16(text.utf8.count)
+        r.appendU16(text.utf8.count)
+        return r + key + Array(text.utf8)
+    }
+
+    @Test func conversion() throws {
+        let phrases = try dictionary.convert(Kana.encode("わたしのなまえはなかのです")!, now: now)
+        #expect(phrases.map { $0.candidates[0].string } == ["私の", "名前は", "中野です"])
+        #expect(phrases.map(\.start) == [0, 4, 8] && phrases.map(\.length) == [4, 4, 5])
+        let set = try dictionary.convert(Kana.encode("きょうはいいてんき")!, fixed: [6], now: now)
+        #expect(set[0].length == 6 && set[0].candidates[0].string == "今日はいい")
+        #expect(throws: EngineError.malformed) { try dictionary.convert(Kana.encode("きょう")!, fixed: [9], now: now) }
+        #expect(try dictionary.convert([], now: now).isEmpty)
+    }
+
+    @Test func suggestions() throws {
+        let typed = Array("arigatpu".utf8)
+        var state: UInt8 = 0
+        var reading: [UInt8] = []
+        for key in typed {
+            let s = dictionary.step(state, key)
+            state = s.state
+            reading += s.codes
+        }
+        let list = try dictionary.predict(reading, state: state, typed: typed, now: now)
+        #expect(list.contains { $0.string == "ありがとう" && $0.isCorrection })
+    }
+
+    @Test func pastComesFirst() throws {
+        let index = try HistoryIndex.empty.adding(record("はし", "箸", at: now - 100))
+        let past = Past(main: .empty, recent: index)
+        let first = try dictionary.convert(Kana.encode("はし")!, past: past, now: now)[0].candidates[0]
+        #expect(first.string == "箸" && first.isUsed)
+        #expect(throws: EngineError.malformed) { try index.adding([1, 2, 3]) }
+    }
+
+    @Test func romaji() {
+        let k = dictionary.step(0, UInt8(ascii: "k"))
+        #expect(k.codes.isEmpty && dictionary.pending(k.state) == Array("k".utf8))
+        #expect(dictionary.step(k.state, UInt8(ascii: "a")) == .init(state: 0, codes: Kana.encode("か")!))
+        let n = dictionary.step(0, UInt8(ascii: "n"))
+        #expect(dictionary.flush(n.state) == Kana.encode("ん")!)
+        #expect(dictionary.spelling(Kana.code("し")!) == Array("si".utf8))
+        #expect(dictionary.step(0, UInt8(ascii: "1")).codes == Array("1".utf8))
+    }
+
+    @Test func kana() {
+        #expect(Kana.encode("ゔぁー、。「」") != nil && Kana.encode("漢") == nil)
+        #expect(Kana.hiragana(Kana.encode("らーめん")!) == "らーめん")
+        #expect(Kana.katakana(Kana.encode("らーめん1!")!) == "ラーメン1!")
+    }
+
+    @Test func blocks() throws {
+        var rows: [UInt8] = []
+        for i in 0..<300 { rows += record("かいぎ", "会議", at: now + UInt32(i * 1000)) + record("しりょう", "資料", at: now + UInt32(i * 1000 + 500)) }
+        #expect(try HistoryRows.count(rows) == 600)
+        let words = try HistoryRows.chooseDictionary(rows, limit: 4096)
+        let block = try HistoryRows.pack(rows, dictionary: words)
+        #expect(block.count < rows.count / 4)
+        #expect(try HistoryRows.unpack(block, dictionary: words) == rows)
+        // Term 0, in the readings, かい.
+        let found = try HistoryRows.find([0, 0, 2] + Kana.encode("かい")!, block: block, dictionary: words, limit: 5)
+        #expect(found.u32(12) == 6 && String(decoding: found[16..<22], as: UTF8.self) == "会議")
+        #expect(try HistoryRows.find([0, 0, 1] + Kana.encode("ぬ")!, block: block, dictionary: words, limit: 5).isEmpty)
+        #expect(throws: EngineError.malformed) { try HistoryRows.count([1]) }
+    }
+
+    @Test func aDamagedFileIsRefused() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([1, 2, 3]).write(to: url)
+        #expect(throws: DictionaryFile.Failure.damaged) { try DictionaryFile(url) }
+        #expect(throws: DictionaryFile.Failure.unreadable) { try DictionaryFile(url.appending(path: "x")) }
+    }
+
+    /// A trap must not be taken for "nothing found", and must not stay behind for the next call.
+    @Test func anErrorInsideTheEngineIsReported() throws {
+        // An index with a good size but nothing sensible in it.
+        let broken = Past(main: HistoryIndex([UInt8](repeating: 0xFF, count: 4096)), recent: .empty)
+        #expect(throws: EngineError.self) { try dictionary.convert(Kana.encode("はし")!, past: broken, now: now) }
+        #expect(sururi_last_trap_code() != 0)
+        #expect(try dictionary.convert(Kana.encode("はし")!, now: now)[0].candidates.count > 3)
+        let rows = record("かいぎ", "会議", at: now)
+        #expect(try HistoryRows.find([0, 0, 1] + Kana.encode("ぬ")!, rows: rows, limit: 5).isEmpty)
+    }
+}

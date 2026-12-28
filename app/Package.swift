@@ -1,0 +1,37 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+// The engine is built by tools/build-engine.sh before this package.
+let engine = "\(Context.packageDirectory)/../build/engine"
+
+let package = Package(
+    name: "Sururi",
+    platforms: [.macOS(.v15)],
+    targets: [
+        .target(
+            name: "SururiEngine",
+            swiftSettings: [.unsafeFlags(["-I", engine])],
+            linkerSettings: [.unsafeFlags(["-L", engine, "-lsururi"])]
+        ),
+        .target(
+            name: "SururiCore", dependencies: ["SururiEngine"],
+            swiftSettings: [.unsafeFlags(["-I", engine])]
+        ),
+        .target(
+            name: "SururiStore", dependencies: ["SururiEngine"],
+            swiftSettings: [.unsafeFlags(["-I", engine])]
+        ),
+        .testTarget(
+            name: "SururiEngineTests", dependencies: ["SururiEngine"],
+            swiftSettings: [.unsafeFlags(["-I", engine])]
+        ),
+        .testTarget(
+            name: "SururiCoreTests", dependencies: ["SururiCore"],
+            swiftSettings: [.unsafeFlags(["-I", engine])]
+        ),
+        .testTarget(
+            name: "SururiStoreTests", dependencies: ["SururiStore"],
+            swiftSettings: [.unsafeFlags(["-I", engine])]
+        ),
+    ]
+)
