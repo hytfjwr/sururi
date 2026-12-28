@@ -5,9 +5,9 @@ struct IndexBuilder {
     private var index = HistoryIndex.empty
     private var rows: [UInt8] = []
 
-    /// What the engine needs on the way grows with the portion, and the allocator keeps it. Each
-    /// portion makes a new index, so a large index takes larger ones.
-    private var portion: Int { min(max(index.size / 16, 1 << 18), 1 << 20) }
+    /// What the engine needs on the way grows with the portion, and the allocator keeps it for as long as the
+    /// process lives. Each portion makes a new index, so a large index takes larger ones.
+    private var portion: Int { min(max(index.size / 64, 1 << 14), 1 << 18) }
 
     mutating func add(_ more: ArraySlice<UInt8>) {
         rows += more
