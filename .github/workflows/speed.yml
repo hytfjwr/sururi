@@ -1,0 +1,69 @@
+# Compares what the engine needs in a pull request with what it needs in main, and writes the result under it.
+#
+# It only reports. Whether something may get slower is for a person to decide.
+name: Speed
+
+on:
+  pull_request:
+    paths:
+      - engine/**
+      - tools/build-dictionary.sh
+      - tools/compare-speed.sh
+      - tools/download.sh
+      - tools/fetch-*.sh
+      - tools/mozc-data.sha256
+      - .github/workflows/speed.yml
+
+permissions: {}
+
+concurrency:
+  group: speed-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  SURURI_DOWNLOADS: ${{ github.workspace }}/build/downloads
+
+jobs:
+  # As in ci.yml, the code of the pull request runs with nothing to take. On Linux, since machines with macOS are
+  # hard to get, and on arm64, since that is what the app is built for.
+  compare:
+    name: Compare
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read # to check out
+    outputs:
+      report: ${{ steps.compare.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the commit to compare with
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
+      - run: sudo sysctl kernel.perf_event_paranoid=1 # lets a program count its own instructions
+      - run: make dictionary
+      - id: compare
+        run: |
+          tools/compare-speed.sh > build/speed.md
+          tee -a "$GITHUB_STEP_SUMMARY" < build/speed.md
+          { echo 'report<<END-OF-REPORT'; cat build/speed.md; echo END-OF-REPORT; } >> "$GITHUB_OUTPUT"
+
+  # This one may write, and runs nothing from the pull request. The token for one from a fork cannot write.
+  comment:
+    name: Comment
+    needs: compare
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # to comment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      REPORT: ${{ needs.compare.outputs.report }}
+    steps:
+      - run: gh pr comment "$PULL_REQUEST" --edit-last --create-if-none --body "$REPORT"

@@ -4,7 +4,17 @@
 set -eu
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
 VER=0.0.25
-SUM=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
+case "$(uname -sm)" in
+# Where GitHub runs compare-speed.sh.
+"Linux aarch64")
+  SYSTEM=linux-arm64
+  SUM=68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249
+  ;;
+*)
+  SYSTEM=macos-arm64
+  SUM=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
+  ;;
+esac
 ROOT="${SURURI_CACHE:-$HOME/.cache/sururi}"
 case "$ROOT" in
 /*) ;;
@@ -15,7 +25,7 @@ if [ ! -x "$DIR/blood" ]; then
   mkdir -p "$ROOT"
   TMP=$(mktemp -d "$ROOT/tmp.XXXXXX")
   trap 'rm -rf "$TMP"' EXIT
-  "$TOOLS/download.sh" "https://github.com/anomalyco/blood/releases/download/v$VER/blood-$VER-macos-arm64.tar.gz" \
+  "$TOOLS/download.sh" "https://github.com/anomalyco/blood/releases/download/v$VER/blood-$VER-$SYSTEM.tar.gz" \
     "$SUM" "$TMP/blood.tar.gz"
   mkdir "$TMP/out"
   tar -xzf "$TMP/blood.tar.gz" -C "$TMP/out"

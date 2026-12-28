@@ -8,7 +8,7 @@
 .NOTPARALLEL:
 .DELETE_ON_ERROR:
 .PHONY: help build install uninstall try status restart log test test-engine test-app lint quality \
-	check-privacy test-check-privacy check-repository check measure pictures demo numbers \
+	check-privacy test-check-privacy check-repository check measure compare pictures demo numbers \
 	site site-serve test-site dictionary mark social-preview clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
@@ -92,6 +92,9 @@ check: lint test quality build ## Run all of these
 RECORDS ?= 0
 measure: build/engine/libsururi.a build/sururi.dic ## Measure speed and memory, with a history of RECORDS
 	@tools/measure.sh $(RECORDS)
+
+compare: build/sururi.dic ## Compare what the engine needs with another commit (BASE=origin/main)
+	@tools/compare-speed.sh $(BASE)
 
 pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into build/ui and open it
 	@SURURI_PICTURES=1 swift test --package-path app --filter SururiUITests

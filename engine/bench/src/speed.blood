@@ -1,0 +1,166 @@
+/// `speed <dictionary> <phrases> <part> <rounds>` does one part of what a person waits for that many times,
+/// and prints how many things one round does. tools/compare-speed.sh counts the instructions they take.
+///
+/// Each line of <phrases> is a reading and its text. They are typed, and a history is made up of them.
+///
+/// The parts: `key` types phrases, `behind` types behind 100 kana, `convert20` and `convert60` convert
+/// that many kana, `load` builds the index of the history, and `search` looks for a word in all of it.
+/// `size` does nothing, and prints how many bytes that index has.
+namespace bench.speed
+
+const RECORDS: u64 = 100_000
+const RECENT: u64 = 256
+const BLOCK_ROWS: u64 = 65536
+const START: u32 = 1_600_000_000
+
+struct Phrases {
+    readings: Vec<Vec<u8>>
+    texts: Vec<str>
+}
+
+fn read(text: [u8]) -> Phrases {
+    let out = Phrases { readings: [], texts: [] }
+    for line in tools.source.lines(text) {
+        let row = text[line.from..line.to]
+        if tools.source.is_comment(row) { continue }
+        let fields = tools.source.tab_fields(row)
+        let .Some(codes) = base.kana.encode(tools.source.owned(row[fields[0].from..fields[0].to])) else { continue }
+        out.readings.push(codes)
+        out.texts.push(tools.source.owned(row[fields[1].from..fields[1].to]))
+    }
+    out
+}
+
+/// Records of one to three phrases. The first phrases come far more often than the last.
+fn history(p: Phrases, records: u64, mut rng: bench.typo.Rng, mut time: u32) -> Vec<u8> {
+    let n = p.readings.len()
+    let w = hist.record.Writer.new()
+    for _ in 0..records {
+        time += 10
+        for _ in 0..1 + rng.below(3) {
+            let i = rng.below(n) * rng.below(n) / n
+            w.word(p.readings[i], std.bytes.of_str(p.texts[i]))
+        }
+        w.end(time, 0)
+    }
+    w.rows.clone()
+}
+
+/// Readings of that many kana, each made of the phrases from another one on.
+fn joined(p: Phrases, size: u64, step: u64) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    let first: u64 = 0
+    while first < p.readings.len() {
+        let key: Vec<u8> = []
+        let i = first
+        while key.len() < size {
+            key.push_bytes(p.readings[i % p.readings.len()])
+            i += 1
+        }
+        key.truncate(size)
+        out.push(key)
+        first += step
+    }
+    out
+}
+
+struct Desk {
+    d: Vec<u8>
+    x: base.dic.Dic
+    main: Vec<u8>
+    recent: Vec<u8>
+    past: conv.past.Past
+}
+
+/// What the app asks for after a key: what the keys are so far, and suggestions.
+fn Desk.press(e: Desk, keys: [u8]) -> u64 {
+    let t = conv.mix.Typed { keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended: false, find: true }
+    let out: Vec<u8> = []
+    conv.mix.run(e.x, e.d, e.main, e.recent, e.past, t, 0, conv.mix.WEIGHTS, mut out)
+    let r = conv.mix.read(out)
+    out.clear()
+    pred.predict.run(e.x, e.d, e.main, e.recent, e.past, r.key, r.state, keys, r.spans, 0, 9, mut out)
+    out.len()
+}
+
+fn Desk.convert(e: Desk, key: [u8]) -> u64 {
+    let out: Vec<u8> = []
+    conv.convert.run(e.x, e.d, e.main, e.recent, e.past, key, [], 0, 200, mut out)
+    out.len()
+}
+
+/// Rows in pieces of about `BLOCK_ROWS` bytes, packed as on the disk.
+fn blocks(rows: [u8], dict: [u8]) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < rows.len() {
+        at += std.bytes.load_u16_le(rows, at).to_u64()
+        if at - from >= BLOCK_ROWS || at == rows.len() {
+            out.push(hist.block.pack(rows[from..at], dict) ?? [])
+            from = at
+        }
+    }
+    out
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let text = std.sys.Fs.read(args[1])?
+    let part = args[2]
+    let rounds = (tools.source.number(std.bytes.of_str(args[3])) ?? 0).to_u64()
+    let p = read(text)
+    let rng = bench.typo.Rng { state: 1 }
+    let time = START
+    let rows = history(p, RECORDS, mut rng, mut time)
+    let count: u64 = 0
+    let sum: u64 = 0
+
+    if part == "size" {
+        count = (hist.build.build([], rows) ?? []).len()
+    } else if part == "load" {
+        count = 1
+        for _ in 0..rounds { sum += (hist.build.build([], rows) ?? []).len() }
+    } else if part == "search" {
+        count = 1
+        let packed = blocks(rows, [])
+        // かいぎ
+        let word = base.kana.encode("かいぎ") ?? []
+        let query: Vec<u8> = [0, hist.find.READING, word.len().to_u8()]
+        query.push_bytes(word)
+        for _ in 0..rounds {
+            for b in packed { sum += (hist.find.find_block(b, [], query, 200) ?? []).len() }
+        }
+    } else {
+        let main = hist.build.build([], rows) ?? []
+        let recent = hist.build.build([], history(p, RECENT, mut rng, mut time)) ?? []
+        let x = base.dic.open(d)
+        let e = Desk { d: move d, x, main: move main, recent: move recent, past: conv.past.Past.new(time) }
+        if part == "convert20" || part == "convert60" {
+            let keys = joined(p, if part == "convert20" { 20 } else { 60 }, 5)
+            count = keys.len()
+            for _ in 0..rounds {
+                for key in keys { sum += e.convert(key) }
+            }
+        } else {
+            let fronts = joined(p, if part == "behind" { 100 } else { 0 }, if part == "behind" { 40 } else { 5 })
+            let typed: Vec<Vec<u8>> = []
+            for i in 0..fronts.len() {
+                let front = bench.typo.spell(e.x, e.d, fronts[i], false)
+                let keys = bench.typo.spell(e.x, e.d, p.readings[i * 5 % p.readings.len()], false)
+                for n in 1..keys.len() + 1 {
+                    let all = front.clone()
+                    all.push_bytes(keys.view_of()[0..n])
+                    typed.push(all)
+                }
+            }
+            count = typed.len()
+            for _ in 0..rounds {
+                for keys in typed { sum += e.press(keys) }
+            }
+        }
+    }
+    let _ = sum.black_box()
+    std.sys.Stdio.write_out("$count\n")?
+}
