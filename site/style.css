@@ -82,7 +82,7 @@ path.waiting { fill: var(--line) }
 .status progress::-webkit-progress-bar { background: var(--raised) }
 .status progress::-webkit-progress-value { background: var(--accent); border-radius: 4px }
 .status progress::-moz-progress-bar { background: var(--accent); border-radius: 4px }
-.notice { grid-column: 1 / -1; justify-self: start; background: var(--letters); color: var(--on-letters); border-radius: 18px; padding: 9px 20px; font-size: 15px; line-height: 1.6 }
+.notice { grid-column: 1 / -1; justify-self: start; background: var(--icon); color: var(--icon-line); border-radius: 18px; padding: 9px 20px; font-size: 15px; line-height: 1.6 }
 .done { grid-column: 1 / -1; font-family: var(--font-type); font-size: 19px; line-height: 1.6; overflow-wrap: anywhere }
 .done:empty { display: none }
 .trial { padding: 14px var(--edge) 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 40px; align-items: center }
