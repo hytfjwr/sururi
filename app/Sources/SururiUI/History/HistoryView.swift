@@ -39,19 +39,18 @@ final class HistoryView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let palette = Palette.current
-        NSGraphicsContext.saveGraphicsState()
-        palette.drawWindow(bounds, radius: Self.radius)
-        if let message {
-            draw(message, palette)
-            palette.drawLine(Self.margin, bounds.width - Self.margin, y: footer.frame.minY)
-        } else {
+        palette.drawWindow(bounds, radius: Self.radius) {
+            guard message == nil else { return }
             let top = detail.frame.minY
             palette.quiet.setFill()
             NSRect(x: 0, y: top, width: bounds.width, height: bounds.height - top).fill()
             palette.drawLine(0, bounds.width, y: top)
         }
+        if let message {
+            draw(message, palette)
+            palette.drawLine(Self.margin, bounds.width - Self.margin, y: footer.frame.minY)
+        }
         palette.drawRim(bounds, radius: Self.radius)
-        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func draw(_ message: HistoryModel.Message, _ palette: Palette) {

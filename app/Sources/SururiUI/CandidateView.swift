@@ -158,18 +158,20 @@ final class CandidateView: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let palette = Palette.current
         context.saveGState()
-        palette.drawWindow(bounds, radius: Metrics.radius)
+        let selected = pressed ?? content.selected
+        palette.drawWindow(bounds, radius: Metrics.radius) {
+            if let selected, content.rows.indices.contains(selected) {
+                let end = content.rows[selected].tag == nil ? Metrics.band : Metrics.bracketedBand
+                let frame = frame(ofRow: selected)
+                palette.drawBand(NSRect(x: 0, y: frame.minY, width: bounds.width - end, height: frame.height))
+            } else if let next = content.next, content.rows.indices.contains(next) {
+                palette.drawHead(frame(ofRow: next).insetBy(dx: 0, dy: Metrics.headInset))
+            }
+        }
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         for (i, row) in content.rows.enumerated() {
             let frame = frame(ofRow: i)
-            let isSelected = i == (pressed ?? content.selected)
-            if isSelected {
-                let end = row.tag == nil ? Metrics.band : Metrics.bracketedBand
-                palette.drawBand(NSRect(x: 0, y: frame.minY, width: bounds.width - end, height: frame.height))
-            } else if i == content.next, pressed == nil {
-                palette.drawHead(frame.insetBy(dx: 0, dy: Metrics.headInset))
-            }
-
+            let isSelected = i == selected
             if let key = row.number, let number = (isSelected ? Self.selectedNumbers : Self.numbers).dropFirst(key - 1).first {
                 let y = frame.midY + Self.digitDrop * Self.numberFont.pointSize
                 draw(number, isSelected ? palette.accent : palette.second, at: NSPoint(x: Metrics.numberEnd - number.width, y: y), context)

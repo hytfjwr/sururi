@@ -114,12 +114,16 @@ struct Palette {
 
     // MARK: Shapes
 
-    /// The ground of a window with round corners. What comes after it stays within them.
-    func drawWindow(_ bounds: NSRect, radius: CGFloat) {
+    /// The ground of a window with round corners, and on it what `body` draws and could reach over them.
+    /// Texts come after it: a round clip costs time for each of them.
+    func drawWindow(_ bounds: NSRect, radius: CGFloat, _ body: () -> Void = {}) {
         let shape = NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
         back.setFill()
         shape.fill()
+        NSGraphicsContext.saveGraphicsState()
         shape.addClip()
+        body()
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     /// The edge, over all the rest.

@@ -202,6 +202,26 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         }
     }
 
+    /// The same for a usual line, before and after Tab, and at every edge.
+    @Test func aLineIsNeverCovered() {
+        let screen = NSRect(x: 0, y: 0, width: 1280, height: 800)
+        for x in stride(from: CGFloat(0), through: 1279, by: 41) {
+            for y in stride(from: CGFloat(0), through: 780, by: 6) {
+                let place = TextPlace(NSRect(x: x, y: y, width: 1, height: 20))
+                let side = CandidateWindow.side(place, screen)
+                let sizes = [
+                    (NSSize(width: 150, height: 41), CandidateView.Metrics.text),
+                    (NSSize(width: CandidateView.Metrics.maxWidth, height: CandidateView.Metrics.page), CandidateView.Metrics.numberedText),
+                ]
+                for (size, text) in sizes {
+                    let frame = CandidateWindow.frame(size, text: text, place.rect, screen, side)
+                    #expect(screen.contains(frame) && (frame.maxY < y || frame.minY > y + 20))
+                    if x > text, x + size.width - text < screen.maxX { #expect(frame.minX + text == x) }
+                }
+            }
+        }
+    }
+
     @Test func theOrientationThatTheSystemTells() {
         let wide = NSRect(x: 10, y: 10, width: 20, height: 0)
         #expect(TextPlace(wide, orientation: NSNumber(value: 0)).isVertical)
@@ -266,6 +286,7 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         func show(_ i: Int, _ choices: Panel, _ x: Int = 300) {
             window.show(choices, at: TextPlace(NSRect(x: x, y: 600, width: 1, height: 20)), level: 0)
             window.display()
+            CATransaction.flush()
         }
         measure("candidate window, same size") { show($0, choices) }
         measure("candidate window, other size") { show($0, $0 % 2 == 0 ? choices : glance) }
