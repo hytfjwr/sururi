@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img">
 <title>Sururi</title>
-<rect width="1000" height="1000" rx="225" fill="#0C2B21"/>
-<g fill="none" stroke="#A6EBCB" stroke-linecap="round" stroke-linejoin="round">
+<rect width="1000" height="1000" rx="225" fill="#38282C"/>
+<g fill="none" stroke="#FFA3AA" stroke-linecap="round" stroke-linejoin="round">
 <path stroke-width="88" d="M634 719 C619 649 604 579 588 509 C569 428 549 348 520 259 C506 215 490 169 472 169 C456 169 438 209 424 249 C397 326 385 399 368 469 C354 527 335 583 310 639 C291 680 269 722 234 731 C208 737 176 726 160 705 C141 680 144 641 158 609 C175 570 209 541 248 519 C297 491 355 474 414 463 C476 452 539 447 602 453 C661 458 719 473 768 503 C809 528 844 565 856 607 C866 642 861 680 848 713 C837 741 820 766 798 783 C779 798 757 806 734 815"/>
 </g>
 </svg>

@@ -34,8 +34,8 @@ struct Look {
     var name: String, ink: String, faint: String, time: String, key: String
 
     static let all = [
-        Look(name: "light", ink: "#14261f", faint: "#4a6158", time: "#d5e6de", key: "#17795a"),
-        Look(name: "dark", ink: "#e9f2ee", faint: "#9db5ab", time: "#1c3b30", key: "#6fd9b0"),
+        Look(name: "light", ink: "#40292d", faint: "#7a5a5e", time: "#fbd3cf", key: "#d23047"),
+        Look(name: "dark", ink: "#fdeeea", faint: "#d3b7b6", time: "#4d3a40", key: "#ffa3aa"),
     ]
 }
 

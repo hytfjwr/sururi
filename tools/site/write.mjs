@@ -94,6 +94,9 @@ for (const page of pages) {
   edit(page, s => fill(s
     .replace(/<!-- if history -->\n([^]*?)<!-- end -->\n\n/g, hasPictures ? '$1' : '')
     .replaceAll('?v=dev', `?v=${stamp}`)
+    // A file of the repository as it is, with the line that begins with a word marked.
+    .replace(/<!-- source (\S+) (\w+) -->/g, (_, file, word) => '<pre tabindex="0"><code>'
+      + html(readFileSync(file, 'utf8').trimEnd()).replace(new RegExp(`^( *)(${word}\\b.*)$`, 'm'), '$1<mark>$2</mark>') + '</code></pre>')
     .replace(/<!-- draw (\w+) -->/g, (_, name) => {
       const { wide, narrow } = drawings[name], last = keys => record(keys).at(-1)
       return draw(last(wide), name === 'main' ? WIDE : SMALL, measure, narrow ? 'wide' : '', name === 'main')

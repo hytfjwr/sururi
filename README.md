@@ -5,7 +5,7 @@
 </picture>
 </h1>
 
-Mac 専用の日本語入力です。
+変換エンジンを [Blood](https://blood-lang.org/) で書いた、Mac 専用の日本語入力です。
 英単語や URL が混ざった文も、日本語と英字を切り替えずに続けて打てます。
 速さと軽さを最優先にしていて、1 打鍵の処理は履歴が 100 万件あっても中央値で <!-- number:key -->0.1 ミリ秒<!-- /number -->、アプリの大きさは <!-- number:app -->23 MB<!-- /number --> です。
 確定した文は暗号化し、履歴として Mac の中に保存します。
@@ -20,6 +20,13 @@ Mac 専用の日本語入力です。
   <img src="docs/images/demo-ja-light.png" width="100%" alt="打ったキーと、画面に出る文。英単語の混ざった文、打ち間違い、アドレスを続けて打ち、最後に履歴から文を探して貼り付ける。">
 </picture>
 
+## 変換エンジンは Blood 製
+
+かな漢字変換、英単語の見分け、予測、履歴の検索は、すべて [Blood](https://blood-lang.org/) という新しい言語で書いています。
+
+- **ファイルにも通信にも触れない。** エンジンは、使う権限を 1 つも宣言していません（`caps: []`）。触ろうとすると、コンパイルが通りません。
+- **ブラウザでも動く。** [サイト](https://hytfjwr.github.io/sururi/)では、同じソースから作った WebAssembly が動いています。
+
 ## 切り替えずに打てる
 
 打ったキーの並びから、どこが英単語でどこが日本語かを見分けます。
@@ -28,6 +35,7 @@ Mac 専用の日本語入力です。
 | 打つキー | 変換した文 |
 | --- | --- |
 | `konoapurike-syonharustdekaite` | このアプリケーションはRustで書いて |
+| `konoenjinhaBlooddekaita` | このエンジンはBloodで書いた |
 | `pullrequestworebyu-site` | Pull Requestをレビューして |
 | `kaigihaZoomde15:00karadesu` | 会議はZoomで15:00からです |
 | `README.mdwonaosita` | README.mdを直した |
@@ -139,7 +147,7 @@ Control を使う割り当て（Control + H で 1 文字消す、Control + J で
 
 ## 仕組み
 
-変換エンジンは [Blood](https://blood-lang.org/)、macOS とのやり取りと画面は Swift と AppKit で書いています。
+macOS とのやり取りと画面は、Swift と AppKit で書いています。
 設計の方針と、それぞれの部分がどう動くかは [docs/design.md](docs/design.md) にあります。
 
 ## ライセンス

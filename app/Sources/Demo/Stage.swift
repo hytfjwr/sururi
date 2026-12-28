@@ -24,14 +24,14 @@ enum Look {
     static let keys = NSFont.monospacedSystemFont(ofSize: 19, weight: .regular)
     static let keyName = NSFont.systemFont(ofSize: 13, weight: .medium)
 
-    static let ground = color(0xE3EEE9, 0x12271F)
-    static let paper = color(0xFFFFFF, 0x0B1511)
-    static let edge = color(0xC9DBD3, 0x27453A)
-    static let ink = color(0x14261F, 0xE9F2EE)
-    static let faint = color(0x4A6158, 0x9DB5AB)
+    static let ground = color(0xFFE3DF, 0x2D2023)
+    static let paper = color(0xFFFFFF, 0x191213)
+    static let edge = color(0xF7CDC9, 0x5E434B)
+    static let ink = color(0x40292D, 0xFDEEEA)
+    static let faint = color(0x7A5A5E, 0xD3B7B6)
     /// The key that is pressed, and what is on it.
-    static let key = color(0x17795A, 0xA6EBCB)
-    static let onKey = color(0xFFFFFF, 0x0C2B21)
+    static let key = color(0xD23047, 0xFFA3AA)
+    static let onKey = color(0xFFF4F1, 0x38282C)
 
     private static func color(_ light: Int, _ dark: Int) -> NSColor {
         func one(_ hex: Int) -> NSColor {

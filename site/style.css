@@ -1,20 +1,22 @@
-/* The colours are those of the mark. --letters is the one beside them, for what stays English. */
+/* The colours are those of the mark. --letters is the pink beside them, for what stays English. */
 :root {
   color-scheme: light dark;
-  --ground: light-dark(#f3f7f5, #0d1b16);
-  --ink: light-dark(#14261f, #e9f2ee);
-  --soft: light-dark(#48635a, #a3bdb3);
-  --accent: light-dark(#136b4f, #6fd9b0);
-  --raised: light-dark(#e2ede8, #16302a);
-  --line: light-dark(#bfd3ca, #2d4c41);
-  --icon: light-dark(#17795a, #0c2b21);
-  --icon-line: light-dark(#fff, #a6ebcb);
-  --tone-0: light-dark(#17795a, #1f6e55);
-  --tone-1: light-dark(#12694d, #1a5f49);
-  --tone-2: light-dark(#0f5b42, #24785e);
+  --ground: light-dark(#fff4f1, #201618);
+  --ink: light-dark(#40292d, #fdeeea);
+  --soft: light-dark(#7a5a5e, #d3b7b6);
+  --accent: light-dark(#c42a40, #ffa3aa);
+  --raised: light-dark(#ffe3df, #38282c);
+  --line: light-dark(#f7cdc9, #5e434b);
+  --icon: light-dark(#d23047, #38282c);
+  --icon-line: light-dark(#fff4f1, #ffa3aa);
+  --tone-0: light-dark(#d23047, #cf3a4d);
+  --tone-1: light-dark(#c42a40, #b93043);
+  --tone-2: light-dark(#ad2338, #a3283b);
   --on-kana: #fff;
-  --letters: #ffc940;
-  --on-letters: #14261f;
+  --letters: light-dark(#ffbfb8, #ffd9d3);
+  --on-letters: #40292d;
+  --code: light-dark(#40292d, #201618);
+  --on-code: #fff4f1;
   --font-head: "Zen Maru Gothic Sururi", "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans JP", sans-serif;
   --font-type: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans JP", sans-serif;
   --font-text: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
@@ -124,6 +126,15 @@ figure .loom + .loom { margin-top: 30px }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 26px 48px; margin: 46px 0 26px }
 .facts dt { font-size: 15px; line-height: 1.6; color: var(--soft) }
 .facts dd { font: 700 34px/1.35 var(--font-text); font-variant-numeric: tabular-nums; margin: 0 }
+
+/* The engine, on the only surface that has the colour of the mark */
+.engine { margin: clamp(56px, 7vw, 104px) var(--edge) 0; padding: clamp(30px, 5vw, 68px); border-radius: clamp(30px, 4vw, 52px); background: var(--tone-0); color: var(--on-kana) }
+.engine a, .engine .small { color: inherit }
+.engine :focus-visible { outline-color: currentColor }
+.engine figure { background: var(--code); border-radius: 26px; padding: 22px 28px 26px; color: var(--on-code) }
+.engine figcaption { font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; opacity: .8 }
+.engine pre { background: none; color: inherit; border-radius: 0; margin: 12px 0 0; padding: 0; font-size: 15px; line-height: 1.75 }
+.engine mark { background: var(--letters); color: var(--on-letters); border-radius: 9px; padding: 3px 10px; margin-inline-start: -10px }
 
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 64px 72px }
 pre { background: var(--icon); color: var(--icon-line); padding: 24px 30px; border-radius: 24px; overflow-x: auto; font-size: 16px; line-height: 1.9; margin: 26px 0; max-width: 38em }
