@@ -1,0 +1,98 @@
+# Commands to build Sururi, to try it out, and to install it on this Mac. `make` lists them.
+#
+# Only Xcode is needed. The Blood compiler and the data of the dictionary are fetched into
+# ~/.cache/sururi when they are first used.
+
+.DEFAULT_GOAL := help
+.PHONY: help build install uninstall restart status log try dictionary test test-engine test-app lint \
+	check-english check measure pictures clean
+
+# release or debug. With debug, a debugger can attach to the running input method.
+CONFIG ?= release
+# Where to install, and the certificate to sign with. Without one, the first certificate for
+# development is taken, and if there is none the signature is ad hoc.
+INSTALL_DIR ?= $(HOME)/Library/Input Methods
+SIGN_IDENTITY ?=
+export CONFIG INSTALL_DIR SIGN_IDENTITY
+
+# The Blood compiler, for commands that run in engine/.
+BLOOD = "$$(../tools/fetch-blood.sh)/blood"
+
+# The sources of some packages of the engine: $(call sources,api base ...)
+sources = $(foreach p,$(1),engine/$(p)/package.blood $(wildcard engine/$(p)/src/*.blood))
+
+help:
+	@awk '/^##@ / { printf "\n%s\n", substr($$0, 5) } \
+		/^[a-z-]+:.*## / { split($$0, a, ":.*## "); printf "  make %-14s %s\n", a[1], a[2] }' $(MAKEFILE_LIST)
+	@printf '\nExamples: make install CONFIG=debug, make measure RECORDS=100000\n\n'
+
+##@ Build and install
+
+build: build/sururi.dic build/icons/AppIcon.icns ## Build build/Sururi.app
+	@tools/build-app.sh
+
+install: build ## Build, then install or replace it on this Mac
+	@tools/input-method.sh install
+
+uninstall: ## Remove it from this Mac; the history and the settings stay
+	@tools/input-method.sh uninstall
+
+##@ Run
+
+try: build/engine/libsururi.a build/sururi.dic ## Try typing in the terminal, without installing
+	@swift build --package-path app -c release --product Meter > build/meter.log 2>&1 || { cat build/meter.log; exit 1; }
+	@app/.build/release/Meter try
+
+status: ## Show the installed version, and whether it is running
+	@tools/input-method.sh status
+
+restart: ## End the running process; the next key starts it again
+	@tools/input-method.sh restart
+
+log: ## Follow the log of the running process, which never has typed text in it
+	@log stream --style compact --predicate 'process == "Sururi"'
+
+##@ Check
+
+test: test-engine test-app ## Run all tests
+
+test-engine: ## Run the tests of the engine
+	@cd engine && $(BLOOD) test
+
+test-app: build/engine/libsururi.a build/sururi.dic ## Run the tests of the app
+	@swift test --package-path app
+
+lint: ## Check the types and the style of the engine
+	@cd engine && $(BLOOD) check && $(BLOOD) lint
+
+check-english: build/sururi.dic ## Score how well English words are told apart; fails below the goals
+	@tools/check-english.sh
+
+check: lint test check-english ## Run lint, test and check-english
+
+RECORDS ?= 0
+measure: build/engine/libsururi.a build/sururi.dic ## Measure speed and memory, with a history of RECORDS
+	@tools/measure.sh $(RECORDS)
+
+pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into build/ui and open it
+	@SURURI_PICTURES=1 swift test --package-path app --filter SururiUITests
+	@open build/ui
+
+##@ Other
+
+dictionary: build/sururi.dic ## Build the dictionary, if what it is made from has changed
+
+clean: ## Remove what was built; the fetched data and the installed app stay
+	rm -rf ./build ./app/.build
+
+build/engine/libsururi.a: $(call sources,api base conv hist pred) tools/build-engine.sh tools/fetch-blood.sh
+	@tools/build-engine.sh
+	@touch $@
+
+build/sururi.dic: $(call sources,base conv hist tools) $(wildcard engine/tools/*.tsv) tools/build-dictionary.sh $(wildcard tools/fetch-*.sh)
+	@tools/build-dictionary.sh
+	@touch $@
+
+build/icons/AppIcon.icns: tools/make-icons.swift
+	@swift tools/make-icons.swift build/icons
+	@iconutil -c icns build/icons/AppIcon.iconset -o $@

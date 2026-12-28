@@ -6,6 +6,7 @@
 //   Meter keys <examples> [<folder>]     types the readings of mozc's evaluation.tsv
 //   Meter first <reading> [<folder>]     the time from the start of the process to a conversion
 //   Meter app <examples> [<folder>]      the whole input method: the start, a key, memory, idling
+//   Meter try                            shows what comes of the keys on each line of the input
 //
 // `--wait` keeps the process for a look from outside, for example with vmmap.
 import AppKit
@@ -25,7 +26,7 @@ let arguments = CommandLine.arguments.dropFirst().filter { $0 != "--wait" }
 func usage() -> Never {
     print("""
         usage: Meter make <folder> <records> | store <folder> | keys <examples> [<folder>] | \
-        first <reading> [<folder>] | app <examples> [<folder>]
+        first <reading> [<folder>] | app <examples> [<folder>] | try
         """)
     exit(2)
 }
@@ -47,6 +48,8 @@ func usage() -> Never {
     case "app":
         guard arguments.count >= 2 else { usage() }
         try await measureApp(URL(filePath: arguments[1]), folder(2))
+    case "try":
+        try tryTyping()
     default:
         usage()
     }

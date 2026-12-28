@@ -45,7 +45,8 @@ func measureKeys(_ file: URL, _ folder: URL?) async throws {
         if example.codes <= 20 { short.append(conversion) }
         _ = session.cancel()
     }
-    // Longer ones, made of several.
+    // Longer ones, made of several. Suggestions on the way there would take most of the time.
+    session.settings.suggests = false
     for i in examples.indices {
         var keys: [KeyPress] = []
         var codes = 0

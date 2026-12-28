@@ -45,7 +45,8 @@ func measureApp(_ file: URL, _ folder: URL?) async throws {
     let place = folder ?? FileManager.default.temporaryDirectory.appending(path: "sururi-meter-\(getpid())")
     let store = openStore(place, now: UInt32(Date().timeIntervalSince1970))
     store.start()
-    let method = InputMethod(dictionary, store, preferences)
+    // Another app that takes a password meanwhile would turn off half of what is measured.
+    let method = InputMethod(dictionary, store, preferences, isSecure: { false })
     for window in NSApp.windows { window.alphaValue = 0 }
     let field = Field()
     let typing = Typing(method, field)
@@ -63,18 +64,23 @@ func measureApp(_ file: URL, _ folder: URL?) async throws {
 
     let clock = ContinuousClock()
     var keys: [Double] = []
-    var windows: [Double] = []
+    var opening: [Double] = []
+    var changing: [Double] = []
     for (i, example) in try examples(file, dictionary).prefix(400).enumerated() {
         for key in example.keys {
             guard case .character(let c) = key.key else { continue }
             let key = event(String(UnicodeScalar(c)), 0)
             keys.append(clock.measure { _ = typing.handle(key) }.milliseconds)
             // The window follows in the next turn of the main queue.
+            let wasOpen = NSApp.windows.contains(where: \.isVisible)
             let shown = clock.now
             await turn()
             NSApp.windows.forEach { $0.displayIfNeeded() }
-            guard i < 80 else { continue }
-            windows.append((clock.now - shown).milliseconds)
+            let time = (clock.now - shown).milliseconds
+            guard i < 40 else { continue }
+            if NSApp.windows.contains(where: \.isVisible) {
+                if wasOpen { changing.append(time) } else { opening.append(time) }
+            }
             // A window that changes faster than the screen has to wait for it, which would count.
             try await Task.sleep(for: .milliseconds(17))
         }
@@ -84,16 +90,22 @@ func measureApp(_ file: URL, _ folder: URL?) async throws {
         _ = typing.handle(enter)
     }
     print("a key: \(spread(keys))")
-    print("the window of choices after it: \(spread(windows))")
+    print("the window of choices after it, when it opens: \(spread(opening))")
+    print("the window of choices after it, when it changes: \(spread(changing))")
+    if isLocked { print("The screen is locked, so the window was not really drawn.") }
     await store.flush()
     try await Task.sleep(for: .seconds(3))
     say("memory: %.1f MB", footprint())
     let before = cpu()
-    try await Task.sleep(for: .seconds(10))
-    say("processor while idle: %.2f ms in 10 seconds", cpu() - before)
+    try await Task.sleep(for: .seconds(5))
+    say("processor while idle: %.2f ms in 5 seconds", cpu() - before)
     try await waitIfAsked()
     typing.deactivate()
     if folder == nil { try? FileManager.default.removeItem(at: place) }
+}
+
+private var isLocked: Bool {
+    (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
 }
 
 @MainActor
