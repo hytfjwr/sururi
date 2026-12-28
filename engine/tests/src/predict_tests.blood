@@ -51,19 +51,32 @@ test "input that makes no sense as it is leaves only the corrections" {
 test "no suggestion is longer than an input can be" {
     let d = tests.small.dic()?
     let x = base.dic.open(d)
-    for bars in 238..conv.lattice.MAX_KEY - 1 {
-        let keys: Vec<u8> = Vec.filled(1, 'a')
-        keys.resize_u8(1 + bars, '-')
-        keys.push_bytes(b"tou")
-        let t = tests.small.typed(x, d, keys.into_str() ?? "")
-        let out: Vec<u8> = []
-        pred.predict.run(x, d, [], [], conv.past.Past.new(NOW), t.key, t.state, [], t.spans, 0, 9, mut out)
-        let at: u64 = 4
-        for _ in 0..std.bytes.load_u32_le(out, 0) {
-            let c = conv.wire.read(out, at)
-            assert c.text - c.key <= conv.lattice.MAX_KEY
-            at = c.end
+    // A word of the dictionary, and one of the past.
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "とうだいからとうきょう", "灯台から東京", "とうだいからとうきょう", "灯台から東京")
+    w.end(NOW, 0)
+    let recent = tests.small.index(w)
+    for old in [false, true] {
+        let words: u64 = if old { 59 } else { 60 }
+        let longest: u64 = 0
+        for more in 0..8 {
+            let keys = ""
+            // Four codes each.
+            for _ in 0..words { keys.push("kyouha") }
+            for _ in 0..more { keys.push("i") }
+            keys.push("tou")
+            let t = tests.small.typed(x, d, keys)
+            let out: Vec<u8> = []
+            let past: [u8] = if old { recent } else { [] }
+            pred.predict.run(x, d, [], past, conv.past.Past.new(NOW), t.key, t.state, [], t.spans, 0, 9, mut out)
+            let at: u64 = 4
+            for _ in 0..std.bytes.load_u32_le(out, 0) {
+                let c = conv.wire.read(out, at)
+                longest = std.num.max(longest, c.text - c.key)
+                at = c.end
+            }
         }
+        assert longest == conv.lattice.MAX_KEY
     }
 }
 

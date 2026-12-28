@@ -9,6 +9,8 @@ const READING_MAX: u64 = 7
 /// What a name costs in letters, at least, and how much of its own cost is added to that.
 const COST: i32 = 5000
 const SHARE: i32 = 60
+/// The same for Agata and Ogata, which are more often the blood types A型 and O型.
+const BLOOD_TYPE: i32 = 10000
 
 /// The features of a name start with one of these.
 const KINDS: [str; 3] = ["名詞,固有名詞,人名,姓", "名詞,固有名詞,人名,名", "名詞,固有名詞,地域,一般"]
@@ -54,7 +56,8 @@ pub fn add(mut x: tools.words.Lexicon, features: Vec<str>, romaji: [u8], id: u16
         for way in 0..tools.letters.WAYS {
             let name = tools.letters.name(romaji, 0, reading, way)
             if name.len() < 3 || !seen.insert(name.clone()) { continue }
-            x.add(name, name, id, id, cost, base.dic.NAME | base.dic.NO_PREDICT)?
+            let own = if name == b"Agata" || name == b"Ogata" { BLOOD_TYPE } else { cost }
+            x.add(name, name, id, id, own, base.dic.NAME | base.dic.NO_PREDICT)?
         }
     }
     x.list.len() - before

@@ -148,11 +148,25 @@ test "a name with a capital stays in one piece" {
     let d = tests.small.dic()?
     // These are in the dictionary, since たなか is, but only with a capital.
     assert split(d, "Tanaka") == "[Tanaka]" && split(d, "Tanakaha") == "[Tanaka]は" && split(d, "konoTanakani") == "この[Tanaka]に"
-    assert split(d, "tanaka") == "たなか" && split(d, "tanakaha") == "たなかは"
+    assert split(d, "tanaka") == "たなか" && split(d, "tanakaha") == "たなかは" && !split(d, "tanaka-san").contains("[")
     // Nobody knows this one. No other word than a particle stands behind the start of a name.
     assert split(d, "Tonakaha") == "[Tonaka]は" && ended(d, "Tonaka") == "[Tonaka]"
     // A letter can stand in front of a word, unless they make a kana together.
     assert split(d, "Tkami") == "[T]かみ" && split(d, "Tkamiha") == "[T]かみは"
+    // In a sentence and behind another word, too.
+    assert split(d, "konoTkamiha") == "この[T]かみは" && split(d, "korehaTkamidesu") == "これは[T]かみです"
+    assert split(d, "githubTkamiha") == "[githubT]かみは"
+}
+
+test "a word with a capital stands in front of any other" {
+    let d = tests.small.dic()?
+    for word in ["Machine", "Error", "Learning", "Test", "Rust"] {
+        for (keys, kana) in [("kami", "かみ"), ("saisin", "さいしん"), ("kaite", "かいて"), ("tenkiha", "てんきは")] {
+            assert ended(d, "$word$keys") == "[$word]$kana"
+        }
+    }
+    // One of two letters can be the start of a name.
+    assert split(d, "Istenki") == "[Istenki]"
 }
 
 test "a single capital letter with a particle" {
@@ -185,6 +199,23 @@ test "words that the dictionary does not have" {
     assert split(d, "Blooddekaite") == "[Blood]でかいて"
 }
 
+/// Whether each unit is said to belong to a word that is known.
+fn found(d: [u8], keys: str) -> str {
+    let out = split_with(d, [], typed(keys, true, true))
+    let line = ""
+    let at: u64 = 4
+    while at < out.len() {
+        line.push(if out[at + 1] & conv.mix.FOUND != 0 { "+" } else { "-" })
+        at += 3 + out[at + 2].to_u64()
+    }
+    line
+}
+
+test "known words are told from unknown ones" {
+    let d = tests.small.dic()?
+    assert found(d, "rustha") == "++++-" && found(d, "xyzzyha") == "------" && found(d, "konoTanaka") == "--++++++"
+}
+
 test "marks and digits belong to the words beside them" {
     let d = tests.small.dic()?
     assert split(d, "api.test.") == "[api.][test]。"
@@ -194,6 +225,17 @@ test "marks and digits belong to the words beside them" {
     // While it is typed, a hyphen behind letters is one.
     assert split(d, "wi-") == "[wi-]"
     assert split(d, "wi-fi") == "[Wi-Fi]"
+}
+
+test "a hyphen behind kana draws them out" {
+    let d = tests.small.dic()?
+    // Nothing follows that would make a word of them.
+    for (keys, kana) in [
+        ("ne-", "ねー"), ("wa-", "わー"), ("me-", "めー"), ("ke-", "けー"), ("se-", "せー"), ("ga-", "がー"), ("re-", "れー"),
+    ] {
+        assert split(d, keys) == kana && ended(d, keys) == kana
+    }
+    assert ended(d, "foo-bar") == "[foo-][bar]"
 }
 
 test "keys that stay are never kana" {

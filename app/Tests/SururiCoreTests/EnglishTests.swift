@@ -15,7 +15,7 @@ import Testing
     }
 
     /// Keys behind a word may go on with it, and look like that at once. Nothing jumps with Enter.
-    @Test(arguments: ["herdr", "gksk", "mozc", "nginx", "kubectl", "zsh", "median", "Tokyo", "Tanaka", "www"])
+    @Test(arguments: ["herdr", "gksk", "mozc", "nginx", "kubectl", "zsh", "median", "Tokyo", "Tanaka", "Osaka", "www"])
     func aWordThatIsNotKnownIsInOnePiece(word: String) {
         #expect(steps(word).last == word && committed(word + "<enter>") == word)
         #expect(steps("kyouha" + word).last == "きょうは" + word)
@@ -87,7 +87,8 @@ import Testing
         #expect(committed(keys + "<enter>") == text)
         let t = Typist()
         t.type(keys + "<space>")
-        #expect(t.marked.filter { $0.isASCII && $0.isLetter }.count == 1, "\(t.marked)")
+        // Nor is it the S of a size.
+        #expect(t.marked.filter { $0.isASCII && $0.isLetter } == String(text.last!), "\(t.marked)")
     }
 
     /// Japanese that starts like an English word, or that is spelled like one.
@@ -105,6 +106,38 @@ import Testing
     @Test func aCapitalBeginsAWordThatEndsByItself() {
         #expect(shown("APIwotukau") == "APIをつかう" && shown("RUSTde") == "RUSTで")
         #expect(shown("Bloodde") == "Bloodで" && shown("kyouhaGoogleni") == "きょうはGoogleに")
+    }
+
+    /// Most of these hold a particle or the start of another word, as the de of Code.
+    @Test(arguments: [
+        ("Codekanri", "Codeかんり"), ("Datakanri", "Dataかんり"), ("Pagesakusei", "Pageさくせい"), ("Nodekanri", "Nodeかんり"),
+        ("Demogamenn", "Demoがめん"), ("Modekirikae", "Modeきりかえ"), ("Suzukikakuninn", "Suzukiかくにん"),
+        ("Tanakakanri", "Tanakaかんり"), ("Tshatu", "Tしゃつ"), ("Ssaizu", "Sさいず"), ("Tokyoeki", "Tokyoeki"),
+        ("Agata", "Aがた"), ("Ogatadesu", "Oがたです"), ("Bgata", "Bがた"), ("ABgata", "ABがた"), ("Eme-ru", "Eめーる"),
+        ("Zsedai", "Zせだい"), ("Ddoraibu", "Dどらいぶ"), ("githubTshatu", "githubTしゃつ"),
+    ])
+    func aCapitalInFrontOfAnotherWord(keys: String, text: String) {
+        #expect(shown(keys) == text && committed(keys + "<enter>") == text)
+        #expect(committed("kyouha" + keys + "<enter>") == "きょうは" + text)
+    }
+
+    @Test(arguments: [
+        ("Agatadesu", "A型です"), ("Ogatano", "O型の"), ("Tshatuwo", "Tシャツを"), ("Codekanrino", "Code管理の"),
+        ("atarasiiTshatugahosii", "新しいTシャツが欲しい"), ("watasihaBgatadesu", "私はB型です"),
+    ])
+    func aCapitalIsConvertedWithWhatIsBehindIt(keys: String, text: String) {
+        #expect(shown(keys + "<space>") == text)
+    }
+
+    /// A hyphen draws kana out. It is one behind letters, with something behind it.
+    @Test(arguments: [
+        ("ne-", "ねー"), ("wa-", "わー"), ("me-", "めー"), ("ke-", "けー"), ("se-", "せー"), ("ga-", "がー"), ("be-", "べー"),
+        ("i-", "いー"), ("re-", "れー"), ("a-", "あー"), ("e-", "えー"), ("n-", "んー"), ("e-mail", "e-mail"), ("wi-fi", "Wi-Fi"),
+        ("foo-bar", "foo-bar"), ("ls-la", "ls-la"), ("-la", "-la"),
+    ])
+    func hyphens(keys: String, text: String) {
+        #expect(committed(keys + "<enter>") == text)
+        #expect(committed("sorede<enter>" + keys + "<enter>") == "それで" + text)
     }
 
     @Test func aSentenceIsConverted() {

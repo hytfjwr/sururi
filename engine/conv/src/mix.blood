@@ -82,8 +82,10 @@ pub struct Weights {
     kana: i32
     symbol: i32
     /// Keys at the end that are not kana yet, and a Japanese and an English word that lack their ends.
+    /// Behind a single capital the Japanese one costs `guess` more: Osaka is no O and さか… .
     rest: i32
     partial: i32
+    guess: i32
     unfinished: i32
     /// An English word of capitals that goes on in lower case, a letter behind a digit, and one more
     /// capital in a row.
@@ -112,7 +114,7 @@ pub struct Weights {
 pub const WEIGHTS: Weights = Weights {
     ambiguous: -200, fresh: 1500, short: 900, joined: 1500, stray: 3400, wasted: 5000, unknown: 2500, digit: 1500, mark: 0,
     front: 1500, version: -1500,
-    single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
+    single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, guess: 1250, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
     leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0, held: 3000, alone: -3000,
 }
 
@@ -409,7 +411,8 @@ fn build(
             let raised = sure.capitals < 2 && base.spell.is_upper(t.keys[sure.start.to_u64()])
             g.close(x, d, sure, p + 1, if raised { RAISED } else { BEHIND }, last)
         }
-        if doubt.prev != NONE && p + 1 < n && is_mark(t.keys[p + 1]) { g.close(x, d, doubt, p + 1, DOUBT, last) }
+        // A mark goes on with a word only if something follows it: ne- is ねー.
+        if doubt.prev != NONE && p + 2 < n && is_mark(t.keys[p + 1]) { g.close(x, d, doubt, p + 1, DOUBT, last) }
     }
     g.enter(x, d, n)
     g.put(g.any_but_open(d, 0), n, n, FREE, 0, 0, 0, 0, 0)
@@ -480,7 +483,7 @@ fn Net.seam(g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weights) -> S
         return Seam { torn: w.torn * 4, follow: w.leave, leave: w.leave }
     }
     let last = t.keys[p - 1]
-    let single = is_single(t, p)
+    let single = g.is_single(t, p)
     let state = base.romaji.step(d, x.romaji, 0, base.spell.fold(last))
     if is_vowel(t.keys[p]) {
         if state.next != 0 { return Seam { torn: w.torn, follow: w.leave, leave: w.leave } }
@@ -501,9 +504,22 @@ fn Net.seam(g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weights) -> S
     Seam { torn: 0, follow: 0, leave: if single { w.single_leave } else { w.leave } }
 }
 
-/// Whether the key in front of `p` is a capital letter that stands alone.
-fn is_single(t: Typed, p: u64) -> bool {
-    p > 0 && base.spell.is_upper(t.keys[p - 1]) && (p == 1 || !is_letter(t.keys[p - 2]))
+/// Whether the key in front of `p` is a capital letter that stands alone, as the T of きょうはTしゃつ does,
+/// and not the last one of a longer word.
+fn Net.is_single(g: Net, t: Typed, p: u64) -> bool {
+    if p == 0 || !base.spell.is_upper(t.keys[p - 1]) { return false }
+    let i = g.l.ends[p * SLOTS + RAISED]
+    let cost = conv.lattice.FAR
+    let single = false
+    while i != NONE {
+        let v = g.l.nodes[i.to_u64()]
+        if v.cost < cost {
+            cost = v.cost
+            single = v.start.to_u64() + 1 == p
+        }
+        i = v.next_end
+    }
+    single
 }
 
 fn is_vowel(k: u8) -> bool { k == 'a' || k == 'i' || k == 'u' || k == 'e' || k == 'o' }
@@ -573,7 +589,7 @@ fn Net.add_mark(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
     g.put(near, p, p + 1, OPEN, id, id, AS_TYPED, MARK, w.mark + if version { w.version } else { 0 })
     // Behind an English word these are not ー and ・, whatever comes.
     if behind_letter && (t.keys[p] == '-' || t.keys[p] == '/') {
-        let near = nearer(known, far(raised, if is_single(t, p) { w.single_leave } else { w.leave }))
+        let near = nearer(known, far(raised, if g.is_single(t, p) { w.single_leave } else { w.leave }))
         g.put(near, p, p + 1, FREE, id, id, AS_TYPED, MARK, w.version)
     }
 }
@@ -603,7 +619,7 @@ fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
     let tail = long && g.l.ends[p * SLOTS + FREE] != NONE
     let sounds = base.kana.is_hiragana(first)
     let from = if tail { g.free.reach(d, id) } else if sounds { g.japanese(x, d, id, seam) } else { g.any_but_open(d, id) }
-    let cost = if sounds || (long && !tail) { w.kana } else { w.symbol }
+    let cost = v.rare.to_i32() + if sounds || (long && !tail) { w.kana } else { w.symbol }
     g.put(from, p, v.next.to_u64(), FREE, id, id, AS_TYPED, 0, cost)
     if tail { return }
 
@@ -637,7 +653,7 @@ fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
         }
         // The word may still be on the way.
         if low != base.dic.NO_BEST {
-            let cost = rare + w.partial + low.to_i32() * base.dic.BEST_UNIT
+            let cost = rare + w.partial + low.to_i32() * base.dic.BEST_UNIT + if g.is_single(t, p) { w.guess } else { 0 }
             g.put(g.japanese(x, d, id, seam), p, n, FREE, id, id, AS_TYPED, 0, cost)
         }
         return
@@ -705,9 +721,9 @@ fn Net.add_known(
     let in_main = Range { from: 0, to: ascii_count(main) }
     let in_recent = Range { from: 0, to: ascii_count(recent) }
     let word: Vec<u8> = []
-    // ん in front of a consonant, but no Japanese word starts with it.
+    // ん in front of a consonant, but no Japanese word starts with it, other than んー.
     let v = g.groups[p]
-    let shown = t.keys[p] == 'n' && v.count == 1 && v.next.to_u64() == p + 1
+    let shown = t.keys[p] == 'n' && v.count == 1 && v.next.to_u64() == p + 1 && (p + 1 == n || t.keys[p + 1] != '-')
     // Only keys from `held` on make no kana.
     let late = false
     let letters: u64 = 0
@@ -749,7 +765,8 @@ fn Net.add_known(
                 let is_all = t.ended && shown && v.cost < USUAL && q - p == n
                 let cost = v.cost + more + if rare { w.held } else { 0 } + if is_all { w.alone } else { 0 } + if odd { w.fall } else { 0 }
                     - if !shown && v.cost < USUAL { w.lean } else { 0 }
-                let raised = capitals == 1 && base.spell.is_upper(typed[0]) && !is_surface(x, d, v.value, typed)
+                // A word of two letters can be the start of a name. A longer one is no accident.
+                let raised = q - p < 3 && capitals == 1 && base.spell.is_upper(typed[0]) && !is_surface(x, d, v.value, typed)
                 let slot = if raised { RAISED } else { BEHIND }
                 g.put(g.english(d, pair.lid, w.joined), p, q, slot, pair.lid, pair.rid, v.value, WORD | KNOWN, cost)
                 break
@@ -772,7 +789,8 @@ fn Net.add_known(
         }
         if found && !shown { g.add_rival(x, d, main, recent, past, p, q, w) }
     }
-    if q < n || !in_dic || letters == 0 || !t.goes_on() { return }
+    // A single letter that makes kana says nothing yet.
+    if q < n || !in_dic || letters < (if shown { 1 } else { 2 }) || !t.goes_on() { return }
     let low = d[x.best + node]
     if low == base.dic.NO_BEST { return }
     // Where a word is complete, it is taken for that.
@@ -860,8 +878,9 @@ fn is_surface(x: base.dic.Dic, d: [u8], value: u32, keys: [u8]) -> bool {
 }
 
 /// Whether a word is typed in capitals, with one at its start, or the way it is properly written.
+/// The Ts of Tshatu is no TS.
 fn is_cased(x: base.dic.Dic, d: [u8], keys: [u8], letters: u64, capitals: u64, value: u32) -> bool {
-    if (capitals == 1 && base.spell.is_upper(keys[0])) || capitals == letters { return true }
+    if capitals == letters || (capitals == 1 && base.spell.is_upper(keys[0]) && letters > 2) { return true }
     value != base.dic.KATAKANA && is_surface(x, d, value, keys)
 }
 

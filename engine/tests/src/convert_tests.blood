@@ -166,6 +166,14 @@ test "English words in a sentence" {
     assert convert(d, [], "RUST", [])[0].starts_with("RUST ")
 }
 
+test "a small letter at the end stays small" {
+    let d = tests.small.dic()?
+    assert convert(d, [], "m", [])[0].starts_with("M ")
+    let lines = convert(d, [], "きょうはm", [])
+    assert lines.len() == 2 && lines[1].starts_with("m M ")
+    assert first(convert(d, [], "きょうはmが", [])).ends_with("|Mが|")
+}
+
 test "the past of an English word is found whatever its capitals" {
     let d = tests.small.dic()?
     let w = hist.record.Writer.new()

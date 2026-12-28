@@ -74,6 +74,7 @@ fn weights(args: Vec<str>) -> conv.mix.Weights {
         if f[0] == "lean" { w.lean = v }
         if f[0] == "held" { w.held = v }
         if f[0] == "alone" { w.alone = v }
+        if f[0] == "guess" { w.guess = v }
     }
     w
 }

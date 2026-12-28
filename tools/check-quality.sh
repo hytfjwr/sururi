@@ -35,6 +35,7 @@ run names mix pairs engine/tools/english.tsv $DATA/mixed-frames.txt &
 run english mix pairs "$OUT/english.txt" $DATA/mixed-frames.txt &
 run unknown mix pairs $DATA/mixed-unknown.txt $DATA/mixed-frames.txt &
 run people mix people "$OUT/people.txt" $DATA/mixed-frames.txt &
+run letters mix pairs $DATA/mixed-letters.txt $DATA/mixed-frames.txt -c &
 run learned mix learned "$OUT/phrases.txt" $DATA/mixed-frames.txt &
 run japanese-words mix japanese "$OUT/words.txt" &
 run japanese-phrases mix japanese "$OUT/phrases.txt" &
@@ -79,6 +80,7 @@ line "  common English words in 14 sentences" english "others: " least 95
 line "  the same, those that make kana as well" english "kana as well: "
 line "  names that the dictionary does not have, such as zoxide" unknown "others: "
 line "  1,500 Japanese names in letters with a capital" people "; all: "
+line "  a single capital in front of a Japanese word" letters "others: "
 line "  words that make kana as well, once they were chosen" learned "as before: "
 echo "Japanese that turned into letters:"
 line "  40,000 common words" japanese-words "turned into letters: " most 0.5

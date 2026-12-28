@@ -289,8 +289,10 @@ fn Lattice.add_ascii(mut l: Lattice, x: base.dic.Dic, d: [u8], key: [u8], p: u64
         capitals = capitals || base.spell.is_upper(key[i])
         if base.kana.is_alpha(key[i]) { letters = true } else { cost += NUMBER_COST }
     }
-    // Capitals are there because the word is written that way.
-    if capitals { cost = CASED_COST } else if letters { cost += UNKNOWN_COST / 2 }
+    // Capitals are there because the word is written that way. And a small letter that is left over at
+    // the end, as in ありがとうございまs, is no size.
+    let left_over = p > 0 && end == p + 1 && end == key.len()
+    if capitals || left_over { cost = CASED_COST } else if letters { cost += UNKNOWN_COST / 2 }
     let lid = if base.kana.is_digit(key[p]) { x.number_id } else { x.unknown_id }
     let rid = if base.kana.is_digit(key[end - 1]) { x.number_id } else { x.unknown_id }
     l.add(d, p, end, lid, rid, base.dic.SAME_AS_READING, 0, cost, mut k)

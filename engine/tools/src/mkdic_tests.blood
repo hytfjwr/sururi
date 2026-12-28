@@ -41,8 +41,8 @@ priv fn inputs() -> Inputs {
             symbol: "POS\tCHAR\tReading\n記号\t※\tんん こめ\n",
         },
         english: tools.english.Texts {
-            own: "# comment\nRust\t2\nWi-Fi\t1\twifi,wi_fi\n",
-            common: [tools.english.Common { text: b"rust\nrusts\nrust's\nx\ncaf\xE9\nCrate\ncrates\n".to_vec(), cost: 8200 }],
+            own: "# comment\nRust\t2\nWi-Fi\t1\twifi,wi_fi\nMA\t1\n",
+            common: [tools.english.Common { text: b"rust\nrusts\nrust's\nx\ncaf\xE9\nCrate\ncrates\nmas\n".to_vec(), cost: 8200 }],
         },
     }
 }
@@ -101,6 +101,8 @@ test "English words are found in small letters, and the own list comes first" {
     assert words_of(d, "wi-fi") == "Wi-Fi:4300:0 " && words_of(d, "wifi") == words_of(d, "wi-fi") && words_of(d, "wi_fi") == words_of(d, "wi-fi")
     // An s behind a word of the own list costs little, but not behind any other.
     assert words_of(d, "rusts") == "rusts:5600:0 "
+    // Nor behind two letters.
+    assert words_of(d, "ma") == "MA:4300:0 " && words_of(d, "mas") == "mas:8200:0 "
     assert words_of(d, "crate") == "Crate:8200:0 " && words_of(d, "crates") == "crates:8200:0 "
 }
 

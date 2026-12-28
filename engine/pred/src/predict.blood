@@ -142,9 +142,11 @@ fn Input.front(v: Input, x: base.dic.Dic, d: [u8], key: [u8], end: u64) -> Line 
     line
 }
 
-fn Line.add_old(mut v: Line, main: [u8], recent: [u8], o: conv.past.Old) {
+/// Adds a phrase from the past, unless the whole would be longer than any input.
+fn Line.add_old(mut v: Line, main: [u8], recent: [u8], o: conv.past.Old) -> bool {
     let d = o.home(main, recent)
     let e = o.entry(main, recent)
+    if v.key.len() + e.reading_len > conv.lattice.MAX_KEY { return false }
     for i in 0..e.segment_count {
         let at = e.segments + i * 4
         v.parts.push(conv.wire.Part { key: d[at], key_head: d[at + 1], text: d[at + 2].to_u16(), head: d[at + 3].to_u16() })
@@ -153,6 +155,7 @@ fn Line.add_old(mut v: Line, main: [u8], recent: [u8], o: conv.past.Old) {
     v.text.push_bytes(d[e.surface..e.surface + e.surface_len])
     v.flags |= conv.wire.USED
     v.rid = 0
+    true
 }
 
 /// Adds a word, unless the whole would be longer than any input.
@@ -218,8 +221,7 @@ pub fn run(
     pred.recall.list(x, d, main, recent, p, w, OLDS, mut olds)
     for o in olds {
         let line = v.front(x, d, whole, 0)
-        line.add_old(main, recent, o)
-        let _ = sheet.add(move line)
+        if line.add_old(main, recent, o) { let _ = sheet.add(move line) }
     }
     if complete { let _ = sheet.add(v.front(x, d, whole, whole.len())) }
 
@@ -234,8 +236,7 @@ pub fn run(
         pred.recall.list(x, d, main, recent, q, w, LAST_OLDS, mut olds)
         for o in olds {
             let line = v.front(x, d, whole, last.start)
-            line.add_old(main, recent, o)
-            let _ = sheet.add(move line)
+            if line.add_old(main, recent, o) { let _ = sheet.add(move line) }
         }
     }
 
