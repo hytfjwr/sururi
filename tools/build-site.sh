@@ -10,8 +10,10 @@ cd "$(dirname "$0")/.."
 command -v node > /dev/null || { echo "The site needs node 22 or later: https://nodejs.org/" >&2; exit 1; }
 if [ -z "${BLOOD_WASM_LD:-}" ]; then
     BLOOD_WASM_LD=$(command -v wasm-ld || true)
-    if [ -z "$BLOOD_WASM_LD" ] && command -v rustc > /dev/null; then
-        for file in "$(rustc --print sysroot)"/lib/rustlib/*/bin/gcc-ld/wasm-ld; do
+    # Homebrew keeps the rustc of its rustup off the PATH, as on the runners of GitHub.
+    RUSTC=$(command -v rustc || echo /opt/homebrew/opt/rustup/bin/rustc)
+    if [ -z "$BLOOD_WASM_LD" ] && [ -x "$RUSTC" ]; then
+        for file in "$("$RUSTC" --print sysroot)"/lib/rustlib/*/bin/gcc-ld/wasm-ld; do
             [ ! -x "$file" ] || BLOOD_WASM_LD=$file
         done
     fi
