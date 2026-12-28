@@ -84,7 +84,24 @@ Choose 履歴を探す… in the input menu to find a sentence and paste it agai
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 15 or later, and Xcode to build it.
+You need a Mac with Apple silicon and macOS 15 or later.
+
+```sh
+brew install --cask hytfjwr/tap/sururi
+```
+
+The first time, log out and in again, and add it as an input source:
+
+1. Open System Settings, go to Keyboard, and click Edit… next to Input Sources.
+2. Click +, and choose Sururi (するり) under Japanese.
+
+`brew upgrade` updates it.
+After an update, macOS asks once whether Sururi may use the key to its history.
+Enter your login password and choose Always Allow.
+
+### Build it yourself
+
+All you need is Xcode.
 The first build fetches the Blood compiler and the dictionary data.
 
 ```sh
@@ -93,22 +110,16 @@ cd sururi
 make install
 ```
 
-The first time, add it as an input source:
-
-1. Open System Settings, go to Keyboard, and click Edit… next to Input Sources.
-2. Click +, and choose Sururi (するり) under Japanese.
-
-If it is not in the list, log out and in again.
-
 To try it without installing, run `make try` and type romaji in the terminal.
 `make` on its own lists all commands.
 
 ### Uninstall
 
 ```sh
-make uninstall
+brew uninstall --cask sururi
 ```
 
+If you built it yourself, run `make uninstall` instead.
 The history and the settings stay.
 To delete the history as well, do that first: in the settings under 履歴 (history), choose すべて… (everything) next to 消す (delete).
 

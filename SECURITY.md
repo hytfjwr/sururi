@@ -35,9 +35,9 @@ Sururi の弱点を見つけたら、公開の Issue には書かず、[GitHub �
 
 ## 直す対象
 
-直すのは `main` の最新の状態だけです。
-作ったアプリは配っていません。
-どこかで配られている「Sururi.app」は、このプロジェクトのものではありません。
+直すのは、いちばん新しい版だけです。
+アプリは、[このリポジトリのリリース](https://github.com/hytfjwr/sururi/releases)と、そこから取り込む Homebrew の `hytfjwr/tap` だけで配っています。
+ほかの場所で配られている「Sururi.app」は、このプロジェクトのものではありません。
 
 ---
 
@@ -64,4 +64,4 @@ A program that runs with the rights of the logged-in user can get at the history
 
 ## Supported versions
 
-Only the latest state of `main` is fixed. We do not hand out built apps. A "Sururi.app" offered for download elsewhere does not come from this project.
+Only the latest version is fixed. The app is handed out in the [releases of this repository](https://github.com/hytfjwr/sururi/releases), and by the Homebrew tap `hytfjwr/tap`, which takes it from there. A "Sururi.app" offered anywhere else does not come from this project.
