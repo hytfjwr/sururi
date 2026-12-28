@@ -91,6 +91,9 @@ let story = [
 
 /// What the made-up person has written before: the keys, what they became, and how long ago, in hours.
 let past: [(keys: String, text: String, hours: Int)] = [
+    ("kaigidetukausiryouwotukurimasita", "会議で使う資料を作りました", 24 * 40 + 6),
+    ("atarasiikaigisituwosagasiteimasu", "新しい会議室を探しています", 24 * 27 + 1),
+    ("kaiginogijirokuwokyouyuusimasu", "会議の議事録を共有します", 24 * 19 + 5),
     ("raisyuunokaiginisankadekimasuka", "来週の会議に参加できますか", 24 * 12 + 3),
     ("kaigisituwoyoyakusimasita", "会議室を予約しました", 24 * 5 + 2),
     ("tenkigayoinodesanposimasu", "天気が良いので散歩します", 24 * 4 + 6),

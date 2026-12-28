@@ -32,8 +32,6 @@ enum Look {
     /// The key that is pressed, and what is on it.
     static let key = color(0x17795A, 0xA6EBCB)
     static let onKey = color(0xFFFFFF, 0x0C2B21)
-    /// The windows of the system have a blur behind them, which cannot be drawn into a file.
-    static let window = color(0xF5F5F5, 0x303030)
 
     private static func color(_ light: Int, _ dark: Int) -> NSColor {
         func one(_ hex: Int) -> NSColor {
@@ -76,7 +74,7 @@ final class Floating: NSView {
         shadow.shadowOffset = NSSize(width: 0, height: -4)
         shadow.shadowColor = NSColor.black.withAlphaComponent(0.24)
         shadow.set()
-        Look.window.setFill()
+        Palette.current.back.setFill()
         shape.fill()
         NSGraphicsContext.restoreGraphicsState()
         NSColor.separatorColor.setStroke()

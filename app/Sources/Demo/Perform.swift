@@ -94,6 +94,7 @@ private final class Performance {
                     try take(key, for: isLast ? beat.rest : beat.pace)
                     // Where English and Japanese stand side by side, before the conversion.
                     if scene.id == "mixed", isLast, case .character = key { try keepStill() }
+                    if scene.id == "history", isLast, key == .down { try keepWindow() }
                 }
             }
             lines.append(scene.result)
@@ -167,6 +168,16 @@ private final class Performance {
 
     private func keepStill() throws {
         for print in Print.all { try Movie.png(draw(print)).write(to: folder.appending(path: "still-" + print.name)) }
+    }
+
+    /// The window that searches the history by itself, for the site.
+    private func keepWindow() throws {
+        guard let search else { throw Failure(what: "the history is not open") }
+        for print in Print.all where print.language == .ja {
+            stage.appearance = print.appearance
+            search.view.redraw()
+            try Movie.png(Movie.draw(search.view)).write(to: folder.appending(path: "history-\(print.look).png"))
+        }
     }
 
     private func step(_ key: Key?, _ milliseconds: Int) -> Step {
