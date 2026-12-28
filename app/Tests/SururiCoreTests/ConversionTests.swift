@@ -96,9 +96,11 @@ import Testing
     @Test(arguments: ["<esc>", "<bs>", "<del>", "<C-g>"])
     func goingBackToTheKana(key: String) {
         let t = Typist()
-        t.type("kyouha<left><space>" + key)
-        #expect(t.marked == "きょうは" && t.reply.marked.cursor == 4 && t.committed.isEmpty)
+        t.type("kyouha<left>n<space>" + key)
+        #expect(t.marked == "きょうｎは" && t.reply.marked.cursor == 4 && t.committed.isEmpty)
         #expect(t.reply.marked.segments.map(\.style) == [.typing])
+        t.type("i")
+        #expect(t.marked == "きょうには" && t.reply.marked.cursor == 4)
     }
 
     @Test func typingOnCommits() {

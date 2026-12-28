@@ -50,10 +50,12 @@ struct Composition {
     var isEmpty: Bool { keys.isEmpty }
     var isAtEnd: Bool { cursor == units.count }
     /// Much more could not be read or converted. Waiting keys may become kana first.
-    var isFull: Bool {
-        if isWaiting { return keys.count >= DictionaryFile.maxKeys - 2 }
-        return keys.count >= DictionaryFile.maxKeys - 10
-            || units.reduce(0) { $0 + $1.codes.count } >= DictionaryFile.maxReading - 10
+    var isFull: Bool { isWaiting ? keys.count >= DictionaryFile.maxKeys - 2 : !hasRoom(10) }
+
+    /// Whether some more keys, and as many codes, can be read and converted.
+    func hasRoom(_ count: Int) -> Bool {
+        keys.count < DictionaryFile.maxKeys - count
+            && units.reduce(0) { $0 + $1.codes.count } < DictionaryFile.maxReading - count
     }
 
     private var isWaiting: Bool { cursor > 0 && units[cursor - 1].isWaiting }
@@ -170,16 +172,19 @@ struct Composition {
     // leaves the others as they are, and so does moving the cursor. Only the width of a mark goes with
     // what stands beside it: あ:30 without its 30 is あ：.
 
-    /// Types a printable ASCII key at the cursor.
-    mutating func insert(_ key: UInt8) {
+    /// Types a printable ASCII key at the cursor. False means that there is no room for it.
+    @discardableResult
+    mutating func insert(_ key: UInt8) -> Bool {
         divide()
         let isLetter = isLiteral || (!context.findsEnglish && Ascii.isUpper(key))
         if isLetter { flush() }
         if !isWaiting { settle(inFrontOfLetter: isLetter) }
+        guard keys.count < DictionaryFile.maxKeys else { return false }
         let place = place
         if !isLetter { release(place) }
         keys.insert(Key(typed: key, kept: isLetter ? key : nil), at: place)
         read(cursor: place + 1)
+        return true
     }
 
     /// Nothing more will be typed: reads everything once more.
@@ -319,7 +324,7 @@ struct Composition {
         {
             units = split.units
             state = split.state
-        } else {
+        } else if units.reduce(0, { $0 + $1.keys }) != keys.count {
             units = keys.map { Split.Unit(keys: 1, codes: [$0.kept ?? $0.typed], isEnglish: true) }
             state = 0
         }

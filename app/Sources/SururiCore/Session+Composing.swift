@@ -32,11 +32,12 @@ extension Session {
     func composing(_ key: KeyPress, _ reply: inout Reply) {
         switch key.key {
         case .character(let c):
-            if composition.isFull {
-                if composition.isAtEnd { goOn(with: c, &reply) } else { makeRoom(for: c, &reply) }
-            } else {
-                composition.insert(c)
+            if !composition.isFull && composition.insert(c) {
                 suggest()
+            } else if composition.isAtEnd {
+                goOn(with: c, &reply)
+            } else {
+                makeRoom(for: c, &reply)
             }
         case .space:
             convert()
@@ -114,8 +115,8 @@ extension Session {
         suggest()
     }
 
-    /// The suggestions are out of date. One that has been chosen is a part of the text by now and stays.
-    func renewSuggestions() {
+    /// The choices are out of date. What has been chosen is a part of the text by now and stays.
+    func renewChoices() {
         switch stage {
         case .composing:
             suggest()
@@ -123,7 +124,9 @@ extension Session {
             suggestions = ChoiceList([suggestions.candidate(selected)])
             suggestsTyped = suggestsTyped && selected == 0
             stage = .choosing(0)
-        case .empty, .converting:
+        case .converting(let conversion):
+            stage = .converting(renewed(conversion))
+        case .empty:
             break
         }
     }
@@ -144,10 +147,11 @@ extension Session {
     }
 
     /// Commits only what is in front of the cursor, so that a key can be typed there. At the very start
-    /// there is nothing to commit, but still room for what will be there next.
+    /// there is nothing to commit, but still room for one more kana, which can be then. If the cursor goes
+    /// back to the start each time, there is an end to that, and the key does nothing.
     private func makeRoom(for key: UInt8, _ reply: inout Reply) {
         guard var rest = composition.cutBehindCursor() else {
-            composition.insert(key)
+            if composition.hasRoom(8) { composition.insert(key) }
             return suggest()
         }
         commitAll(&reply, goesOn: true)

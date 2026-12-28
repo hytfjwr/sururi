@@ -168,7 +168,7 @@ public final class HistoryStore: Sendable {
             queue.async(qos: .userInitiated, flags: .enforceQoS) {
                 if isLast, !self.disk.unsaved.isEmpty {
                     self.disk.lastTry = nil
-                    self.ensureLoaded(isWanted: true, patience: Self.patience)
+                    self.ensureLoaded(isWanted: true, patience: Self.lastPatience)
                 } else {
                     self.ensureLoaded()
                 }

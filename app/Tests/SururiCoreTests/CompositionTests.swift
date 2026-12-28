@@ -291,4 +291,53 @@ import Testing
         for _ in 0..<700 { t.type("x") }
         #expect(!t.committed.isEmpty && (t.committed + t.marked).count == 700)
     }
+
+    /// At the start there is nothing to commit that could make room. What is there stays kana, and can be
+    /// converted.
+    @Test(arguments: [true, false], ["a", "ka", "kkkya", "xtsu", "nn"])
+    func aLongReadingThatIsTypedFromTheStart(findsEnglish: Bool, keys: String) {
+        var settings = Settings()
+        (settings.findsEnglish, settings.suggests) = (findsEnglish, false)
+        for (rest, text) in [(String(repeating: "xtsu", count: 147) + "ka", String(repeating: "っ", count: 147) + "か"), ("", "")] {
+            let t = Typist(settings)
+            t.type(rest)
+            for _ in 0..<320 { t.type("<home>" + keys) }
+            let all = t.marked
+            #expect(t.committed.isEmpty && all.hasSuffix(text) && all.count > text.count, "\(keys)")
+            #expect(all.unicodeScalars.allSatisfy { (0x3041...0x3096).contains($0.value) }, "\(all.prefix(20))")
+            #expect(all.count <= DictionaryFile.maxReading)
+            // There is an end to it, but only at the start.
+            t.type("<home>" + keys)
+            #expect(t.marked == all)
+            t.type("<space>")
+            #expect(!t.segments.isEmpty)
+            t.type("<esc><end>" + "ka<enter>")
+            #expect(t.committed == all + "か")
+        }
+    }
+
+    /// Edits can make more keys than can be read. What is shown stays what it is.
+    @Test func moreKeysThanCanBeRead() {
+        let t = Typist()
+        for _ in 0..<230 { t.type("t") }
+        t.type("a<left>")
+        #expect(t.marked == String(repeating: "っ", count: 229) + "た")
+        for key in ["<bs>", "<space>", "<esc>", "<home>", "<del>", "<f7>", "<esc>", "<end>", "<left>"] {
+            t.type(key)
+            #expect(!t.marked.contains { $0.isASCII }, "\(key)")
+        }
+        let front = String(repeating: "っ", count: 227)
+        #expect(t.committed.isEmpty && t.marked == front + "た" && t.reply.marked.cursor == 227)
+        // A key that finds no room makes some.
+        t.type("i")
+        #expect(t.committed == front && t.marked == "いた")
+        t.type("<enter>")
+        #expect(t.committed == front + "いた")
+
+        // The same if there is none left only when the key comes.
+        let other = Typist()
+        for _ in 0..<230 { other.type("t") }
+        other.type("a<left>i<enter>")
+        #expect(other.committed == String(repeating: "っ", count: 229) + "いた")
+    }
 }

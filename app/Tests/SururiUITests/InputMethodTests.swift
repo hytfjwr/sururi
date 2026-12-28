@@ -1,7 +1,7 @@
 import AppKit
 import SururiCore
-import SururiStore
 import Testing
+@testable import SururiStore
 @testable import SururiUI
 
 /// Waits for something that takes its time, however busy the computer is.
@@ -107,10 +107,12 @@ func wait(until isDone: () -> Bool) async throws {
             let field = FakeField()
             field.app = app
             let other = Typing(desk.method, field)
+            var refused = 0
+            desk.method.refuse = { refused += 1 }
             other.activate()
             try await Task.sleep(for: .milliseconds(100))
             await desk.settle()
-            #expect(field.text.isEmpty && desk.field.text.isEmpty)
+            #expect(field.text.isEmpty && desk.field.text.isEmpty && refused == 1)
         }
     }
 
@@ -130,6 +132,24 @@ func wait(until isDone: () -> Bool) async throws {
         }
     }
 
+    /// A sentence from the history is no password, and the screen would not show where it went.
+    @Test func aSentenceDoesNotGoWhereAPasswordIsTyped() async throws {
+        for isSame in [true, false] {
+            let desk = Desk()
+            var refused = 0
+            desk.method.refuse = { refused += 1 }
+            let field = FakeField()
+            let other = Typing(desk.method, field)
+            desk.typing.activate()
+            desk.typing.deactivate()
+            desk.method.paste("明日の会議です", desk.typing)
+            desk.isSecure = true
+            (isSame ? desk.typing : other).activate()
+            await desk.settle()
+            #expect(refused == 1 && field.text.isEmpty && desk.field.text.isEmpty)
+        }
+    }
+
     @Test func nothingIsLostWhenTheProcessEnds() async throws {
         let desk = Desk()
         desk.typing.activate()
@@ -142,5 +162,22 @@ func wait(until isDone: () -> Bool) async throws {
         let calls = desk.field.calls
         await desk.method.finish()
         #expect(desk.field.calls == calls)
+    }
+
+    /// The disk is slow, and the person types on.
+    @Test func whatIsTypedWhileTheProcessEnds() async throws {
+        let desk = Desk()
+        desk.typing.activate()
+        try desk.type("asita ")
+        desk.store.queue.suspend()
+        let end = Task { await desk.method.finish() }
+        try await wait { desk.field.text == "明日" }
+        try desk.type("kaigi ")
+        try desk.enter()
+        try desk.type("yotei ")
+        desk.store.queue.resume()
+        await end.value
+        #expect(desk.field.text == "明日会議予定" && desk.field.marked.isEmpty)
+        #expect(desk.store.count == 3)
     }
 }

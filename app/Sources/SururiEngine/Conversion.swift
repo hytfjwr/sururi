@@ -4,11 +4,14 @@ import CSururi
 public struct Past: Sendable {
     public var main: HistoryIndex
     public var recent: HistoryIndex
+    /// How often records have been taken away so far. What was found before may be gone since.
+    public var removals: Int
     public static let none = Past(main: .empty, recent: .empty)
 
-    public init(main: HistoryIndex, recent: HistoryIndex) {
+    public init(main: HistoryIndex, recent: HistoryIndex, removals: Int = 0) {
         self.main = main
         self.recent = recent
+        self.removals = removals
     }
 }
 

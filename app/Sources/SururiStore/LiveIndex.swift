@@ -9,6 +9,7 @@ final class LiveIndex: Sendable {
     private struct State {
         var main = HistoryIndex.empty
         var recent = HistoryIndex.empty
+        var removals = 0
         /// Rows that `main` does not have, oldest first.
         var pending: [UInt8] = []
         /// How much of the front of `pending` the queue has seen.
@@ -37,7 +38,7 @@ final class LiveIndex: Sendable {
     var past: Past { published.withLock { $0 } }
 
     private func publish(_ state: borrowing State) {
-        var past = Past(main: state.main, recent: state.recent)
+        var past = Past(main: state.main, recent: state.recent, removals: state.removals)
         published.withLock { swap(&$0, &past) }
         // The old indexes are freed here, where no reader waits for it.
     }
@@ -75,14 +76,14 @@ final class LiveIndex: Sendable {
         }
     }
 
-    /// Puts a new large index in place. `dropHanded` says that it holds the rows the queue has seen.
-    func replaceMain(_ main: HistoryIndex, dropHanded: Bool) {
+    /// Puts a new large index in place, which holds the rows that the queue has seen. `removes` says that
+    /// some that were there may be missing.
+    func replaceMain(_ main: HistoryIndex, removes: Bool) {
         state.withLock { state in
             state.main = main
-            if dropHanded {
-                state.dropHanded()
-                state.rebuildRecent()
-            }
+            if removes { state.removals += 1 }
+            state.dropHanded()
+            state.rebuildRecent()
             publish(state)
         }
     }

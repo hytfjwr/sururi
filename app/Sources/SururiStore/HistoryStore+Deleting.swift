@@ -49,7 +49,7 @@ extension HistoryStore {
             self.disk.loaded = true
             self.disk.leftovers = old.leftovers
             self.disk.renumberings = old.renumberings + [Renumbering()]
-            self.live.replaceMain(.empty, dropHanded: true)
+            self.live.replaceMain(.empty, removes: true)
             self.discard(stored + ((try? self.generationIDs()) ?? []))
             for name in (try? FileManager.default.contentsOfDirectory(atPath: self.directory.path)) ?? [] {
                 try? FileManager.default.removeItem(at: self.directory.appending(path: name))

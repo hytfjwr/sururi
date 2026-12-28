@@ -284,7 +284,8 @@ import Testing
         await store.flush()
         #expect(store.state != .ready)
         if how == "taken" {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { place.running.end() }
+            // It takes longer than anybody waits at other times.
+            DispatchQueue.global().asyncAfter(deadline: .now() + HistoryStore.patience + 0.7) { place.running.end() }
         }
         await store.close()
         #expect(store.state == .ready)

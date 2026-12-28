@@ -44,7 +44,7 @@ extension HistoryStore {
             disk.unsavedCount = Rows.records(kept).count
             disk.isCut = disk.isCut || broken
             disk.renumberings.append(numbers)
-            live.replaceMain(index.finish(), dropHanded: true)
+            live.replaceMain(index.finish(), removes: true)
             report()
             return
         }
@@ -66,7 +66,7 @@ extension HistoryStore {
         disk.saveFailed = false
         disk.renumberings.append(numbers)
         if let key = old.key { discard([key.id]) }
-        live.replaceMain(index.finish(), dropHanded: true)
+        live.replaceMain(index.finish(), removes: true)
         report()
     }
 

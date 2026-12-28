@@ -1,8 +1,8 @@
 import AppKit
 import SururiCore
-import SururiStore
 import Synchronization
 import Testing
+@testable import SururiStore
 @testable import SururiUI
 
 /// A text field that notes what it is told.
@@ -374,6 +374,90 @@ final class Desk {
         try desk.press(53)
         await desk.settle()
         #expect(!desk.choices.isOpen && desk.field.marked.attributed.string == "にょろｒ")
+    }
+
+    /// A click takes nothing from a window that is out of date, and closes it.
+    @Test(arguments: ["deleted", "password"])
+    func aClickOnWhatMayNotBeShownAnyMore(_ how: String) async throws {
+        let desk = Desk()
+        try desk.type("nyororimosse")
+        try desk.enter()
+        try desk.type("nyororim")
+        await desk.settle()
+        #expect(desk.choices.isOpen && desk.choices.texts.first == "にょろりもっせ")
+        if how == "deleted" { try await desk.store.deleteAll() } else { desk.isSecure = true }
+        desk.choices.onPick(0)
+        await desk.settle()
+        #expect(!desk.choices.isOpen && desk.field.text == "にょろりもっせ")
+        #expect(desk.field.marked.attributed.string == "にょろりｍ")
+        // What is typed goes on.
+        try desk.type("o")
+        await desk.settle()
+        #expect(desk.field.marked.attributed.string == "にょろりも")
+        #expect(!desk.choices.isOpen || !desk.choices.texts.contains("にょろりもっせ"))
+        try desk.enter()
+        #expect(desk.field.text == "にょろりもっせにょろりも")
+        await desk.store.flush()
+        #expect(desk.store.count == 1)
+    }
+
+    @Test(arguments: ["deleted", "password"])
+    func whatMayNotBeShownAnyMoreWhileTheAppIsAskedForThePlace(_ how: String) async throws {
+        let desk = Desk()
+        try desk.type("nyororimosse")
+        try desk.enter()
+        try desk.type("nyoro")
+        desk.field.onRect = { [unowned desk] in
+            if how == "deleted" {
+                desk.store.queue.sync { desk.store.live.replaceMain(.empty, removes: true) }
+            } else {
+                desk.isSecure = true
+            }
+        }
+        await desk.settle()
+        #expect(desk.choices.shown.isEmpty && !desk.choices.isOpen)
+        #expect(desk.field.marked.attributed.string == "にょろ")
+    }
+
+    /// A key can commit a conversion and begin the next text. The record of the one changes what would be
+    /// suggested for the other, but the next key still takes what is on the screen.
+    @Test(arguments: [("oto", "oka", "o"), ("asita", "asa", "a"), ("inu", "ike", "i"), ("uta", "umi", "u")])
+    func tabTakesWhatIsShown(_ before: String, _ last: String, _ next: String) async throws {
+        let desk = Desk()
+        try desk.type(before + " ")
+        try desk.enter()
+        try desk.type(last + " " + next)
+        await desk.settle()
+        let shown = desk.choices.texts
+        #expect(desk.choices.isOpen && !shown.isEmpty)
+        try desk.press(48, [], "\t")
+        #expect(desk.field.marked.attributed.string == shown.first)
+        // From the next letter on it is known.
+        try desk.press(53)
+        try desk.type(String(last.dropFirst()))
+        await desk.settle()
+        #expect(desk.choices.texts.contains { desk.field.text.hasSuffix($0) })
+    }
+
+    /// A conversion is open when a password begins: what is chosen stays, and the history says nothing.
+    @Test func aPasswordThatBeginsInAConversion() async throws {
+        let desk = Desk()
+        // The past puts what is rare in front.
+        try desk.type("kami   ")
+        await desk.settle()
+        let rare = desk.field.marked.attributed.string
+        try desk.enter()
+        await desk.store.flush()
+        try desk.type("kami ")
+        #expect(desk.field.marked.attributed.string == rare)
+        desk.isSecure = true
+        try desk.type(" ")
+        await desk.settle()
+        let private_ = Desk()
+        private_.isSecure = true
+        try private_.type("kami  ")
+        await private_.settle()
+        #expect(desk.choices.texts == [rare] + private_.choices.texts.filter { $0 != rare })
     }
 
     /// There is one for every text field that has been used, and an index can be large.

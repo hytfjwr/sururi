@@ -26,6 +26,10 @@ public final class InputMethod {
     /// Sentences from the history on their way into a field.
     private var pasting: [(text: String, typing: Typing)] = []
     var pasteDelay = 0.3
+    /// Tells the person that a sentence could not go where it was to go.
+    var refuse: () -> Void = { NSSound.beep() }
+    /// Something has been recorded since the disk was last told to save everything.
+    private var hasNews = false
 
     static var now: UInt32 { UInt32(clamping: Int(Date().timeIntervalSince1970)) }
 
@@ -171,9 +175,10 @@ public final class InputMethod {
         let all = pasting
         pasting = []
         for (text, typing) in all {
-            // An app may have made a new field for the old place. In another app the text has no place.
+            // An app may have made a new field for the old place. In another app the text has no place, nor
+            // where a password is typed.
             let field = active ?? typing
-            if field === typing || field.isOfSameApp(as: typing) { field.insert(text) }
+            if !isSecure() && (field === typing || field.isOfSameApp(as: typing)) { field.insert(text) } else { refuse() }
         }
     }
 
@@ -189,9 +194,18 @@ public final class InputMethod {
         if active === typing { active = nil }
     }
 
-    /// Before the process ends: what is being typed goes to its field, and all records to the disk.
+    func record(_ rows: [UInt8]) {
+        hasNews = true
+        store.add(rows)
+    }
+
+    /// Before the process ends: what is being typed goes to its field, and all records to the disk. More
+    /// keys may come while the disk is at work.
     public func finish() async {
-        active?.commit()
-        await store.close()
+        repeat {
+            active?.commit()
+            hasNews = false
+            await store.close()
+        } while hasNews || active?.isTyping == true
     }
 }

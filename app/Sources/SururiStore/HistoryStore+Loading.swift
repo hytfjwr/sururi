@@ -5,6 +5,9 @@ import SururiEngine
 extension HistoryStore {
     /// Seconds to wait for another process that has the history: an update has told it to end.
     static let patience = 3.0
+    /// The same before this one ends, when there will be no other time to save. The other one may take as
+    /// long as this one before it gives up, and loading and saving must still fit in.
+    static let lastPatience = 15.0
 
     /// The first time waits that long. What did not work is tried again later, but not all the time. A
     /// key that cannot be read may make the system ask the person, so that waits until they want to see
@@ -19,7 +22,7 @@ extension HistoryStore {
             }
         }
         do {
-            try load(patience: disk.loaded ? patience : Self.patience)
+            try load(patience: disk.loaded ? patience : max(patience, Self.patience))
             disk.problem = nil
         } catch {
             disk.problem = error as? StoreError ?? .failed
@@ -54,7 +57,7 @@ extension HistoryStore {
         disk.damaged = damaged
         // What has come in the meantime goes behind it. That is all that the queue has seen.
         index.add(disk.unsaved[...])
-        live.replaceMain(index.finish(), dropHanded: true)
+        live.replaceMain(index.finish(), removes: false)
         var numbers = Renumbering(from: generation.end)
         numbers.keep(0..<UInt64(disk.unsavedCount))
         disk.renumberings.append(numbers)

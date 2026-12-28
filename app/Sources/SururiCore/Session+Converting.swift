@@ -47,10 +47,9 @@ extension Session {
             commitAll(&reply)
             return
         case .escape, .backspace, .delete:
-            // Keys that waited at the end go on waiting.
+            // All is as it was, with the cursor and the keys that waited there.
             composition = conversion.source
             composition.context = context
-            if !composition.isAtEnd { composition.moveToEnd() }
             stage = .composing
             suggest()
             return
@@ -121,6 +120,19 @@ extension Session {
             clauses.append(.init(start: phrase.start, length: phrase.length, choices: choices))
         }
         return end == reading.count && !clauses.isEmpty ? clauses : nil
+    }
+
+    /// The same phrases with candidates that are looked up once more, behind the ones that are chosen.
+    func renewed(_ conversion: Conversion) -> Conversion {
+        var conversion = conversion
+        let new = clauses(conversion.reading, fixed: conversion.clauses.map(\.length)) ?? []
+        for (i, clause) in conversion.clauses.enumerated() {
+            var choices = ChoiceList([clause.choices.candidate(clause.selected)])
+            if new.indices.contains(i) { choices.add(new[i].choices.indices.map(new[i].choices.candidate), at: 1) }
+            conversion.clauses[i].choices = choices
+            conversion.clauses[i].selected = 0
+        }
+        return conversion
     }
 
     /// The keys of a phrase as they were typed, with the particles behind its head in kana.

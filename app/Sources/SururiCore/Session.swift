@@ -15,8 +15,9 @@ public final class Session {
     public var past = Past.none {
         didSet {
             composition.context.past = past
-            // Something that is still suggested may have been deleted.
-            if past.main !== oldValue.main || past.recent !== oldValue.recent { renewSuggestions() }
+            // Something that can still be chosen may have been deleted. What is new comes with the next
+            // key: until then the choices are those that the person sees.
+            if past.removals != oldValue.removals { renewChoices() }
         }
     }
     public var settings = Settings()
@@ -26,7 +27,8 @@ public final class Session {
         didSet {
             guard isPrivate, !oldValue else { return }
             front = .none
-            renewSuggestions()
+            past = .none
+            renewChoices()
         }
     }
     /// False in an excluded app or while paused: nothing is recorded.

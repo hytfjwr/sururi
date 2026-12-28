@@ -31,6 +31,8 @@ public final class Typing {
     private var place: Place?
     /// Whether the field has the focus.
     private(set) var isActive = false
+    /// Whether a text is being typed.
+    var isTyping: Bool { !marked.isEmpty }
     /// Counts what has been handed to the field. An app may move the focus while it takes something,
     /// and then the next call comes before the one before it is over.
     private var turns = 0
@@ -161,7 +163,7 @@ public final class Typing {
         let turn = turns
         // The system is told in any case, unless another call has changed the mode again.
         defer { if let mode = reply.mode, mode == session.mode { client.select(mode) } }
-        if !reply.rows.isEmpty { method.store.add(reply.rows) }
+        if !reply.rows.isEmpty { method.record(reply.rows) }
         if !reply.commit.isEmpty {
             client.insert(reply.commit)
             guard turn == turns else { return }
@@ -196,21 +198,28 @@ public final class Typing {
         guard let panel = waiting else { return }
         waiting = nil
         if case .hidden = panel { return hide() }
-        // A password that begins now is no place for what the history suggests.
-        if method.isSecure() && !session.isPrivate { return hide() }
         let turn = turns
         let place = findPlace(panel)
         // Other calls come in while the app is asked. The text may have ended, or gone on.
         if marked.isEmpty { self.place = nil }
         guard turn == turns else { return }
+        guard choicesAreCurrent else { return hide() }
         method.choices.onPick = { [weak self] in self?.pick($0) }
         method.choices.show(panel, at: place.rect, level: place.level)
         isOpen = true
     }
 
+    /// A password that has begun since they were made is no place for what the history suggests, and
+    /// what has been deleted must not come back.
+    private var choicesAreCurrent: Bool {
+        session.isPrivate || (!method.isSecure() && session.past.removals == method.store.past.removals)
+    }
+
     private func pick(_ index: Int) {
         // Until it has been drawn anew, the window shows what was there before the last key.
         guard waiting == nil else { return }
+        // The next key brings others.
+        guard choicesAreCurrent else { return hide() }
         checkRecording()
         take(session.pick(index))
     }

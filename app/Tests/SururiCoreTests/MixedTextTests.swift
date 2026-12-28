@@ -249,10 +249,12 @@ import Testing
 
     /// What is shown, with the keys that wait at its end as they are when nothing follows.
     static func settled(_ text: String) -> String {
-        let waiting = text.reversed().prefix { ("ａ"..."ｚ").contains($0) }
+        // The keys t' wait for the i of てぃ.
+        let mark = text.hasSuffix("ｔ’") || text.hasSuffix("ｄ’") ? "'" : ""
+        let waiting = text.dropLast(mark.count).reversed().prefix { ("ａ"..."ｚ").contains($0) }
         if waiting.isEmpty { return text }
-        let front = text.dropLast(waiting.count)
-        let keys = plain(String(waiting.reversed()))
+        let front = text.dropLast(waiting.count + mark.count)
+        let keys = plain(String(waiting.reversed())) + mark
         return front + (["n": "ん", "ny": "んy"][keys] ?? keys)
     }
 
@@ -325,7 +327,7 @@ import Testing
         #expect(Double(same) >= 0.85 * Double(total), "\(same) of \(total)")
     }
 
-    /// A conversion that is given up has changed nothing. Only the cursor is at the end then.
+    /// A conversion that is given up has changed nothing, not even the cursor and the keys that wait there.
     @Test(arguments: seeds(from: 31, 4))
     func convertingAndGoingBack(seed: UInt64) {
         var random = Seeded(state: seed)
@@ -333,15 +335,16 @@ import Testing
             let (t, other) = (Typist(), Typist())
             let keys = Self.text(&random, parts: 3) + ["", "", "k", "sh", "n", "t"].randomElement(using: &random)!
             let steps = Int.random(in: 0..<4, using: &random)
+            let waiting = ["", "", "b", "n", "ky"].randomElement(using: &random)!
             for each in [t, other] {
                 type(keys, into: each)
                 for _ in 0..<steps { each.type("<left>") }
+                if steps > 0 { each.type(waiting) }
             }
             t.type("<space>")
             #expect(!t.segments.isEmpty && t.segments.allSatisfy { !$0.isEmpty }, "\(keys)")
             t.type("<space><down><right><S-left><f7><f10><esc>")
-            if steps > 0 { other.type("<end>") }
-            #expect(!t.marked.isEmpty && t.marked == other.marked, "\(keys)")
+            #expect(!t.marked.isEmpty && t.reply.marked == other.reply.marked, "\(keys)")
             let more = ["", "a", "i", "wo", "tte"].randomElement(using: &random)!
             for each in [t, other] { each.type(more + "<enter>") }
             #expect(t.committed == other.committed, "\(keys), then \(more)")
