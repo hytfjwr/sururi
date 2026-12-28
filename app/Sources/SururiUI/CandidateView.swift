@@ -5,7 +5,8 @@ import SururiCore
 /// anything.
 final class CandidateView: NSView {
     struct Row: Equatable {
-        var number: Int
+        /// The key that picks it, if one does.
+        var number: Int?
         var text: String
         var tag: Tag?
     }
@@ -130,7 +131,7 @@ final class CandidateView: NSView {
             let main = isSelected ? NSColor.alternateSelectedControlTextColor : .labelColor
             let faint = isSelected ? main.withAlphaComponent(0.8) : .secondaryLabelColor
 
-            if let number = Self.numbers.dropFirst(row.number - 1).first {
+            if let key = row.number, let number = Self.numbers.dropFirst(key - 1).first {
                 let y = frame.midY + Self.digitDrop * Self.numberFont.pointSize
                 draw(number, faint, at: NSPoint(x: Metrics.numberEnd - number.width, y: y), context)
             }

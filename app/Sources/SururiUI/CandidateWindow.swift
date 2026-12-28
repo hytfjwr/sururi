@@ -96,7 +96,8 @@ public final class CandidateWindow {
             let tag: CandidateView.Tag? = choice.isCorrection ? .correction : choice.isUsed ? .used : nil
             // A line break in a text from the history would leave the row.
             let text = choice.text.replacingOccurrences(of: "\n", with: " ")
-            content.rows.append(.init(number: i - first + 1, text: text, tag: tag))
+            // Until one is selected, a digit belongs to the text.
+            content.rows.append(.init(number: selected == nil ? nil : i - first + 1, text: text, tag: tag))
         }
         content.selected = selected.map { $0 - first }
         return (content, first)

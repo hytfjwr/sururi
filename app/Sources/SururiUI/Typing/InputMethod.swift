@@ -17,8 +17,10 @@ public final class InputMethod {
 
     private var history: HistoryWindow?
     private var settings: SettingsWindow?
-    /// The app that was in front before the settings.
+    /// The app that was in front before the settings or the about window.
     private var previous: NSRunningApplication?
+    /// Watches for the end of those windows.
+    private var closing: (any NSObjectProtocol)?
     /// The field that has the focus.
     private weak var active: Typing?
     /// Sentences from the history on their way into a field.
@@ -90,18 +92,37 @@ public final class InputMethod {
     // MARK: Windows
 
     public func openSettings() {
+        noteFront()
         if settings == nil {
             let window = SettingsWindow(preferences, store)
-            window.onClose = { [weak self] in self?.settingsClosed() }
+            window.onClose = { [weak self] in self?.settings = nil }
             settings = window
-            previous = NSWorkspace.shared.frontmostApplication
         }
         settings?.show()
     }
 
-    /// The process has no other window to go on with, so the app before it comes back.
-    private func settingsClosed() {
-        settings = nil
+    /// Notes which app gets the focus back. The process has no window of its own to go on with.
+    private func noteFront() {
+        let front = NSWorkspace.shared.frontmostApplication
+        if front != .current { previous = front }
+        guard closing == nil else { return }
+        // The about window belongs to AppKit, so this is the only way to hear of its end.
+        closing = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: nil
+        ) { [weak self] note in
+            let window = (note.object as? NSWindow).map { ObjectIdentifier($0) }
+            MainActor.assumeIsolated { self?.goBack(after: window) }
+        }
+    }
+
+    /// The app before comes back with the last window that has a title.
+    private func goBack(after window: ObjectIdentifier?) {
+        let isLast = !NSApp.windows.contains {
+            ObjectIdentifier($0) != window && $0.isVisible && $0.styleMask.contains(.titled)
+        }
+        guard isLast else { return }
+        closing.map(NotificationCenter.default.removeObserver)
+        closing = nil
         if NSApp.isActive { previous?.activate(from: .current) }
         previous = nil
     }
@@ -112,6 +133,7 @@ public final class InputMethod {
             エンジンは Blood で書きました。
             それぞれのライセンスは、アプリの中の Resources/Licenses にあります。
             """
+        noteFront()
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "するり",

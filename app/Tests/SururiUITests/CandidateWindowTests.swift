@@ -22,6 +22,8 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
     @Test func onlyAGlanceUntilOneIsSelected() throws {
         let (some, _) = try #require(CandidateWindow.content(panel(keys("kaigi"))))
         #expect(some.rows.count == 5 && some.selected == nil && some.footer == nil)
+        // A digit does not pick one yet.
+        #expect(some.rows.allSatisfy { $0.number == nil })
         let (all, _) = try #require(CandidateWindow.content(panel(keys("kaigi") + [KeyPress(.tab)])))
         #expect(all.rows.count > 5 && all.selected == 0 && all.rows.map(\.number) == Array(1...all.rows.count))
     }
@@ -37,7 +39,7 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
 
     @Test func corrections() throws {
         let (content, _) = try #require(CandidateWindow.content(panel(keys("arigatiu"))))
-        #expect(content.rows[0] == .init(number: 1, text: "ありがとう", tag: .correction))
+        #expect(content.rows[0] == .init(number: nil, text: "ありがとう", tag: .correction))
         #expect(CandidateWindow.content(.hidden) == nil)
     }
 
