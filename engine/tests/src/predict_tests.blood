@@ -1,0 +1,94 @@
+namespace tests.predict
+
+const NOW: u32 = 1_800_000_000
+
+fn past_in_front(recent: [u8], key: str, text: str) -> conv.past.Past {
+    let p = conv.past.Past.new(NOW)
+    p.follow([], recent, tests.small.codes(key), text)
+    p
+}
+
+fn suggest_after(d: [u8], recent: [u8], p: conv.past.Past, keys: str) -> str {
+    let x = base.dic.open(d)
+    let (key, state) = tests.small.typed(x, d, keys)
+    let out: Vec<u8> = []
+    pred.predict.run(x, d, [], recent, p, key, state, keys, 0, 9, mut out)
+    tests.small.suggestions(out)
+}
+
+fn suggest(d: [u8], recent: [u8], keys: str) -> str {
+    suggest_after(d, recent, conv.past.Past.new(NOW), keys)
+}
+
+test "words that start with the input are suggested" {
+    let d = tests.small.dic()?
+    assert suggest(d, [], "tou").contains("東京 ") && suggest(d, [], "tou").contains("東大 ")
+    // A pending key leaves only what can follow it.
+    let pending = suggest(d, [], "touk")
+    assert pending.starts_with("東京 ") && pending.contains("東京駅 ") && !pending.contains("東大")
+}
+
+test "what follows a finished phrase is suggested with it" {
+    let d = tests.small.dic()?
+    assert suggest(d, [], "kyouhatenn").contains("今日は天気 ")
+}
+
+test "one mistake of each kind is recognized" {
+    let d = tests.small.dic()?
+    for keys in ["arigatpu", "arigaotu", "arigto", "ariggatou", "konitiha"] {
+        let s = suggest(d, [], keys)
+        assert s.contains(if keys == "konitiha" { "?こんにちは " } else { "?ありがとう " })
+    }
+    // Inside a longer input, too.
+    assert suggest(d, [], "watasihatoukyuo").contains("?私は東京 ")
+}
+
+test "correct input has no corrections in front" {
+    let d = tests.small.dic()?
+    for keys in ["arigatou", "toukyou", "kyou", "tenki", "watasiha"] {
+        assert !suggest(d, [], keys).contains("?")
+    }
+    // A reading that is a known mistake is marked, too.
+    assert suggest(d, [], "huinki") == "?雰囲気 "
+}
+
+test "the past comes first, and the stronger past before the weaker" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "とうだいに", "灯台に", "とうだい", "灯台")
+    tests.small.seg(mut w, "いく", "行く", "いく", "行く")
+    w.end(NOW - 90000, 0)
+    for _ in 0..3 {
+        tests.small.seg(mut w, "とうきょうの", "東京の", "とうきょう", "東京")
+        tests.small.seg(mut w, "てんき", "天気", "てんき", "天気")
+        w.end(NOW - 80000, 0)
+    }
+    let past = tests.small.index(w)
+    let s = suggest(d, past, "tou")
+    assert s.starts_with("*東京の天気 ")
+    assert s.contains("*灯台に行く ")
+    // A mistake does not hide the past either.
+    assert suggest(d, past, "touyknotenki").contains("?東京の天気 ") || suggest(d, past, "toukyunotenki").contains("?東京の天気 ")
+}
+
+test "what was written behind the phrase in front comes before what is used more often" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    for i in 0..3u32 {
+        tests.small.seg(mut w, "かみ", "神", "かみ", "神")
+        w.end(NOW - 500000 - i, 0)
+    }
+    tests.small.seg(mut w, "はしと", "箸と", "はし", "箸")
+    w.end(NOW - 400000, 0)
+    tests.small.seg(mut w, "かみ", "紙", "かみ", "紙")
+    w.end(NOW - 399990, hist.record.CONTINUES)
+    let past = tests.small.index(w)
+    assert suggest(d, past, "kami").starts_with("*神 ")
+    assert suggest_after(d, past, past_in_front(past, "はしと", "箸と"), "kami").starts_with("*紙 ")
+}
+
+test "text that is only the typed kana is not suggested" {
+    let d = tests.small.dic()?
+    assert !suggest(d, [], "tenki").contains("てんき")
+    assert suggest(d, [], "") == ""
+}

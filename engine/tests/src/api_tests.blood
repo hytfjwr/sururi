@@ -1,0 +1,157 @@
+namespace tests.api
+
+const NOW: u32 = 1_800_000_000
+
+@derive(Copy)
+struct Rng {
+    state: u64
+}
+
+@overflow(wrap)
+fn Rng.below(mut r: Rng, n: u64) -> u64 {
+    r.state = r.state * 0x5851F42D4C957F2D + 0x14057B7EF767814F
+    (r.state >> 33) % n
+}
+
+fn request(key: [u8], state: u8, typed: [u8], fixed: [u8], limit: u32) -> Vec<u8> {
+    let r: Vec<u8> = []
+    r.push_u32_le(NOW)
+    r.push_u32_le(limit)
+    r.push_u16_le(0)
+    r.push(state)
+    r.push(key.len().to_u8())
+    r.push(typed.len().to_u8())
+    r.push(fixed.len().to_u8())
+    r.push(0)
+    r.push(0)
+    r.push_u16_le(0)
+    r.push_bytes(key)
+    r.push_bytes(typed)
+    r.push_bytes(fixed)
+    r
+}
+
+/// Whether every candidate could be stored in the history as it is.
+fn storable(out: [u8], from: u64, count: u32) -> bool {
+    let at = from
+    for _ in 0..count {
+        let c = conv.wire.read(out, at)
+        let row = out[at..c.end].to_vec()
+        row[2] = 0
+        row.put_u32_le(4, NOW)
+        if (hist.record.check(row) ?? 0) != 1 { return false }
+        at = c.end
+    }
+    true
+}
+
+test "a request is converted" {
+    let d = tests.small.dic()?
+    let out = api.convert.convert(d, [], [], request(tests.small.codes("きょうは"), 0, [], [], 20)) ?? []
+    let lines = tests.small.conversion(out)
+    assert lines.len() == 1 && lines[0].starts_with("今日は ")
+}
+
+test "a result that does not fit is not written, and its size is given" {
+    let small: Vec<u8> = Vec.filled(3, 7)
+    assert api.history.give_some(.Some([1, 2, 3, 4]), mut small) == 4
+    assert small == [7, 7, 7]
+    assert api.history.give_some(.Some([1, 2]), mut small) == 2
+    assert small == [1, 2, 7]
+    assert api.history.give_some(.None, mut small) == -1
+}
+
+test "a damaged dictionary is refused" {
+    let d = tests.small.dic()?
+    assert base.dic.check(d)
+    assert !base.dic.check([]) && !base.dic.check(d.view_of()[0..d.len() - 1])
+    d[0] = 'X'
+    assert !base.dic.check(d)
+}
+
+test "malformed requests are refused" {
+    let d = tests.small.dic()?
+    let key = tests.small.codes("きょう")
+    let bad: Vec<Vec<u8>> = [[], [0, 0, 0]]
+    // One byte short, one too many, a code that is no character, a key that cannot be typed,
+    // phrases of no length and longer than the reading, and an unknown state and id.
+    let r = request(key, 0, [], [], 20)
+    bad.push(r.view_of()[0..r.len() - 1].to_vec())
+    let long = r.clone()
+    long.push(0x82)
+    bad.push(long)
+    bad.push(request([0x82, 0, 0x82], 0, [], [], 20))
+    bad.push(request([0xF0], 0, [], [], 20))
+    bad.push(request(key, 0, [7], [], 20))
+    bad.push(request(key, 0, [], [0], 20))
+    bad.push(request(key, 0, [], [2, 2], 20))
+    bad.push(request(key, 200, [], [], 20))
+    let id = r.clone()
+    id[8] = 200
+    bad.push(id)
+    for b in bad {
+        assert api.convert.convert(d, [], [], b) is .None
+        assert api.convert.predict(d, [], [], b) is .None
+    }
+}
+
+test "romaji key by key" {
+    let d = tests.small.dic()?
+    let key: u8 = 'k'
+    let vowel: u8 = 'i'
+    let k = api.convert.step(d, 0, key.to_u32())
+    assert k & 0xFF != 0 && (k >> 8) & 0xFF == 0
+    assert api.convert.text(d, (k & 0xFF).to_u32(), false) == base.romaji.text_bits(1, key.to_u64())
+    let a = api.convert.step(d, (k & 0xFF).to_u32(), 'a')
+    assert a == base.romaji.step_bits(0, 1, base.kana.from_char(0x304B).to_u64())
+    let n = api.convert.step(d, 0, 'n')
+    assert api.convert.text(d, (n & 0xFF).to_u32(), true) == base.romaji.text_bits(1, base.kana.from_char(0x3093).to_u64())
+    assert api.convert.spelling(d, base.kana.from_char(0x304D).to_u32()) == base.romaji.text_bits(2, key.to_u64() | (vowel.to_u64() << 8))
+    let none: u64 = 0xFFFFFFFFFFFFFFFF
+    assert api.convert.step(d, 0, 0x1F) == none && api.convert.step(d, 254, 'a') == none
+    assert api.convert.spelling(d, 0x20) == none && api.convert.spelling(d, 0xFF) == none
+}
+
+test "whatever is typed, every candidate can be stored" (seed: u64) {
+    let d = tests.small.dic()?
+    let x = base.dic.open(d)
+    let rng = Rng { state: seed }
+    let w = hist.record.Writer.new()
+    for round in 0..30u32 {
+        let keys: Vec<u8> = []
+        for _ in 0..1 + rng.below(16) {
+            keys.push(if rng.below(12) == 0 { (0x20 + rng.below(95)).to_u8() } else { b"aiueokstnhmrgd-"[rng.below(15)] })
+        }
+        let (key, state) = tests.small.typed(x, d, tools.source.owned(keys))
+        let past = tests.small.index(w)
+        let fixed: Vec<u8> = []
+        let left = key.len()
+        while left > 0 && rng.below(2) == 0 {
+            let n = 1 + rng.below(left)
+            fixed.push(n.to_u8())
+            left -= n
+        }
+        let guesses = api.convert.predict(d, [], past, request(key, state, keys, [], 9)) ?? []
+        assert storable(guesses, 4, std.bytes.load_u32_le(guesses, 0))
+        let out = api.convert.convert(d, past, [], request(key, 0, [], fixed, 200)) ?? []
+        let at: u64 = 4
+        let covered: u64 = 0
+        for _ in 0..std.bytes.load_u32_le(out, 0) {
+            assert std.bytes.load_u16_le(out, at).to_u64() == covered
+            covered += std.bytes.load_u16_le(out, at + 2).to_u64()
+            let count = std.bytes.load_u32_le(out, at + 4)
+            assert count > 0 && storable(out, at + 12, count)
+            // Remember one of them, so that later rounds have a past.
+            let pick = rng.below(count.to_u64())
+            let c = conv.wire.read(out, at + 12)
+            for _ in 0..pick { c = conv.wire.read(out, c.end) }
+            let row_at = c.key - 8 - c.parts * 6
+            let row = out.view_of()[row_at..c.end].to_vec()
+            row[2] = 0
+            row.put_u32_le(4, NOW - 1000 + round)
+            w.rows.append_copy(row)
+            at += 12 + std.bytes.load_u32_le(out, at + 8).to_u64()
+        }
+        assert covered == key.len() && at == out.len()
+    }
+}

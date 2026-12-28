@@ -16,7 +16,7 @@ fn give(result: [u8], mut out: [u8]) -> i64 {
     result.len().to_i64()
 }
 
-fn give_some(result: Option<Vec<u8>>, mut out: [u8]) -> i64 {
+pub fn give_some(result: Option<Vec<u8>>, mut out: [u8]) -> i64 {
     if result is .Some(r) { give(r, mut out) } else { MALFORMED }
 }
 

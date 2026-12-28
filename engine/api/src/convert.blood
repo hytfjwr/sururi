@@ -1,0 +1,174 @@
+/// Conversion, suggestions and romaji as Swift calls them. Results are given as in `api.history`.
+///
+/// `dict` is the dictionary file. `main` and `recent` are indexes of the history, or empty.
+///
+/// A request holds, in little-endian numbers:
+/// ```
+///  0  u32  now, seconds since 1970 UTC
+///  4  u32  the most candidates for a phrase, or suggestions, that are wanted
+///  8  u16  right id of the word in front of the input, 0 when unknown
+/// 10  u8   romaji state of the keys that are not kana yet (suggestions)
+/// 11  u8   length of the reading
+/// 12  u8   length of the typed keys (suggestions), 0 when unknown
+/// 13  u8   number of phrases whose length the person has set (conversion)
+/// 14  u8   length of the reading of the phrase in front of the input
+/// 15  u8   zero
+/// 16  u16  length of its text
+/// 18  ..   the reading, the typed keys, the lengths of the set phrases, and the reading and the
+///          text of the phrase in front
+/// ```
+namespace api.convert
+
+const HEADER: u64 = 18
+const MALFORMED: i64 = -1
+/// What the romaji functions return for a state, key or code that does not exist.
+const NO_STEP: u64 = 0xFFFFFFFFFFFFFFFF
+
+/// Where the parts of a request are.
+@derive(Copy)
+struct Request {
+    now: u32
+    limit: u64
+    before: u16
+    state: u8
+    typed: u64
+    fixed: u64
+    front: u64
+    front_text: u64
+}
+
+/// Checks a request, since a wrong one must not get further than this.
+fn read(x: base.dic.Dic, d: [u8], r: [u8]) -> Option<Request> {
+    if r.len() < HEADER { return .None }
+    let typed = HEADER + r[11].to_u64()
+    let fixed = typed + r[12].to_u64()
+    let front = fixed + r[13].to_u64()
+    let front_text = front + r[14].to_u64()
+    if front_text + std.bytes.load_u16_le(r, 16).to_u64() != r.len() { return .None }
+    let q = Request {
+        now: std.bytes.load_u32_le(r, 0), limit: std.bytes.load_u32_le(r, 4).to_u64(),
+        before: std.bytes.load_u16_le(r, 8), state: r[10], typed, fixed, front, front_text,
+    }
+    if q.before.to_u64() >= x.ids || q.state.to_u64() >= base.romaji.states(d, x.romaji) { return .None }
+    for i in HEADER..typed {
+        if base.kana.to_char(r[i]) == 0 { return .None }
+    }
+    for i in typed..fixed {
+        if !is_key(r[i]) { return .None }
+    }
+    let sum: u64 = 0
+    for i in fixed..front {
+        if r[i] == 0 { return .None }
+        sum += r[i].to_u64()
+    }
+    if sum > r[11].to_u64() { return .None }
+    .Some(q)
+}
+
+fn is_key(k: u8) -> bool {
+    k >= base.romaji.KEY_FIRST && (k - base.romaji.KEY_FIRST).to_u64() < base.romaji.KEYS
+}
+
+/// What came before the input.
+fn past(q: Request, main: [u8], recent: [u8], r: [u8]) -> conv.past.Past {
+    let p = conv.past.Past.new(q.now)
+    p.follow(main, recent, r[q.front..q.front_text], r[q.front_text..])
+    p
+}
+
+/// The phrases of a request's reading; see `conv.convert.run`. Nothing if the request is malformed.
+pub fn convert(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
+    let x = base.dic.open(dict)
+    let .Some(q) = read(x, dict, request) else { return .None }
+    let out: Vec<u8> = Vec.with_capacity(16384)
+    conv.convert.run(
+        x, dict, main, recent, past(q, main, recent, request), request[HEADER..q.typed], request[q.fixed..q.front],
+        q.before, q.limit, mut out,
+    )
+    .Some(out)
+}
+
+/// The suggestions for a request; see `pred.predict.run`. Nothing if the request is malformed.
+pub fn predict(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
+    let x = base.dic.open(dict)
+    let .Some(q) = read(x, dict, request) else { return .None }
+    let out: Vec<u8> = Vec.with_capacity(4096)
+    pred.predict.run(
+        x, dict, main, recent, past(q, main, recent, request), request[HEADER..q.typed], q.state,
+        request[q.typed..q.fixed], q.before, q.limit, mut out,
+    )
+    .Some(out)
+}
+
+/// What a key does in a romaji state, as `base.romaji.step_bits`, or `NO_STEP`.
+pub fn step(dict: [u8], state: u32, key: u32) -> u64 {
+    let at = base.dic.open(dict).romaji
+    if state.to_u64() >= base.romaji.states(dict, at) || key > 0xFF || !is_key(key.to_u8()) { return NO_STEP }
+    let s = base.romaji.step(dict, at, state.to_u8(), key.to_u8())
+    base.romaji.step_bits(s.next, s.count.to_u64(), s.codes)
+}
+
+/// The text of a romaji state as `base.romaji.text_bits`, or `NO_STEP`: what its keys become when
+/// the input ends, or the keys themselves.
+pub fn text(dict: [u8], state: u32, ended: bool) -> u64 {
+    let at = base.dic.open(dict).romaji
+    if state.to_u64() >= base.romaji.states(dict, at) { return NO_STEP }
+    let s = if ended { base.romaji.flush(dict, at, state.to_u8()) } else { base.romaji.pending(dict, at, state.to_u8()) }
+    base.romaji.text_bits(s.count.to_u64(), s.codes)
+}
+
+/// The usual keys for a kana as `base.romaji.text_bits`, or `NO_STEP`.
+pub fn spelling(dict: [u8], code: u32) -> u64 {
+    if code.to_u64() < base.kana.KANA_FIRST.to_u64() || code.to_u64() >= base.kana.CODE_END { return NO_STEP }
+    let s = base.romaji.spelling(dict, base.dic.open(dict).romaji, code.to_u8())
+    base.romaji.text_bits(s.count.to_u64(), s.codes)
+}
+
+/// 1 if `dict` is a whole dictionary file. Call this once before anything else uses it.
+@export("sururi_dic_check")
+pub fn sururi_dic_check(dict: [u8]) -> i64 {
+    if base.dic.check(dict) { 1 } else { MALFORMED }
+}
+
+/// Converts the reading of a request.
+@export("sururi_convert")
+pub fn sururi_convert(dict: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
+    api.history.give_some(convert(dict, main, recent, request), mut out)
+}
+
+/// Suggests what may be meant by a request.
+@export("sururi_predict")
+pub fn sururi_predict(dict: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
+    api.history.give_some(predict(dict, main, recent, request), mut out)
+}
+
+/// What a key does: the next state in the lowest byte, then the number of codes and up to 6 codes.
+@export("sururi_romaji_step")
+pub fn sururi_romaji_step(dict: [u8], state: u32, key: u32) -> u64 {
+    step(dict, state, key)
+}
+
+/// What the pending keys of a state become when the input ends: a number of codes in the lowest
+/// byte, and the codes.
+@export("sururi_romaji_flush")
+pub fn sururi_romaji_flush(dict: [u8], state: u32) -> u64 {
+    text(dict, state, true)
+}
+
+/// The pending keys of a state: their number in the lowest byte, and the keys.
+@export("sururi_romaji_pending")
+pub fn sururi_romaji_pending(dict: [u8], state: u32) -> u64 {
+    text(dict, state, false)
+}
+
+/// The usual keys for a kana: their number, which is 0 when nothing types it, and the keys.
+@export("sururi_romaji_spelling")
+pub fn sururi_romaji_spelling(dict: [u8], code: u32) -> u64 {
+    spelling(dict, code)
+}
+
+/// The Unicode scalar of a code of a reading, or 0 if there is none.
+@export("sururi_kana_char")
+pub fn sururi_kana_char(code: u32) -> u32 {
+    if code > 0xFF { 0 } else { base.kana.to_char(code.to_u8()) }
+}

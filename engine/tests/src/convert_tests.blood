@@ -1,0 +1,118 @@
+namespace tests.convert
+
+const NOW: u32 = 1_800_000_000
+
+fn first(lines: Vec<str>) -> str {
+    let out = ""
+    for line in lines {
+        let end = line.find(" ") ?? line.len()
+        out.push("${tools.source.owned(std.bytes.of_str(line)[0..end])}|")
+    }
+    out
+}
+
+fn convert(d: [u8], recent: [u8], reading: str, fixed: [u8]) -> Vec<str> {
+    let x = base.dic.open(d)
+    let out: Vec<u8> = []
+    conv.convert.run(x, d, [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), fixed, 0, 20, mut out)
+    tests.small.conversion(out)
+}
+
+test "a sentence is cut into phrases, and the cheapest words come first" {
+    let d = tests.small.dic()?
+    let lines = convert(d, [], "きょうはいいてんき", [])
+    assert first(lines) == "今日は|いい|天気|"
+    assert lines[0].starts_with("今日は 京は 教は ")
+    assert lines[2].starts_with("天気 転機 ")
+    // The same as it was typed is always there, in both kanas.
+    assert lines[2].contains(" てんき ") && lines[2].contains(" テンキ ")
+}
+
+test "single kanji come last" {
+    let d = tests.small.dic()?
+    let lines = convert(d, [], "はし", [])
+    assert lines[0].starts_with("橋 箸 端 ")
+    assert lines[0].ends_with(" 梯 嘴 ")
+}
+
+test "the lengths that the person sets are kept" {
+    let d = tests.small.dic()?
+    assert first(convert(d, [], "きょうはいいてんき", [3])).starts_with("今日|")
+    let lines = convert(d, [], "きょうはいいてんき", [6, 3])
+    assert lines.len() == 2 && lines[0].starts_with("今日はいい ") && lines[1].starts_with("天気 ")
+}
+
+test "a number stays with its counter" {
+    let d = tests.small.dic()?
+    let lines = convert(d, [], "2026ねん", [])
+    assert lines.len() == 1 && lines[0].starts_with("2026年 ")
+}
+
+test "what was chosen comes first the next time" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "はしを", "箸を", "はし", "箸")
+    w.end(NOW - 100, 0)
+    let past = tests.small.index(w)
+    assert convert(d, past, "はしを", [])[0].starts_with("*箸を 橋を ")
+    // Other particles behind the same word, and none.
+    assert convert(d, past, "はしが", [])[0].starts_with("箸が 橋が ")
+    assert convert(d, past, "はし", [])[0].starts_with("*箸 橋 ")
+    // Three years later it no longer counts.
+    let old = hist.record.Writer.new()
+    tests.small.seg(mut old, "はしを", "箸を", "はし", "箸")
+    old.end(NOW - 3 * 365 * 86400, 0)
+    assert convert(d, tests.small.index(old), "はしを", [])[0].starts_with("橋を ")
+}
+
+test "a word that the dictionary does not have is learned" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "するり", "擦里", "するり", "擦里")
+    w.end(NOW - 100, 0)
+    let past = tests.small.index(w)
+    assert convert(d, past, "するり", [])[0].starts_with("*擦里 ")
+}
+
+test "a whole input is cut the way it was cut before" {
+    let d = tests.small.dic()?
+    assert first(convert(d, [], "きょうはてんき", [])) == "今日は|天気|"
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "きょう", "京", "きょう", "京")
+    tests.small.seg(mut w, "はてんき", "は転機", "はてんき", "は転機")
+    w.end(NOW - 100, 0)
+    let past = tests.small.index(w)
+    assert first(convert(d, past, "きょうはてんき", [])) == "*京|*は転機|"
+    // The person's own lengths go before that, and 京 is still what was chosen last.
+    assert first(convert(d, past, "きょうはてんき", [4, 3])) == "京は|天気|"
+}
+
+test "a known mistake in reading is marked, and does not come first" {
+    let d = tests.small.dic()?
+    let lines = convert(d, [], "ふいんき", [])
+    assert lines.len() == 1 && lines[0].contains("?雰囲気 ") && !lines[0].starts_with("?")
+    // Once it has been chosen, it does.
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "ふいんき", "雰囲気", "ふいんき", "雰囲気")
+    w.end(NOW - 100, 0)
+    assert convert(d, tests.small.index(w), "ふいんき", [])[0].starts_with("?雰囲気 ")
+    // The right reading has no mark.
+    assert convert(d, [], "ふんいき", [])[0].starts_with("雰囲気 ")
+}
+
+test "a stretched word is one phrase and stays as it was typed" {
+    let d = tests.small.dic()?
+    assert first(convert(d, [], "いーーい", [])) == "いーーい|"
+    assert first(convert(d, [], "きょーーうはーー", [])) == "きょーーうはーー|"
+    // Not even an unknown word leaves the marks behind.
+    assert convert(d, [], "ぬーー", []).len() == 1
+}
+
+test "nothing and too much give no phrase" {
+    let d = tests.small.dic()?
+    assert convert(d, [], "", []).is_empty()
+    let long: Vec<u8> = Vec.filled(conv.lattice.MAX_KEY + 1, 0x82)
+    let out: Vec<u8> = []
+    conv.convert.run(base.dic.open(d), d, [], [], conv.past.Past.new(NOW), long, [], 0, 20, mut out)
+    assert out == [0, 0, 0, 0]
+}

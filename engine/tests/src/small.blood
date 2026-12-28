@@ -1,0 +1,148 @@
+/// A dictionary small enough to read through, and what the tests need to use it.
+namespace tests.small
+
+const NOUN: u64 = 1
+const PARTICLE: u64 = 3
+const NUMBER: u64 = 5
+const COUNTER: u64 = 6
+const VERB: u64 = 7
+const ADJECTIVE: u64 = 8
+
+const WORDS: str = "きょう\t1\t1\t3000\t今日\nきょう\t1\t1\t4500\t京\nきょう\t1\t1\t5500\t教\n
+は\t3\t3\t500\tは\nが\t3\t3\t500\tが\nを\t3\t3\t400\tを\nの\t3\t3\t400\tの\nに\t3\t3\t500\tに\nはは\t1\t1\t4000\t母\n
+いい\t8\t8\t3000\tいい\nてんき\t1\t1\t3500\t天気\nてんき\t1\t1\t5000\t転機\n
+はし\t1\t1\t3500\t橋\nはし\t1\t1\t3800\t箸\nはし\t1\t1\t4200\t端\n
+かみ\t1\t1\t3400\t紙\nかみ\t1\t1\t3500\t神\nかみ\t1\t1\t3600\t髪\n
+ありがとう\t1\t1\t3000\tありがとう\nありがとう\t1\t1\t5000\t有難う\nとうきょう\t1\t1\t3000\t東京\nとうきょうえき\t1\t1\t4500\t東京駅\n
+とうだい\t1\t1\t4800\t東大\nいく\t7\t7\t3000\t行く\nふんいき\t1\t1\t4000\t雰囲気\nわたし\t1\t1\t2500\t私\n
+こんにちは\t1\t1\t3000\tこんにちは\nほん\t6\t6\t2500\t本\nねん\t6\t6\t2500\t年\nほん\t1\t1\t3500\t本\n
+き\t1\t1\t4500\t木\nよう\t1\t1\t5000\t用\nあり\t1\t1\t5000\tアリ\nてん\t1\t1\t4500\t点\n"
+
+fn connection() -> str {
+    let out = "9\n"
+    for rid in 0..9 {
+        for lid in 0..9 {
+            let cost: u64 = if lid == PARTICLE { if rid == NOUN || rid == COUNTER { 100 } else { 3000 } }
+                else if lid == COUNTER { if rid == NUMBER { 0 } else { 4000 } }
+                else if rid == PARTICLE || rid == 0 || lid == 0 { 200 }
+                else if rid == ADJECTIVE { 500 }
+                else { 2500 }
+            out.push("$cost\n")
+        }
+    }
+    out
+}
+
+/// Romaji for plain syllables, small っ and ん.
+fn romaji() -> str {
+    let out = "a\tあ\ni\tい\nu\tう\ne\tえ\no\tお\nn\tん\nnn\tん\nkyo\tきょ\nkya\tきゃ\n-\tー\n"
+    let rows = [
+        ("k", "かきくけこ"), ("s", "さしすせそ"), ("t", "たちつてと"), ("n", "なにぬねの"), ("h", "はひふへほ"),
+        ("m", "まみむめも"), ("r", "らりるれろ"), ("g", "がぎぐげご"), ("d", "だぢづでど"), ("w", "わうぃうぇを"),
+        ("y", "やいゆいぇよ"),
+    ]
+    let vowels = "aiueo"
+    for (consonant, kana) in rows {
+        let i: u64 = 0
+        let chars = tools.source.characters(kana)
+        if chars.len() == 5 {
+            for v in tools.source.characters(vowels) {
+                out.push("$consonant$v\t${chars[i]}\n")
+                i += 1
+            }
+        } else {
+            out.push("${consonant}a\t${chars[0]}\n${consonant}o\t${chars[chars.len() - 1]}\n")
+            if consonant == "y" { out.push("yu\tゆ\n") }
+        }
+        if consonant != "n" { out.push("$consonant$consonant\tっ\t$consonant\n") }
+    }
+    out
+}
+
+/// The dictionary file.
+pub fn dic() -> Vec<u8> fails { tools.source.Bad } {
+    let id_def = "0 BOS/EOS,*,*\n1 名詞,一般,*,*,*,*,*\n2 記号,一般,*,*,*,*,*\n3 助詞,格助詞,*\n4 名詞,サ変接続,*\n5 名詞,数,アラビア数字\n6 名詞,接尾,助数詞\n7 動詞,自立,*,*,五段,基本形\n8 形容詞,自立,*,*,*,基本形\n"
+    let matcher = "Unknown 名詞,サ変接続\nFunctional 助詞\nCounterSuffixWord 名詞,接尾,助数詞\nContentNoun 名詞,一般\nNumber 名詞,数\n"
+    for name in [
+        "KanjiNumber", "WeakCompoundNounPrefix", "WeakCompoundVerbPrefix", "WeakCompoundFillerPrefix",
+        "WeakCompoundNounSuffix", "WeakCompoundVerbSuffix", "AcceptableParticleAtBeginOfSegment", "GeneralSymbol",
+        "IsolatedWord", "UniqueNoun", "TeSuffix", "VerbSuffix", "KagyoTaConnectionVerb", "WagyoRenyoConnectionVerb",
+        "Pronoun",
+    ] { matcher.push("$name 無し\n") }
+    // Names have ids of their own in the real file.
+    matcher.push("LastName 名詞,一般\nFirstName 名詞,一般\n")
+    let words = ""
+    for line in tools.source.lines(std.bytes.of_str(WORDS)) {
+        let text = std.bytes.of_str(WORDS)[line.from..line.to]
+        if !text.is_empty() { words.push("${tools.source.owned(text)}\n") }
+    }
+    let c = tools.mkdic.compose(tools.mkdic.Inputs {
+        id_def, special_pos: "", pos_matcher: matcher,
+        boundary: "PREFIX 助詞 2000\n",
+        segmenter: "* 助詞 false\n名詞,数 名詞,数 false\n名詞,サ変接続 名詞,サ変接続 false\n* * true\n",
+        connection: connection(), romaji: romaji(),
+        words: tools.words.Texts {
+            dictionaries: [words], filter: "", aux: "", correction: "雰囲気\tふいんき\tふんいき\n",
+            suggestion: "", single_kanji: "はし\t梯嘴\n", symbol: "POS\tCHAR\tReading\n",
+        },
+    })?
+    c.file
+}
+
+pub fn codes(text: str) -> Vec<u8> {
+    base.kana.encode(text) ?? []
+}
+
+/// A segment: its reading and text, and how much of both is the content word.
+pub fn seg(mut w: hist.record.Writer, reading: str, text: str, content: str, content_text: str) {
+    w.seg(codes(reading), text, codes(content).len(), content_text.len())
+}
+
+pub fn index(w: hist.record.Writer) -> Vec<u8> {
+    hist.build.build([], w.rows) ?? []
+}
+
+/// One line per phrase: its candidates, with `?` for corrected and `*` for used ones.
+pub fn conversion(out: [u8]) -> Vec<str> {
+    let lines: Vec<str> = []
+    let at: u64 = 4
+    for _ in 0..std.bytes.load_u32_le(out, 0) {
+        let count = std.bytes.load_u32_le(out, at + 4)
+        at += 12
+        let line = ""
+        for _ in 0..count { line.push("${candidate(out, mut at)} ") }
+        lines.push(line)
+    }
+    lines
+}
+
+/// The suggestions in the same form.
+pub fn suggestions(out: [u8]) -> str {
+    let at: u64 = 4
+    let line = ""
+    for _ in 0..std.bytes.load_u32_le(out, 0) { line.push("${candidate(out, mut at)} ") }
+    line
+}
+
+fn candidate(out: [u8], mut at: u64) -> str {
+    let c = conv.wire.read(out, at)
+    at = c.end
+    let mark = if c.flags & conv.wire.CORRECTED != 0 { "?" } else if c.flags & conv.wire.USED != 0 { "*" } else { "" }
+    "$mark${tools.source.owned(out[c.text..c.text + c.text_len])}"
+}
+
+/// What typed keys have become: the kana, and the state of the rest.
+pub fn typed(x: base.dic.Dic, d: [u8], keys: str) -> (Vec<u8>, u8) {
+    let key: Vec<u8> = []
+    let state: u8 = 0
+    for k in std.bytes.of_str(keys) {
+        let s = base.romaji.step(d, x.romaji, state, k)
+        let codes = s.codes
+        for _ in 0..s.count {
+            key.push(codes.to_u8())
+            codes >>= 8
+        }
+        state = s.next
+    }
+    (key, state)
+}

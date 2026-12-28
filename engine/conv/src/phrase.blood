@@ -18,6 +18,7 @@ pub fn breaks(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, left: u32, righ
     if left == 0 || right.to_u64() + 1 == l.nodes.len() { return true }
     let a = l.nodes[left.to_u64()]
     let b = l.nodes[right.to_u64()]
+    if b.flags & conv.lattice.TAIL != 0 { return false }
     // Right after committed text, a particle belongs to that text and starts no phrase of its own.
     if a.start == 0 && l.nodes[0].rid != 0 && a.lid == a.rid && x.pos(d, a.lid) & base.dic.POS_PARTICLE_HEAD != 0 {
         return false
