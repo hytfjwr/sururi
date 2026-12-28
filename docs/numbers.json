@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-28",
+  "commit": "1a6c758",
+  "machine": { "ja": "MacBook Pro（M4 Pro、メモリ 48 GB）、macOS 27.3", "en": "MacBook Pro (M4 Pro, 48 GB of memory), macOS 27.3" },
+  "groups": [
+    {
+      "id": "speed",
+      "ja": "速さ", "en": "Speed",
+      "rows": [
+        { "ja": "1 打鍵、履歴 100 万件", "en": "One key, history of 1,000,000", "unit": "ms",
+          "median": { "result": 0.10, "goal": 1 }, "p99": { "result": 0.42, "goal": 5 }, "chart": "p99" },
+        { "ja": "1 打鍵、履歴なし", "en": "One key, no history", "unit": "ms",
+          "median": { "result": 0.05, "goal": 1 }, "p99": { "result": 0.23, "goal": 5 } },
+        { "ja": "1 打鍵、アプリの文字が変わるまで（候補の窓はそのあとに描く）、履歴 10 万件", "en": "One key until the text in the app has changed (the window of choices is drawn after that), history of 100,000", "unit": "ms",
+          "median": { "result": 0.25 }, "p99": { "result": 1.58 } },
+        { "ja": "20 文字の変換", "en": "Converting 20 characters", "unit": "ms",
+          "p99": { "result": 0.35, "goal": 5 }, "chart": "p99" },
+        { "ja": "約 60 文字の変換", "en": "Converting about 60 characters", "unit": "ms",
+          "p99": { "result": 1.68, "goal": 15 }, "chart": "p99" },
+        { "ja": "履歴 100 万件から候補を探す", "en": "Suggestions from a history of 1,000,000", "unit": "ms",
+          "p99": { "result": 0.007, "goal": 1 }, "chart": "p99" },
+        { "ja": "履歴 100 万件の文を検索する", "en": "Searching the text of 1,000,000", "unit": "ms",
+          "p99": { "result": 16.7, "goal": 50 }, "chart": "p99" },
+        { "ja": "起動から最初の変換まで、履歴 10 万件", "en": "Start to first conversion, history of 100,000", "unit": "ms",
+          "single": { "result": 98, "goal": 200 }, "chart": "single" }
+      ]
+    },
+    {
+      "id": "size",
+      "ja": "軽さ", "en": "Size",
+      "rows": [
+        { "ja": "メモリ、履歴 10 万件", "en": "Memory, history of 100,000", "unit": "MB",
+          "single": { "result": 30.1, "goal": 40 }, "chart": "single" },
+        { "ja": "メモリ、履歴 100 万件", "en": "Memory, history of 1,000,000", "unit": "MB",
+          "single": { "result": 74.8, "goal": 100 }, "chart": "single" },
+        { "ja": "アプリの大きさ", "en": "Size of the app", "unit": "MB",
+          "single": { "result": 21, "goal": 50 }, "chart": "single" },
+        { "ja": "打っていない間の CPU", "en": "Processor while nobody types", "unit": "%",
+          "single": { "result": 0.03, "goal": 0 } }
+      ]
+    },
+    {
+      "id": "accuracy",
+      "ja": "正しさ", "en": "Accuracy",
+      "rows": [
+        { "ja": "mozc が自分で変換できる mozc の例文を、同じように変換できた", "en": "Of mozc's own examples that mozc converts, converted the same way", "unit": "%",
+          "single": { "result": 94.8, "goal": 80, "atLeast": true } },
+        { "ja": "打ち間違いに対して、正しい語が 3 番目までに出た", "en": "After a mistake, the right word was among the first three", "unit": "%",
+          "single": { "result": 85.4, "goal": 80, "atLeast": true } },
+        { "ja": "英単語の混ざった文を、文全体で正しく見分けた", "en": "Mixed sentences told apart correctly as a whole", "unit": "%",
+          "single": { "result": 93.3, "goal": 90, "atLeast": true } },
+        { "ja": "日本語の文に入れた英単語を、英字のまま残せた", "en": "English words placed in Japanese sentences stayed in letters", "unit": "%",
+          "single": { "result": 99.4, "goal": 95, "atLeast": true } },
+        { "ja": "日本語が誤って英字になった", "en": "Japanese that wrongly turned into letters", "unit": "%",
+          "single": { "result": 0.1, "goal": 0.5 } }
+      ]
+    }
+  ]
+}

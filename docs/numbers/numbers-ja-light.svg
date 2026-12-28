@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 498" width="840" height="498" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Segoe UI', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif">
+<!-- Made by tools/draw-numbers.swift from docs/numbers.json. -->
+<text x="0" y="22" font-size="18" fill="#1b222a" font-weight="600">目標に対する割合（短いほどよい）</text>
+<text x="840" y="58" font-size="14" fill="#5a6673" text-anchor="end">目標</text>
+<text x="0" y="92" font-size="14" fill="#5a6673" font-weight="600">速さ</text>
+<text x="0" y="124" font-size="15" fill="#1b222a">1 打鍵、履歴 100 万件</text>
+<rect x="330" y="112" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 112h29.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-29.6z" fill="#0a66d6"/>
+<text x="371.6" y="124" font-size="15" fill="#1b222a" font-weight="600">0.42 ms</text>
+<text x="840" y="124" font-size="15" fill="#5a6673" text-anchor="end">5 ms</text>
+<text x="0" y="158" font-size="15" fill="#1b222a">20 文字の変換</text>
+<rect x="330" y="146" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 146h24a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-24z" fill="#0a66d6"/>
+<text x="366" y="158" font-size="15" fill="#1b222a" font-weight="600">0.35 ms</text>
+<text x="840" y="158" font-size="15" fill="#5a6673" text-anchor="end">5 ms</text>
+<text x="0" y="192" font-size="15" fill="#1b222a">約 60 文字の変換</text>
+<rect x="330" y="180" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 180h40.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-40.8z" fill="#0a66d6"/>
+<text x="382.8" y="192" font-size="15" fill="#1b222a" font-weight="600">1.68 ms</text>
+<text x="840" y="192" font-size="15" fill="#5a6673" text-anchor="end">15 ms</text>
+<text x="0" y="226" font-size="15" fill="#1b222a">履歴 100 万件から候補を探す</text>
+<rect x="330" y="214" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 214h1.4a1.4 1.4 0 0 1 1.4 1.4v11.2a1.4 1.4 0 0 1 -1.4 1.4h-1.4z" fill="#0a66d6"/>
+<text x="340.8" y="226" font-size="15" fill="#1b222a" font-weight="600">0.007 ms</text>
+<text x="840" y="226" font-size="15" fill="#5a6673" text-anchor="end">1 ms</text>
+<text x="0" y="260" font-size="15" fill="#1b222a">履歴 100 万件の文を検索する</text>
+<rect x="330" y="248" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 248h129.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-129.6z" fill="#0a66d6"/>
+<text x="471.6" y="260" font-size="15" fill="#1b222a" font-weight="600">16.7 ms</text>
+<text x="840" y="260" font-size="15" fill="#5a6673" text-anchor="end">50 ms</text>
+<text x="0" y="294" font-size="15" fill="#1b222a">起動から最初の変換まで、履歴 10 万件</text>
+<rect x="330" y="282" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 282h192a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-192z" fill="#0a66d6"/>
+<text x="534" y="294" font-size="15" fill="#1b222a" font-weight="600">98 ms</text>
+<text x="840" y="294" font-size="15" fill="#5a6673" text-anchor="end">200 ms</text>
+<text x="0" y="334" font-size="14" fill="#5a6673" font-weight="600">軽さ</text>
+<text x="0" y="366" font-size="15" fill="#1b222a">メモリ、履歴 10 万件</text>
+<rect x="330" y="354" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 354h297a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-297z" fill="#0a66d6"/>
+<text x="639" y="366" font-size="15" fill="#1b222a" font-weight="600">30.1 MB</text>
+<text x="840" y="366" font-size="15" fill="#5a6673" text-anchor="end">40 MB</text>
+<text x="0" y="400" font-size="15" fill="#1b222a">メモリ、履歴 100 万件</text>
+<rect x="330" y="388" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 388h295.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-295.2z" fill="#0a66d6"/>
+<text x="637.2" y="400" font-size="15" fill="#1b222a" font-weight="600">74.8 MB</text>
+<text x="840" y="400" font-size="15" fill="#5a6673" text-anchor="end">100 MB</text>
+<text x="0" y="434" font-size="15" fill="#1b222a">アプリの大きさ</text>
+<rect x="330" y="422" width="400" height="14" fill="#e9edf1"/>
+<path d="M330 422h164a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-164z" fill="#0a66d6"/>
+<text x="506" y="434" font-size="15" fill="#1b222a" font-weight="600">21 MB</text>
+<text x="840" y="434" font-size="15" fill="#5a6673" text-anchor="end">50 MB</text>
+<line x1="730" y1="72" x2="730" y2="446" stroke="#5a6673" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="730" y="58" font-size="14" fill="#5a6673" text-anchor="middle">100%</text>
+<text x="0" y="468" font-size="13" fill="#5a6673">起動のほかの時間は、測った回の 99% が収まった値。</text>
+<text x="0" y="488" font-size="13" fill="#5a6673">MacBook Pro（M4 Pro、メモリ 48 GB）、macOS 27.3、2026-12-28</text>
+</svg>
