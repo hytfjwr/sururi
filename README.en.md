@@ -197,4 +197,5 @@ The full texts are in `Contents/Resources/Licenses` inside the app.
 | --- | --- | --- |
 | Dictionary data of [mozc](https://github.com/google/mozc) | Conversion | BSD 3-Clause, and the terms of its sources such as IPAdic |
 | [SCOWL](http://wordlist.aspell.net/) | English words | The terms in SCOWL’s copyright notice |
+| A table made from the sentences of [Tatoeba](https://tatoeba.org) | Words that often go together | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | Standard library of [Blood](https://blood-lang.org/) | The engine | MIT, and the terms of what it includes, such as Zstandard |

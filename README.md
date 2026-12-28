@@ -199,4 +199,5 @@ Sururi のソースは [MIT License](LICENSE) です。
 | --- | --- | --- |
 | [mozc](https://github.com/google/mozc) の辞書データ | 変換の辞書 | BSD 3-Clause と、もとになった IPAdic などの条件 |
 | [SCOWL](http://wordlist.aspell.net/) | 英単語の表 | SCOWL の著作権表示にある条件 |
+| [Tatoeba](https://tatoeba.org) の例文から作った表 | よく一緒に使われる語 | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | [Blood](https://blood-lang.org/) の標準ライブラリ | エンジン | MIT と、含まれる Zstandard などの条件 |
