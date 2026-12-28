@@ -23,7 +23,7 @@ func measureKeys(_ file: URL, _ folder: URL?) async throws {
     let session = Session(dictionary: dictionary) { time }
     let examples = try examples(file, dictionary)
     if let folder {
-        let store = openStore(folder, now: time)
+        let store = try openStore(folder, now: time)
         store.start()
         await store.flush()
         // The last days have seen some of the examples, too.
@@ -84,7 +84,7 @@ func measureKeys(_ file: URL, _ folder: URL?) async throws {
 func measureFirst(_ reading: String, _ folder: URL?) async throws {
     let dictionary = try openDictionary()
     let time = UInt32(Date().timeIntervalSince1970)
-    let store = folder.map { openStore($0, now: time) }
+    let store = try folder.map { try openStore($0, now: time) }
     store?.start()
     let session = Session(dictionary: dictionary) { time }
     if let store { session.past = store.past }

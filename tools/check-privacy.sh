@@ -103,8 +103,14 @@ find_in_app() {
 find_in_app 'NSLog|os_log|os_signpost|OSSignposter|OSLog|Logger|syslog|(^|[^A-Za-z.])(debugP|p)rint\(|(^|[^A-Za-z.])dump\(|[fd]?printf\(|f?puts\(|standardError|standardOutput|STD(ERR|OUT)_FILENO' > "$WORK/log-lines"
 none "no line of the app writes to a log, except for those that are allowed" "$WORK/log-lines"
 
-# The message of a crash goes into a report that people send around.
-find_in_app '(fatalError|precondition|preconditionFailure|assert|assertionFailure)\(.*\\\(' > "$WORK/crash-lines"
+# The message of a crash goes into a report that people send around. The call may take several lines.
+tr '\n' '\0' < "$WORK/files" | xargs -0 perl -0777 -ne '
+    s{^[ \t]*//.*}{}mg;
+    my $string = qr/"(?:[^"\\]|\\.)*+"/s;
+    while (/\b(?:fatalError|precondition(?:Failure)?|assert(?:ionFailure)?)\b\s*(\((?:[^()"]++|$string|(?1))*+\))?/g) {
+        my $line = 1 + (substr($_, 0, $-[0]) =~ tr/\n//);
+        print "$ARGV:$line: ", $1 // "nobody can tell where this ends", "\n" if !defined $1 || $1 =~ /\\\(/;
+    }' > "$WORK/crash-lines"
 none "no message of a crash has a value in it" "$WORK/crash-lines"
 
 # Ways out that need no permission for the network, and ways around the look at the symbols.

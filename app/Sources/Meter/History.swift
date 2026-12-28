@@ -96,12 +96,17 @@ struct Author {
     }
 }
 
-func openStore(_ folder: URL, now: UInt32) -> HistoryStore {
-    HistoryStore(directory: folder, keys: DerivedKeys(directory: folder), seed: [], now: { now })
+struct NotAHistory: Error {}
+
+/// Only a new folder or one with a history. The store removes everything there that has the name of an old one.
+func openStore(_ folder: URL, now: UInt32) throws -> HistoryStore {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    guard names.isEmpty || names.contains("current") else { throw NotAHistory() }
+    return HistoryStore(directory: folder, keys: DerivedKeys(directory: folder), seed: [], now: { now })
 }
 
 func makeHistory(_ folder: URL, _ records: Int) async throws {
-    let store = openStore(folder, now: firstTime + UInt32(records) * 10)
+    let store = try openStore(folder, now: firstTime + UInt32(records) * 10)
     var author = Author()
     // In portions, so that the compression dictionary is chosen from the history on the way.
     var rows: [UInt8] = []
@@ -121,7 +126,7 @@ func measureStore(_ folder: URL) async throws {
     let clock = ContinuousClock()
     let before = footprint()
     let time = UInt32(Date().timeIntervalSince1970)
-    let store = openStore(folder, now: time)
+    let store = try openStore(folder, now: time)
     let start = await clock.measure {
         store.start()
         await store.flush()
