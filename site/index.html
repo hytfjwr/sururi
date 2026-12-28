@@ -34,21 +34,21 @@
 <div class="hero" id="hero">
   <header>
     <h1>英字も日本語も、ひと続きに打てる。</h1>
-    <p class="lead">するりは、Mac 専用の日本語入力です。このページでは、アプリと同じ変換エンジンがブラウザの中で動きます。<span data-for="keys" hidden>キーボードから、ローマ字で打ってみてください。</span><span data-for="touch" hidden>下の絵に触れて、ローマ字で打ってみてください。</span></p>
+    <p class="lead">するりは、Mac 専用の日本語入力です。このページでは、アプリと同じ変換エンジンがブラウザの中で動きます。<span data-for="keys">キーボードから、ローマ字で打ってみてください。</span><span data-for="touch">下の絵に触れて、ローマ字で打ってみてください。</span></p>
   </header>
+  <p class="done" id="done"></p>
   <div class="surface">
     <!-- draw main -->
     <input id="input" type="text" inputmode="url" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="ここにローマ字で打つ" aria-describedby="how" hidden>
+    <p class="notice" id="notice" role="alert" hidden></p>
   </div>
   <div class="answer">
     <ol class="choices" id="choices" aria-label="候補"></ol>
     <div class="status" id="status"><p>上から、打ったキー、かな、変換した文です。</p><noscript><p>ここで打って試すには、JavaScript を有効にしてください。</p></noscript></div>
-    <p class="notice" id="notice" role="alert" hidden></p>
-    <p class="done" id="done"></p>
     <p class="unseen" id="said" aria-live="polite"></p>
   </div>
-  <div class="trial" id="trial" hidden>
-    <div class="samples"><span>例を打つ</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kamiwokittekamiwooru</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
+  <div class="trial">
+    <div class="samples"><span>例を打つ</span><button type="button">konoenjinhaBlooddekaita</button><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">PythonnosukuriputowoVSCodedekaku</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">kakakuha1,980enndesu</button><button type="button">12gatu31nitino23:59made</button><button type="button">kamiwokittekamiwooru</button><button type="button">hasiwowatattehasidetaberu</button><button type="button">atuihiniatuiotyawonomu</button><button type="button">arigaotu</button></div>
     <p class="legend" id="how"><span><kbd>スペース</kbd> 変換</span><span><kbd>↓</kbd> 候補を選ぶ</span><span><kbd>←</kbd> <kbd>→</kbd> 文節を移る</span><span><kbd>Enter</kbd> 確定</span><span><kbd>Esc</kbd> 取り消す</span></p>
   </div>
 </div>

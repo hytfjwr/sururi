@@ -1,5 +1,5 @@
 // Shows the drawing of weave.js in the page and lets it glide from one frame to the next.
-import { layout, shapes, heightOf } from './weave.js?v=dev'
+import { fits, layout, shapes } from './weave.js?v=dev'
 
 const NS = 'http://www.w3.org/2000/svg'
 const ROWS = ['k', 'top', 'mid', 'low']
@@ -22,19 +22,24 @@ export class Loom {
       return this.widths.get(text)
     }
     this.resize(size)
-    new ResizeObserver(() => this.show(this.frame, true)).observe(svg)
+    new ResizeObserver(() => this.show(this.frame, this.end, true)).observe(svg)
   }
 
   resize(size) {
     this.size = size
-    this.svg.style.height = heightOf(size) + 'px'
-    if (this.frame) this.show(this.frame, true)
+    if (this.frame) this.show(this.frame, this.end, true)
   }
 
-  show(frame, atOnce = false) {
+  fits(frame) {
+    return fits(frame, this.size, this.svg.clientWidth, this.measure)
+  }
+
+  /// `end` is the frame that this one is on its way to, if that is known.
+  show(frame, end = null, atOnce = false) {
     if (!frame) return
     this.frame = frame
-    this.goal = layout(frame, this.size, this.svg.clientWidth, this.measure)
+    this.end = end
+    this.goal = layout(frame, this.size, this.svg.clientWidth, this.measure, end ?? frame)
     // Nothing glides to or from an empty line: the first key comes out of the middle.
     if (atOnce || !frame.keys || !this.now?.top.length || this.calm.matches) {
       cancelAnimationFrame(this.ticket)

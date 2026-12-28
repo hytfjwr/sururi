@@ -114,9 +114,10 @@ site: build/sururi.dic ## Build the site into build/site; needs node, and wasm-l
 site-serve: ## Show build/site to this Mac only, at http://127.0.0.1:4179/sururi/
 	@node tools/site/serve.mjs
 
-test-site: site build/engine/libsururi.a ## Check that the engine of the site answers as the app, and that the pages are whole
+test-site: site build/engine/libsururi.a ## Check that the engine of the site answers as the app, that the pages are whole, and that they stand still
 	@swift build --package-path app -c release --product Meter > build/meter.log 2>&1 || { cat build/meter.log; exit 1; }
 	@node tools/site/test.mjs
+	@node tools/site/still.mjs
 
 ##@ Other
 

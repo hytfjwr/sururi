@@ -6,11 +6,11 @@ import { Loom } from './loom.js?v=dev'
 const TEXT = {
   ja: {
     size: n => `${(n / 1e6).toFixed(1)} MB`,
-    playing: '再生中です。エンジンが出した結果を記録したもので、打ち始めると本物に替わります。',
-    loading: 'エンジンと辞書を読み込んでいます。打ったキーは覚えています。',
+    playing: '上から、打ったキー、かな、変換した文です。再生中で、打ち始めると本物のエンジンに替わります。',
+    loading: 'エンジンと辞書を読み込んでいます。',
     failed: '読み込めませんでした。もう一度打つと、やり直します。',
     ready: 'エンジンが動いています。',
-    time: ms => `1 打鍵の処理は、このブラウザで平均 ${ms} ミリ秒です。候補と変換を毎回作っています。`,
+    time: ms => `1 打鍵の処理は、平均 ${ms} ミリ秒です。`,
     small: '語を減らした辞書を使っています。',
     change: size => `アプリと同じ辞書に替える（${size}）`,
     whole: 'アプリと同じ辞書を使っています。',
@@ -19,11 +19,11 @@ const TEXT = {
   },
   en: {
     size: n => `${(n / 1e6).toFixed(1)} MB`,
-    playing: 'This is a recording of what the engine did. It gives way to the real one when you start typing.',
-    loading: 'Loading the engine and the dictionary. Your keys are kept.',
+    playing: 'From the top: the keys, the kana, the conversion. This is a recording, until you start typing.',
+    loading: 'Loading the engine and the dictionary.',
     failed: 'That could not be loaded. Type again to retry.',
     ready: 'The engine is running.',
-    time: ms => `A key takes ${ms} ms on average in this browser, with suggestions and a conversion each time.`,
+    time: ms => `A key takes ${ms} ms on average.`,
     small: 'This is a dictionary with fewer words.',
     change: size => `Change to the one of the app (${size})`,
     whole: 'This is the dictionary of the app.',
@@ -39,7 +39,9 @@ const SMALL = { file: 'words.dic.gz', bytes: +script.dataset.web }, WHOLE = { fi
 const LONGEST = 200
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(pointer: coarse)')
-const size = () => (innerWidth <= 640 ? PHONE : innerHeight < 860 ? SHORT : WIDE)
+// As in style.css, which gives each its height.
+const narrow = matchMedia('(max-width: 640px)'), low = matchMedia('(max-height: 859px)')
+const size = () => (narrow.matches ? PHONE : low.matches ? SHORT : WIDE)
 /// The still drawing for narrow screens goes, and the other one becomes the live one.
 function takeStill() {
   const [svg, ...others] = document.querySelectorAll('.surface .loom')
@@ -89,6 +91,7 @@ function load(which) {
         if (next.keys.length) next.read()
       }
       line = next
+      if (goal) end = endOf(goal)
       loaded = which
       loading = null
       for (const key of waiting.splice(0)) press(key)
@@ -112,8 +115,15 @@ let count = 0, sum = 0
 /// What was committed last was picked and ends in an English word. The next one needs a space.
 let wantsSpace = false
 
-/// Long suggestions, and those on phones, take a line or more each.
-const limit = () => (size() === PHONE || line.keys.length > 24 ? 3 : 6)
+/// The choices have three rows, always. Long suggestions need a whole row each, and the phrases of a
+/// conversion are short.
+const ROWS = 3
+function columns() {
+  const few = choices.clientWidth < 600
+  if (stage === 'converting') return few ? 2 : 3
+  return few || line.keys.length > 24 ? 1 : 2
+}
+const EMPTY = { keys: '', units: [], phrases: [] }
 const isBusy = () => (line ? line.keys.length : waiting.length) > 0
 const chosen = () => (stage === 'choosing' ? list[at].text : phrases.map(p => p.choices[p.selected ?? 0]).join(''))
 
@@ -123,8 +133,14 @@ function start() {
   hero.classList.add('live')
   done.textContent = ''
   status.replaceChildren()
-  show({ keys: '', units: [], phrases: [] })
+  show(EMPTY)
   offer([])
+}
+
+/// Keys that no engine has seen yet.
+function unread(keys) {
+  const typed = keys.filter(k => k.length === 1 && k !== ' ')
+  return { keys: typed.join(''), units: typed.map(k => [k, 1, 2]), phrases: [] }
 }
 
 function press(key) {
@@ -134,8 +150,7 @@ function press(key) {
     if (key === 'Backspace') waiting.pop()
     else if (key === 'Escape') waiting.length = 0
     else if (waiting.length < LONGEST) waiting.push(key)
-    const keys = waiting.filter(k => k.length === 1 && k !== ' ')
-    show({ keys: keys.join(''), units: keys.map(k => [k, 1, 2]), phrases: [] })
+    show(unread(waiting))
     offer([])
     return load(SMALL)
   }
@@ -153,7 +168,7 @@ function press(key) {
     const turn = { ' ': 1, ArrowDown: 1, ArrowUp: -1 }[key], move = { ArrowRight: 1, ArrowLeft: -1 }[key]
     if (turn) p.selected = ((p.selected ?? 0) + turn + n) % n
     else if (move) at = (at + move + phrases.length) % phrases.length
-    else if (/^[1-9]$/.test(key)) pick(Math.floor((p.selected ?? 0) / 9) * 9 + +key - 1)
+    else if (/^[1-9]$/.test(key)) pick(pageOf(p) + +key - 1)
     else return goOn(key)
     return refresh()
   }
@@ -172,12 +187,18 @@ function press(key) {
     if (line.keys.length >= LONGEST) commit()
     line.type(key.charCodeAt(0))
     phrases = line.convert() ?? []
-    list = line.suggest(limit())
+    list = line.suggest(ROWS * columns())
     count++
     sum += performance.now() - from
     return refresh(false)
   }
   refresh()
+}
+
+/// The first of the choices of a phrase that are shown together with the one it has.
+function pageOf(phrase) {
+  const size = ROWS * columns()
+  return Math.floor((phrase.selected ?? 0) / size) * size
 }
 
 /// Picks a way to write the phrase in focus, and goes on to the next phrase.
@@ -198,6 +219,7 @@ function commit() {
   if (stage === 'typing' && !phrases.length) return
   const text = chosen()
   done.textContent = (done.textContent + (wantsSpace && /^[A-Za-z0-9]/.test(text) ? ' ' : '') + text).slice(-200)
+  done.scrollLeft = done.scrollWidth
   wantsSpace = false
   say(text)
   line.clear()
@@ -208,17 +230,17 @@ function commit() {
 function refresh(again = true) {
   if (again && stage === 'typing') {
     phrases = line.convert() ?? []
-    list = line.keys.length ? line.suggest(limit()) : []
+    list = line.keys.length ? line.suggest(ROWS * columns()) : []
   }
   const frame = frameOf(line, phrases)
   if (stage === 'converting') frame.focus = at
   show(frame)
   if (stage === 'converting') {
-    const p = phrases[at], selected = p.selected ?? 0, page = Math.floor(selected / 9) * 9
-    offer(p.choices.slice(page, page + 9).map(text => ({ text })), selected - page, i => { pick(page + i); refresh() })
+    const p = phrases[at], selected = p.selected ?? 0, page = pageOf(p)
+    offer(p.choices.slice(page, page + ROWS * columns()).map(text => ({ text })), columns(), selected - page, i => { pick(page + i); refresh() })
     say(p.choices[selected])
   } else {
-    offer(list, stage === 'choosing' ? at : -1, i => { [stage, at] = ['choosing', i]; commit() })
+    offer(list, columns(), stage === 'choosing' ? at : -1, i => { [stage, at] = ['choosing', i]; commit() })
     if (stage === 'choosing') say(list[at].text)
     else if (phrases.length) say(chosen(), 900)
   }
@@ -230,8 +252,18 @@ function refresh(again = true) {
 
 // ---- What is shown
 
+/// The keys of the example that is being typed, and the frame that they end in.
+let goal = null, end = null
+
 function show(frame) {
-  loom.show(frame)
+  loom.show(frame, end)
+}
+
+function endOf(keys) {
+  if (!line) return unread(keys)
+  const last = new Line(line.engine)
+  for (const key of keys) last.type(key.charCodeAt(0))
+  return frameOf(last, last.convert() ?? [])
 }
 
 function paragraph(...content) {
@@ -252,19 +284,21 @@ function tell() {
   status.dataset.is = 'small'
 }
 
-function offer(items, current = -1, take = null) {
+function offer(items, across = 1, current = -1, take = null) {
+  choices.style.setProperty('--columns', across)
   choices.replaceChildren(...items.map(({ text, corrected }, i) => {
-    const li = document.createElement('li'), e = document.createElement(take ? 'button' : 'span')
-    e.append(text)
+    const li = document.createElement('li'), e = document.createElement(take ? 'button' : 'span'), words = document.createElement('span')
+    words.append(text)
     if (corrected) {
       const mark = document.createElement('small')
       mark.textContent = TEXT.slip
-      e.append(mark)
+      words.append(mark)
     }
+    e.append(words)
     if (i === current) e.setAttribute('aria-current', 'true')
     if (take) {
       e.type = 'button'
-      e.onclick = () => { take(i); if (document.activeElement === document.body && touch.matches) input.focus({ preventScroll: true }) }
+      e.onclick = () => { stopSample(); take(i); if (document.activeElement === document.body && touch.matches) input.focus({ preventScroll: true }) }
     }
     li.append(e)
     return li
@@ -344,16 +378,22 @@ function take(keys) {
 // ---- Examples
 
 let sample = 0
-function stopSample() { clearInterval(sample) }
+/// Whatever is typed now, the keys no longer end where those of the example would.
+function stopSample() {
+  clearInterval(sample)
+  goal = end = null
+}
 for (const button of document.querySelectorAll('.samples button')) {
   button.onclick = e => {
     stopSample()
     // The keys that follow are for the drawing and not for the button.
     e.detail ? button.blur() : input.focus({ preventScroll: true })
     if (line) { line.clear(); stage = 'typing' } else waiting.length = 0
-    const keys = [...button.textContent]
+    const keys = goal = [...button.textContent]
+    end = endOf(goal)
     if (calm.matches) return keys.forEach(press)
-    sample = setInterval(() => { press(keys.shift()); if (!keys.length) stopSample() }, 65)
+    let next = 0
+    sample = setInterval(() => { press(keys[next++]); if (next === keys.length) clearInterval(sample) }, 65)
   }
 }
 
@@ -363,24 +403,34 @@ let ticket = 0
 async function play() {
   const answer = await fetch(root + 'recording.json' + version)
   const recording = (await answer.json())[size() === PHONE ? 'narrow' : 'wide']
+  /// The next one that fits into the window as it is now.
+  const after = which => {
+    const order = [...recording.keys()].map(i => (which + 1 + i) % recording.length)
+    return order.find(i => loom.fits(recording[i].at(-1))) ?? 0
+  }
+  const suggest = frame => offer(frame.suggestions.map(([text, corrected]) => ({ text, corrected })))
   const run = (which, i) => {
     if (hero.classList.contains('live')) return
-    const frames = recording[which], isLast = i + 1 === frames.length
-    show(frames[i])
-    offer(frames[i].suggestions.map(([text, corrected]) => ({ text, corrected })))
-    ticket = setTimeout(() => (isLast ? run((which + 1) % recording.length, 0) : run(which, i + 1)), isLast ? 3600 : 80 + 70 * Math.random())
+    const frames = recording[which]
+    loom.show(frames[i], frames.at(-1), i === 0)
+    suggest(frames[i])
+    ticket = i + 1 < frames.length ? setTimeout(run, 80 + 70 * Math.random(), which, i + 1) : setTimeout(pause, 3600, after(which))
+  }
+  const pause = which => {
+    if (hero.classList.contains('live')) return
+    loom.show(EMPTY)
+    offer([])
+    ticket = setTimeout(run, 400, which, 0)
   }
   if (hero.classList.contains('live')) return
   const last = recording[0].at(-1)
-  loom.show(last, true)
-  offer(last.suggestions.map(([text, corrected]) => ({ text, corrected })))
+  loom.show(last, null, true)
+  suggest(last)
   status.replaceChildren(paragraph(TEXT.playing))
-  if (!calm.matches) ticket = setTimeout(() => run(1, 0), 4500)
+  if (!calm.matches) ticket = setTimeout(pause, 4500, after(0))
 }
 
-$('trial').hidden = false
 input.hidden = false
 input.value = ''
-for (const e of document.querySelectorAll('[data-for]')) e.hidden = e.dataset.for !== (touch.matches ? 'touch' : 'keys')
 if (!touch.matches) input.style.pointerEvents = 'none'
 play().catch(() => {})

@@ -5,6 +5,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { open, Line } from '../../site/engine.js'
+import { fits, layout, PHONE, SHORT, WIDE } from '../../site/weave.js'
+import { drawings, plays } from './examples.mjs'
 import { headings } from './headings.mjs'
 
 const SITE = 'build/site', METER = 'app/.build/release/Meter', LIMIT = 300_000
@@ -16,11 +18,26 @@ const unpack = file => new Uint8Array(gunzipSync(read(file)))
 // ---- The page answers as the app
 
 const engine = await open(unpack('sururi.wasm.gz'), unpack('sururi.dic.gz'))
-const lines = readFileSync('tools/site/sentences.txt', 'utf8').split('\n').filter(l => l && !l.includes(' '))
-const ours = lines.flatMap(keys => {
+const samples = [...read('index.html').toString().matchAll(/<button type="button">([!-~]+)<\/button>/g)].map(m => m[1])
+check(samples.length > 0, 'the page has no examples')
+const shown = [...Object.values(drawings).flatMap(d => Object.values(d)), ...plays.wide, ...plays.narrow, ...samples]
+// The first columns of the tables in the READMEs: the keys, and what becomes of them.
+const promised = ['README.md', 'README.en.md'].flatMap(file => {
+  const rows = [...readFileSync(file, 'utf8').matchAll(/^\| `([!-~]+)` \| ([^|]+) \|/gm)].map(m => [m[1], m[2].replace('<!-- -->', '')])
+  check(rows.length > 4, `${file} has only ${rows.length} examples`)
+  return rows
+})
+const lines = [...new Set([
+  ...readFileSync('tools/site/sentences.txt', 'utf8').split('\n').filter(l => l && !l.includes(' ')), ...shown, ...promised.map(row => row[0]),
+])]
+const typed = (engine, keys) => {
   const line = new Line(engine)
   for (const key of keys) line.type(key.charCodeAt(0))
-  const choices = line.suggest(6).map(c => c.text + (c.corrected ? ' (corrected)' : '')).join('  ')
+  return line
+}
+const converted = line => line.convert().map(p => p.choices[0]).join('')
+const ours = lines.flatMap(keys => {
+  const line = typed(engine, keys), choices = line.suggest(6).map(c => c.text + (c.corrected ? ' (corrected)' : '')).join('  ')
   return [`typing       ${line.text}`, ...(choices ? [`choices      ${choices}`] : []), `conversion   ${line.convert().map(p => p.choices[0]).join('|')}`]
 })
 const meter = spawnSync(METER, ['try'], { input: lines.join('\n') + '\n', encoding: 'utf8', timeout: 60_000 })
@@ -28,6 +45,13 @@ check(meter.status === 0, `Meter try ended with ${meter.status ?? meter.error}`)
 const theirs = (meter.stdout ?? '').split('\n').filter(l => /^(typing|choices|conversion|committed) /.test(l))
 check(theirs.length === ours.length, `the app wrote ${theirs.length} lines, and the page ${ours.length}`)
 ours.forEach((l, i) => check(l === theirs[i], `the page: ${l}\n   the app:  ${theirs[i]}`))
+
+// What people are shown is what one would want to write. The right texts are in shown.json and in the READMEs.
+const right = JSON.parse(readFileSync('tools/site/shown.json', 'utf8'))
+for (const [keys, text] of [...shown.map(keys => [keys, right[keys]]), ...promised]) {
+  const line = typed(engine, keys), slip = line.suggest(6).find(c => c.corrected)?.text, result = converted(line)
+  check(text && (result === text || slip === text), `${keys} becomes ${result}, and should be ${text ?? 'in tools/site/shown.json'}`)
+}
 
 // Backspace, which `Meter try` cannot type. `<` stands for it. What is expected is what the app shows.
 for (const [keys, expected] of JSON.parse(readFileSync('tools/site/backspace.json', 'utf8'))) {
@@ -38,15 +62,20 @@ for (const [keys, expected] of JSON.parse(readFileSync('tools/site/backspace.jso
 
 // The dictionary with fewer words has to do for the examples of the page.
 const small = await open(unpack('sururi.wasm.gz'), unpack('words.dic.gz'))
-const samples = [...read('index.html').toString().matchAll(/<button type="button">([!-~]+)<\/button>/g)].map(m => m[1])
-check(samples.length > 0, 'the page has no examples')
-for (const keys of ['konoapurike-syonharustdekaite', ...samples]) {
-  const [a, b] = [small, engine].map(e => {
-    const line = new Line(e)
-    for (const key of keys) line.type(key.charCodeAt(0))
-    return line.convert().map(p => p.choices[0]).join('')
-  })
+for (const keys of samples) {
+  const [a, b] = [small, engine].map(e => converted(typed(e, keys)))
   check(a === b, `${keys} becomes ${a} with fewer words, and ${b} in the app`)
+}
+
+// While a sentence is played, its keys stay where they are. Only those that fit are played, and some always do.
+const recording = JSON.parse(read('recording.json')), measure = text => [...text].reduce((w, c) => w + (c > '~' ? 1 : .6), 0)
+for (const [kind, size, width] of [['wide', WIDE, 1680], ['wide', SHORT, 1024], ['wide', SHORT, 641], ['narrow', PHONE, 390], ['narrow', PHONE, 320]]) {
+  const played = recording[kind].filter(frames => fits(frames.at(-1), size, width, measure))
+  check(played.length > 3, `only ${played.length} sentences can be played ${width} wide`)
+  for (const frames of played) {
+    const end = frames.at(-1), places = frames.map(f => layout(f, size, width, measure, end).top)
+    check(places.every(row => row.every((x, i) => Math.abs(x - places.at(-1)[i]) < .01)), `${end.keys} moves aside while it is played ${width} wide`)
+  }
 }
 
 // ---- The pages are whole

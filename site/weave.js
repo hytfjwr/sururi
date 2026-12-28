@@ -82,29 +82,49 @@ function roomOf(frame, pieces) {
   })
 }
 
-/// Where each row has the boundary in front of each key. `k` is the scale.
-export function layout(frame, s, width, measure) {
-  const n = frame.keys.length, pieces = frame.phrases.map(cut), room = roomOf(frame, piecesOf(frame))
-  const kanaWidth = frame.units.reduce((w, u, i) => w + measure(u[0]) * s.kana + room[i][0] + room[i][1], 0)
-  const textWidth = pieces.flat().reduce((w, p) => w + measure(p[0]) * s.text + PAD * 2, 0)
-  const wide = Math.max(n * s.cell, kanaWidth, textWidth, 1)
-  const k = width ? Math.min(s.max, Math.max(s.min, (width - 2 * s.edge) / wide)) : 1
+/// How wide each row is at a scale of 1.
+function widthsOf(frame, s, measure) {
+  const room = roomOf(frame, piecesOf(frame))
+  return {
+    top: frame.keys.length * s.cell,
+    mid: frame.units.reduce((w, u, i) => w + measure(u[0]) * s.kana + room[i][0] + room[i][1], 0),
+    low: frame.phrases.flatMap(cut).reduce((w, p) => w + measure(p[0]) * s.text + PAD * 2, 0),
+  }
+}
+
+/// How much there is between the margins, which are those of the page.
+const between = (s, width) => width - 2 * Math.min(s.edge, width / 20)
+
+/// Whether a frame can be seen from end to end.
+export function fits(frame, s, width, measure) {
+  return Math.max(...Object.values(widthsOf(frame, s, measure))) * s.min <= between(s, width)
+}
+
+/// Where each row has the boundary in front of each key. `k` is the scale. `end` is the frame that this one is
+/// on its way to: every row begins where it will begin then, so that no key moves the ones before it. That is
+/// of no use for one that will not fit.
+export function layout(frame, s, width, measure, end = frame) {
+  if (end !== frame && !fits(end, s, width, measure)) return layout(frame, s, width, measure)
+  const n = frame.keys.length, room = roomOf(frame, piecesOf(frame)), rows = widthsOf(end, s, measure)
+  const wide = Math.max(rows.top, rows.mid, rows.low, 1)
+  const space = between(s, width), k = width ? Math.min(s.max, Math.max(s.min, space / wide)) : 1
   // The end stays in sight when it does not fit.
-  const place = w => (!width ? 0 : w > width - 2 * s.edge ? width - s.edge - w : (width - w) / 2)
+  const place = w => (!width ? 0 : w > space ? (width + space) / 2 - w : (width - w) / 2)
   const fill = (row, from, to, keys) => { for (let i = 0; i < keys; i++) row.push(from + (to - from) * i / keys) }
 
   const top = [], mid = [], low = []
-  fill(top, place(n * s.cell * k), place(n * s.cell * k) + n * s.cell * k, n)
-  top.push(place(n * s.cell * k) + n * s.cell * k)
-  let x = place(kanaWidth * k)
+  let x = place(rows.top * k)
+  fill(top, x, x + n * s.cell * k, n)
+  top.push(x + n * s.cell * k)
+  x = place(rows.mid * k)
   frame.units.forEach(([text, keys], i) => {
     const w = (measure(text) * s.kana + room[i][0] + room[i][1]) * k
     fill(mid, x, x + w, keys)
     x += w
   })
   mid.push(x)
-  x = place(textWidth * k)
-  for (const [text, keys] of pieces.flat()) {
+  x = place(rows.low * k)
+  for (const [text, keys] of frame.phrases.flatMap(cut)) {
     const w = (measure(text) * s.text + PAD * 2) * k
     fill(low, x, x + w, keys)
     x += w
