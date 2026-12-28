@@ -86,8 +86,8 @@ none "the app has nothing that writes to a log or to the terminal" "$WORK/loggin
 grep -E 'SynchronizableAny' "$WORK/symbols" > "$WORK/any" || :
 
 cd "$ROOT"
-# Meter runs in the terminal with made-up text, and is not in the app.
-find app/Sources -name '*.swift' ! -path '*/Meter/*' > "$WORK/files"
+# Meter and Demo run in the terminal with made-up text, and are not in the app.
+find app/Sources -name '*.swift' ! -path 'app/Sources/Meter/*' ! -path 'app/Sources/Demo/*' > "$WORK/files"
 [ -s "$WORK/files" ] || bad "the sources can be read"
 
 # find_in_app <extended regular expression> prints the lines of the app that have it, without comments

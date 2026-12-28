@@ -33,6 +33,11 @@ let package = Package(
             name: "Meter", dependencies: ["SururiEngine", "SururiCore", "SururiStore", "SururiUI"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
+        // Uses what is internal in SururiUI, so it is built for debugging only.
+        .executableTarget(
+            name: "Demo", dependencies: ["SururiEngine", "SururiCore", "SururiStore", "SururiUI"],
+            swiftSettings: [.unsafeFlags(["-I", engine, "-O"])]
+        ),
         .testTarget(
             name: "SururiEngineTests", dependencies: ["SururiEngine"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
