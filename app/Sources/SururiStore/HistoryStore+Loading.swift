@@ -3,16 +3,19 @@ import SururiEngine
 
 /// Opening what is on disk. On the queue.
 extension HistoryStore {
-    /// Seconds to wait for another process that has the history: an update has told it to end.
-    static let patience = 3.0
-    /// The same before this one ends, when there will be no other time to save. The other one may take as
-    /// long as this one before it gives up, and loading and saving must still fit in.
-    static let lastPatience = 15.0
+    /// How many seconds another process that has the history is waited for.
+    struct Patience {
+        /// An update has told it to end.
+        var usual = 3.0
+        /// Before this process ends, when there will be no other time to save. The other one may take as
+        /// long as this one before it gives up, and loading and saving must still fit in.
+        var last = 15.0
+    }
 
     /// The first time waits that long. What did not work is tried again later, but not all the time. A
     /// key that cannot be read may make the system ask the person, so that waits until they want to see
     /// the history.
-    func ensureLoaded(isWanted: Bool = false, patience: Double = 0) {
+    func ensureLoaded(isWanted: Bool = false, patience seconds: Double = 0) {
         if disk.loaded {
             switch disk.problem {
             case nil: return
@@ -22,7 +25,7 @@ extension HistoryStore {
             }
         }
         do {
-            try load(patience: disk.loaded ? patience : max(patience, Self.patience))
+            try load(patience: disk.loaded ? seconds : max(seconds, patience.usual))
             disk.problem = nil
         } catch {
             disk.problem = error as? StoreError ?? .failed
