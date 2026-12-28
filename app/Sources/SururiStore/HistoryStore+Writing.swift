@@ -4,11 +4,13 @@ import Foundation
 extension HistoryStore {
     /// Record counts at which the compression dictionary is chosen anew from the history itself.
     private static let refreshAt = [5000, 50000]
-    private static let day: UInt32 = 86400
+    private static let hour: UInt32 = 3600
 
     var currentURL: URL { directory.appending(path: "current") }
 
     func take(_ rows: [UInt8], records: Int) {
+        // What did not work before may work now.
+        if disk.loaded { ensureLoaded() }
         let before = disk.count
         disk.unsaved += rows
         disk.unsavedCount += records
@@ -22,13 +24,15 @@ extension HistoryStore {
         if passed, disk.problem == nil, disk.damaged == 0 {
             try? rewrite { _, _, _ in true }
         }
-        if now() &- disk.limitsApplied >= Self.day { applyLimits() }
+        if now() &- disk.limitsApplied >= 24 * Self.hour { applyLimits() }
         report()
     }
 
     /// Appends what is not written yet, and makes blocks when there is enough.
     func save() {
         guard disk.loaded, disk.problem == nil, !disk.unsaved.isEmpty else { return }
+        // Making a key may make the system ask the person, so that is not done with every record.
+        if disk.generation == nil, disk.saveFailed, !mayTryAgain { return }
         do {
             var generation: Generation
             if let open = disk.generation {
@@ -51,6 +55,7 @@ extension HistoryStore {
     }
 
     private func firstGeneration() throws -> Generation {
+        disk.lastTry = now()
         try prepareDirectory()
         let key = try keys.create()
         do {
@@ -58,7 +63,7 @@ extension HistoryStore {
             try makeCurrent(key.id)
             return generation
         } catch {
-            discard(key.id)
+            discard([key.id])
             throw error
         }
     }
@@ -68,10 +73,20 @@ extension HistoryStore {
         try Files.replace(currentURL, with: Array(Hex.string(id).utf8))
     }
 
-    /// Removes the files and the key of a generation. What fails is tried again after loading.
-    func discard(_ id: [UInt8]) {
-        try? FileManager.default.removeItem(at: Generation.directory(directory, id))
-        try? keys.remove(id)
+    /// Removes keys, each with its files.
+    func discard(_ ids: some Sequence<[UInt8]>) {
+        disk.leftovers.formUnion(ids)
+        removeLeftovers()
+    }
+
+    /// The key goes first: without it the files say nothing. What fails is tried again later.
+    func removeLeftovers() {
+        for id in disk.leftovers {
+            let files = Generation.directory(directory, id)
+            let isKeyGone = (try? keys.remove(id)) != nil
+            try? FileManager.default.removeItem(at: files)
+            if isKeyGone, !FileManager.default.fileExists(atPath: files.path) { disk.leftovers.remove(id) }
+        }
     }
 
     func prepareDirectory() throws {
@@ -86,21 +101,25 @@ extension HistoryStore {
         queue.asyncAfter(deadline: .now() + 1) {
             self.disk.syncScheduled = false
             try? self.disk.generation?.syncJournal()
+            if !self.disk.leftovers.isEmpty {
+                self.removeLeftovers()
+                self.report()
+            }
         }
     }
 
-    /// Rewrites without what is over the limits, if that is enough to be worth it.
-    func applyLimits() {
+    /// Rewrites without what is over the limits. When the person has just set them, all of it goes.
+    /// Later some records too many are left until it is worth it.
+    func applyLimits(areNew: Bool = false) {
         guard disk.loaded, disk.problem == nil else { return }
         let time = now()
-        disk.limitsApplied = time
         let limits = limits
         var excess = 0
         var due = false
         if let count = limits.count {
             excess = max(0, disk.count - max(0, count))
             // At least 1,000 records or 1% too many.
-            due = excess >= 1000 || excess > (max(count, 1) - 1) / 100
+            due = excess >= 1000 || excess > (max(count, 1) - 1) / 100 || areNew && excess > 0
         }
         var cutoff: UInt32 = 0
         if let seconds = limits.seconds {
@@ -112,8 +131,14 @@ extension HistoryStore {
                 due = true
             }
         }
-        guard due else { return }
-        // If it fails, the old files stay and the next time tries again.
-        try? rewrite { ordinal, _, time in ordinal >= excess && time >= cutoff }
+        do {
+            if due { try rewrite { ordinal, _, time in ordinal >= excess && time >= cutoff } }
+            disk.limitsFailed = false
+            disk.limitsApplied = time
+        } catch {
+            // The old files stay. A rewrite takes a while, so not every record tries it again.
+            disk.limitsFailed = true
+            disk.limitsApplied = time &- 23 * Self.hour
+        }
     }
 }

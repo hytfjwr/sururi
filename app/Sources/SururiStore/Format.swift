@@ -53,6 +53,58 @@ enum Format {
     }
 }
 
+/// One entry of a journal.
+struct JournalEntry {
+    /// The least that an entry takes: its length, nonce and tag, and a record of one letter.
+    private static let shortest = 4 + Format.sealOverhead + 16
+
+    let number: UInt64
+    let row: [UInt8]
+    let start: Int
+    /// Where the next one starts.
+    let end: Int
+
+    /// The entry at `offset`, if the one with this number is there.
+    private init?(_ data: Data, at offset: Int, _ key: DataKey, number: UInt64) {
+        guard let end = Self.end(data, at: offset) else { return nil }
+        let base = data.startIndex
+        guard let row = Format.open(
+            data[base + offset + 4..<base + end], key, authenticating: Format.entryAAD(key, number)) else { return nil }
+        self.number = number
+        self.row = row
+        self.start = offset
+        self.end = end
+    }
+
+    /// Where the entry at `offset` ends by its length, or nil if that makes no sense.
+    static func end(_ data: Data, at offset: Int) -> Int? {
+        guard offset + 4 <= data.count else { return nil }
+        let length = Int(Format.u32(data, offset))
+        guard length >= Format.sealOverhead, length <= Format.maxEntry, length <= data.count - offset - 4 else { return nil }
+        return offset + 4 + length
+    }
+
+    /// The first entry from `offset` on that can be read, where the one at `offset` has this number.
+    /// The length of a damaged one may be wrong, so the next can be anywhere behind it.
+    static func next(_ data: Data, from offset: Int, _ key: DataKey, number: UInt64) -> JournalEntry? {
+        if let entry = JournalEntry(data, at: offset, key, number: number) { return entry }
+        // Few places look like the start of an entry. There are many only if all are damaged.
+        var tries = 20_000
+        var at = offset + shortest
+        while at < data.count {
+            if end(data, at: at) != nil {
+                for skipped in 1...UInt64((at - offset) / shortest) {
+                    if let entry = JournalEntry(data, at: at, key, number: number + skipped) { return entry }
+                    tries -= 1
+                    if tries == 0 { return nil }
+                }
+            }
+            at += 1
+        }
+        return nil
+    }
+}
+
 /// One frame of a history file.
 struct Frame: Sendable {
     enum Kind: UInt8, Sendable { case dictionary = 1, block = 2 }
@@ -98,8 +150,9 @@ struct Frame: Sendable {
         return header + (try Format.seal(plain, key, authenticating: aad(key, header)))
     }
 
-    /// What the frame holds, or nil if it has been changed.
+    /// What the frame holds, or nil if it has been changed or cut off.
     func open(_ data: Data, _ key: DataKey) -> [UInt8]? {
+        guard end <= data.count else { return nil }
         let base = data.startIndex + offset
         let header = [UInt8](data[base..<base + Format.frameHeader])
         return Format.open(

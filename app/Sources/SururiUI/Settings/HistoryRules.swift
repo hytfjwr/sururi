@@ -39,14 +39,20 @@ enum HistoryRules {
     }
 
     /// What is wrong with the history, or nil.
-    static func trouble(_ state: HistoryStore.State, damaged: Int) -> String? {
+    static func trouble(_ state: HistoryStore.State, damaged: Int, hasLeftovers: Bool = false) -> String? {
         switch state {
         case .unreadable:
             "鍵かファイルが足りず、履歴を読めません。ファイルはそのまま残してあります。「すべて…」で消すと、新しく記録を始められます。"
         case .failed:
-            "履歴を読み書きできませんでした。ディスクの空きを確かめてから、するりを開き直してください。"
+            "履歴を読み書きできませんでした。ディスクの空きを確かめてください。しばらくすると、自動でやり直します。"
+        case .taken:
+            "別に動いている「するり」が履歴を使っています。それが終わると、こちらで確定した文も保存します。"
         case .loading, .ready:
-            damaged > 0 ? "読めない部分が \(grouped(damaged)) か所あります。" : nil
+            if hasLeftovers {
+                "消した履歴の古いファイルか鍵が、まだ残っています。自動でもう一度消します。"
+            } else {
+                damaged > 0 ? "読めない部分が \(grouped(damaged)) か所あります。" : nil
+            }
         }
     }
 
@@ -70,7 +76,7 @@ enum DeletePeriod: Equatable {
 
     /// Seconds since 1970, both ends included, or nil if the period ends before it starts.
     func seconds(now: Date, calendar: Calendar) -> ClosedRange<UInt32>? {
-        func second(_ date: Date) -> UInt32 { UInt32(clamping: Int(date.timeIntervalSince1970.rounded(.down))) }
+        func second(_ date: Date) -> Int { Int(date.timeIntervalSince1970.rounded(.down)) }
         func ago(_ unit: Calendar.Component, _ count: Int) -> Date {
             calendar.date(byAdding: unit, value: -count, to: now) ?? now
         }
@@ -87,6 +93,6 @@ enum DeletePeriod: Equatable {
             guard start <= last, let next = calendar.date(byAdding: .day, value: 1, to: last) else { return nil }
             end = second(calendar.startOfDay(for: next)) - 1
         }
-        return second(start)...max(second(start), end)
+        return UInt32(clamping: second(start))...UInt32(clamping: max(second(start), end))
     }
 }

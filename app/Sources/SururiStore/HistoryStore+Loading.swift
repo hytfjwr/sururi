@@ -3,13 +3,25 @@ import SururiEngine
 
 /// Opening what is on disk. On the queue.
 extension HistoryStore {
-    func ensureLoaded() {
-        guard !disk.loaded else { return }
+    /// The first time waits a moment for another process that has the history: an update has told it
+    /// to end. What did not work is tried again later, but not all the time. A key that cannot be
+    /// read may make the system ask the person, so that waits until they want to see the history.
+    func ensureLoaded(isWanted: Bool = false) {
+        if disk.loaded {
+            switch disk.problem {
+            case nil: return
+            case .taken: break
+            case .failed: guard mayTryAgain else { return }
+            case .unreadable: guard isWanted, mayTryAgain else { return }
+            }
+        }
         do {
-            try load()
+            try load(patience: disk.loaded ? 0 : 3)
+            disk.problem = nil
         } catch {
             disk.problem = error as? StoreError ?? .failed
         }
+        disk.lastTry = now()
         disk.loaded = true
         save()
         if live.handedCount >= Self.mergeAt { live.merge() }
@@ -17,9 +29,18 @@ extension HistoryStore {
         report()
     }
 
-    private func load() throws {
+    var mayTryAgain: Bool { now() &- disk.lastTry >= 60 }
+
+    /// Makes the directory and keeps others away from it.
+    func takeDirectory(patience: Double) throws {
+        guard disk.lock == nil else { return }
         try prepareDirectory()
-        guard let current = try Files.map(currentURL) else { return try removeEmptyGenerations() }
+        disk.lock = try Lock(directory, patience: patience)
+    }
+
+    private func load(patience: Double) throws {
+        try takeDirectory(patience: patience)
+        guard let current = try Files.map(currentURL) else { return try startAnew() }
         guard let id = Hex.id(String(decoding: current, as: UTF8.self)) else { throw StoreError.unreadable }
         let usable = try keys.keys()
         guard let key = usable.first(where: { $0.id == id }) else { throw StoreError.unreadable }
@@ -27,19 +48,32 @@ extension HistoryStore {
         let (generation, damaged) = try Generation.load(directory, key: key, into: &index)
         disk.generation = generation
         disk.damaged = damaged
-        live.replaceMain(index.finish(), dropHanded: false)
-        removeLeftovers(current: id, usable: usable.map(\.id))
+        // What has come in the meantime goes behind it. That is all that the queue has seen.
+        index.add(disk.unsaved[...])
+        live.replaceMain(index.finish(), dropHanded: true)
+        var numbers = Renumbering(from: generation.end)
+        numbers.keep(0..<UInt64(disk.unsavedCount))
+        disk.renumberings.append(numbers)
+        // What a crash during a rewrite has left.
+        try? FileManager.default.removeItem(at: currentURL.appendingPathExtension("tmp"))
+        try? FileManager.default.removeItem(
+            at: Generation.journalURL(Generation.directory(directory, id)).appendingPathExtension("tmp"))
+        guard let stored = try? keys.ids(), let ids = try? generationIDs() else { return }
+        // A key that cannot be read at the moment keeps its files.
+        discard(Set(stored + ids).subtracting(Set(stored).subtracting(usable.map(\.id))).subtracting([id]))
     }
 
-    private func generationIDs() throws -> [[UInt8]] {
+    func generationIDs() throws -> [[UInt8]] {
         try FileManager.default.contentsOfDirectory(atPath: directory.path).compactMap { Hex.id($0) }
     }
 
-    /// Without `current` there are at most the files of a start that did not finish. Files with
-    /// records in them mean that `current` has been lost.
-    private func removeEmptyGenerations() throws {
+    /// Without `current` there is no history, and at most the rest of a first start or of deleting
+    /// everything that did not finish. But if there are records and the key to read them, `current` has
+    /// been lost.
+    private func startAnew() throws {
+        let stored = try keys.ids()
         let ids = try generationIDs()
-        for id in ids {
+        for id in ids where stored.contains(id) {
             let files = Generation.directory(directory, id)
             if let history = try Files.map(Generation.historyURL(files)), history.count > Format.historyHeader,
                Frame(history, at: Format.historyHeader)?.end != history.count {
@@ -49,20 +83,6 @@ extension HistoryStore {
                 throw StoreError.unreadable
             }
         }
-        for id in ids { try? FileManager.default.removeItem(at: Generation.directory(directory, id)) }
-    }
-
-    /// Removes what a crash during a rewrite has left. A key that cannot be read at the moment
-    /// keeps its files.
-    private func removeLeftovers(current: [UInt8], usable: [[UInt8]]) {
-        try? FileManager.default.removeItem(at: currentURL.appendingPathExtension("tmp"))
-        try? FileManager.default.removeItem(
-            at: Generation.journalURL(Generation.directory(directory, current)).appendingPathExtension("tmp"))
-        guard let stored = try? keys.ids(), let ids = try? generationIDs() else { return }
-        let unreadable = Set(stored).subtracting(usable)
-        for id in ids where id != current && !unreadable.contains(id) {
-            try? FileManager.default.removeItem(at: Generation.directory(directory, id))
-        }
-        for id in usable where id != current { try? keys.remove(id) }
+        discard(stored + ids)
     }
 }

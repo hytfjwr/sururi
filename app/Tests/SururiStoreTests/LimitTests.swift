@@ -13,12 +13,31 @@ import Testing
         #expect(store.count == 1005 && place.currentID == id)
         await add((1005..<1010).map { entry($0) }, to: store)
         #expect(place.currentID == id)
-        // Applied once a day and when the limits change.
-        store.limits = .init(count: 1000)
+        // The person has been told that the rest goes, however few there are.
+        store.limits = .init(count: 1009)
         await store.flush()
-        #expect(store.count == 1000 && place.currentID != id)
-        #expect(try await texts(store).last == entry(10).text)
-        #expect(!indexHolds(store, entry(9).text))
+        #expect(store.count == 1009 && place.currentID != id)
+        #expect(try await texts(store).last == entry(1).text)
+        #expect(!indexHolds(store, entry(0).text))
+    }
+
+    @Test func limitsThatCannotBeKeptAreTriedAgain() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add((0..<20).map { entry($0) }, to: store)
+        place.keys.state.withLock { $0.failsCreate = true }
+        store.limits = .init(count: 10)
+        await store.flush()
+        #expect(store.count == 20 && store.state == .failed)
+        // Not with every record, because it takes a while.
+        place.keys.state.withLock { $0.failsCreate = false }
+        place.clock.set(baseTime + 3599)
+        await add([entry(20)], to: store)
+        #expect(store.count == 21 && store.state == .failed)
+        place.clock.set(baseTime + 3600)
+        await add([entry(21)], to: store)
+        #expect(store.count == 10 && store.state == .ready)
     }
 
     @Test func aDayLaterTheyAreAppliedAgain() async throws {

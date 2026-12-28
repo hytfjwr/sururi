@@ -154,6 +154,8 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(HistoryRules.trouble(.ready, damaged: 3) == "読めない部分が 3 か所あります。")
         #expect(HistoryRules.trouble(.unreadable, damaged: 3)?.hasPrefix("鍵かファイルが足りず") == true)
         #expect(HistoryRules.trouble(.failed, damaged: 0)?.hasPrefix("履歴を読み書きできませんでした。") == true)
+        #expect(HistoryRules.trouble(.taken, damaged: 0)?.hasPrefix("別に動いている「するり」") == true)
+        #expect(HistoryRules.trouble(.ready, damaged: 0, hasLeftovers: true)?.hasPrefix("消した履歴の") == true)
     }
 
     @Test func whetherALimitDeletes() {
@@ -186,6 +188,11 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
             range(.days(from: date(2027, 2, 2, 20, 0), through: date(2027, 2, 2, 8, 0)))
                 == seconds(date(2027, 2, 2))...seconds(date(2027, 2, 2, 23, 59, 59)))
         #expect(range(.days(from: date(2027, 2, 3), through: date(2027, 2, 2))) == nil)
+        // Before and across the start of the count, and behind its end.
+        #expect(range(.days(from: date(1969, 1, 1), through: date(1969, 12, 31))) == 0...0)
+        #expect(range(.days(from: date(1960, 1, 1), through: date(1970, 1, 2))) == 0...seconds(date(1970, 1, 2, 23, 59, 59)))
+        #expect(range(.days(from: date(2027, 2, 2), through: date(2200, 1, 1))) == seconds(date(2027, 2, 2))...UInt32.max)
+        #expect(range(.days(from: date(2150, 1, 1), through: date(2200, 1, 1))) == UInt32.max...UInt32.max)
     }
 
     @Test func theSheetForAPeriod() throws {

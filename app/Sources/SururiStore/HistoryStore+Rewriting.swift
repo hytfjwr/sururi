@@ -24,21 +24,25 @@ extension HistoryStore {
             snapshot.tailFirst = generation.journalFirst
         }
         snapshot.tail += disk.unsaved
+        snapshot.epoch = disk.renumberings.count
         return snapshot
     }
 
     func rewrite(keep: Keep) throws {
         let old = try snapshot()
         var index = IndexBuilder()
+        var numbers = Renumbering()
         guard disk.generation != nil else {
             // Nothing is on disk yet: only the rows in memory change.
             var kept: [UInt8] = []
             var position = 0
             var broken = false
-            Self.filter(old.tail, from: old.tailFirst, position: &position, broken: &broken, keep: keep, into: &kept)
+            Self.filter(
+                old.tail, from: old.tailFirst, position: &position, broken: &broken, keep: keep, into: &kept, &numbers)
             index.add(kept[...])
             disk.unsaved = kept
             disk.unsavedCount = Rows.records(kept).count
+            disk.renumberings.append(numbers)
             live.replaceMain(index.finish(), dropHanded: true)
             report()
             return
@@ -47,10 +51,10 @@ extension HistoryStore {
         let key = try keys.create()
         let generation: Generation
         do {
-            generation = try write(old, keep: keep, key: key, index: &index)
+            generation = try write(old, keep: keep, key: key, index: &index, &numbers)
             try makeCurrent(key.id)
         } catch {
-            discard(key.id)
+            discard([key.id])
             throw error
         }
         disk.generation = generation
@@ -58,14 +62,17 @@ extension HistoryStore {
         disk.unsavedCount = 0
         disk.damaged = 0
         disk.saveFailed = false
-        discard(old.id)
+        disk.renumberings.append(numbers)
+        if let key = old.key { discard([key.id]) }
         live.replaceMain(index.finish(), dropHanded: true)
         report()
     }
 
     /// New files with the records that stay. The newest sentence goes to the journal, so that
     /// records that carry it on stay in one piece with it.
-    private func write(_ old: Snapshot, keep: Keep, key: DataKey, index: inout IndexBuilder) throws -> Generation {
+    private func write(
+        _ old: Snapshot, keep: Keep, key: DataKey, index: inout IndexBuilder, _ numbers: inout Renumbering
+    ) throws -> Generation {
         let words = try chooseDictionary(old, keep: keep)
         var generation = try Generation.create(directory, key: key, dictionary: words)
         var rows: [UInt8] = []
@@ -85,7 +92,8 @@ extension HistoryStore {
             if first != next { broken = true }
             let kept = rows.count
             next = first + UInt64(
-                Self.filter(part, from: first, position: &position, broken: &broken, keep: keep, into: &rows))
+                Self.filter(
+                    part, from: first, position: &position, broken: &broken, keep: keep, into: &rows, &numbers))
             index.add(rows[kept...])
             while rows.count >= Generation.blockSize * 2 {
                 try writeBlock(Rows.cut(rows, from: 0, target: Generation.blockSize))
@@ -103,17 +111,19 @@ extension HistoryStore {
         return generation
     }
 
-    /// Appends the records that stay to `out` and returns how many there were in all. `broken` says
-    /// that the record before is gone, so the next cannot carry it on.
+    /// Appends the records that stay to `out` and their numbers to `numbers`, and returns how many
+    /// there were in all. `broken` says that the record before is gone, so the next cannot carry it on.
     @discardableResult
     private static func filter(
-        _ rows: [UInt8], from first: UInt64, position: inout Int, broken: inout Bool, keep: Keep, into out: inout [UInt8]
+        _ rows: [UInt8], from first: UInt64, position: inout Int, broken: inout Bool, keep: Keep, into out: inout [UInt8],
+        _ numbers: inout Renumbering
     ) -> Int {
         let records = Rows.records(rows)
         for (i, record) in records.enumerated() {
             if keep(position, first + UInt64(i), record.time) {
                 let at = out.count
                 out += rows[record.range]
+                numbers.keep(first + UInt64(i)..<first + UInt64(i) + 1)
                 if broken { out[at + Rows.flagsAt] &= ~Rows.continues }
                 broken = false
             } else {

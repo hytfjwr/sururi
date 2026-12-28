@@ -13,8 +13,10 @@ public final class HistoryStore: Sendable {
         /// The files or their key are not as they should be. Nothing is deleted or written until
         /// the person decides on `deleteAll`.
         case unreadable
-        /// Loading or saving failed. Nothing has been deleted.
+        /// Loading, saving or keeping to the limits failed. It is tried again.
         case failed
+        /// Another process has the history. Nothing is read or written before that ends.
+        case taken
     }
 
     /// What to keep. Nil means no limit.
@@ -36,6 +38,7 @@ public final class HistoryStore: Sendable {
         var oldest: UInt32?
         var size = 0
         var damaged = 0
+        var hasLeftovers = false
     }
 
     private struct Shared {
@@ -46,9 +49,14 @@ public final class HistoryStore: Sendable {
 
     /// What only the queue touches.
     struct Disk {
+        /// Held from before anything is read.
+        var lock: Lock?
+        /// Loading has been tried.
         var loaded = false
-        /// Why loading did not work. Nothing is written then.
+        /// Why it did not work. Nothing is written then.
         var problem: StoreError?
+        /// When loading, or making the first files, was tried.
+        var lastTry: UInt32 = 0
         /// Nil until there is something to write.
         var generation: Generation?
         /// Rows that are not written yet.
@@ -58,6 +66,11 @@ public final class HistoryStore: Sendable {
         var damaged = 0
         var syncScheduled = false
         var limitsApplied: UInt32 = 0
+        var limitsFailed = false
+        /// Keys, and the files of each, that are of no use any more and could not be removed yet.
+        var leftovers: Set<[UInt8]> = []
+        /// One for each time that the records were numbered anew.
+        var renumberings: [Renumbering] = []
 
         var count: Int { (generation?.count ?? 0) + unsavedCount }
     }
@@ -109,7 +122,7 @@ public final class HistoryStore: Sendable {
             shared.withLock { $0.limits = newValue }
             queue.async {
                 guard self.disk.loaded else { return }
-                self.applyLimits()
+                self.applyLimits(areNew: true)
                 self.report()
             }
         }
@@ -124,6 +137,9 @@ public final class HistoryStore: Sendable {
     public var size: Int { shared.withLock { $0.status.size } }
     /// Blocks, records and holes that could not be read.
     public var damaged: Int { shared.withLock { $0.status.damaged } }
+    /// Something that has been deleted from the history is still on disk, encrypted, or its key is
+    /// still there. Removing it is tried again and again.
+    public var hasLeftovers: Bool { shared.withLock { $0.status.hasLeftovers } }
 
     /// Runs on the main queue after any of the above has changed.
     public var onChange: (@Sendable () -> Void)? {
@@ -148,7 +164,7 @@ public final class HistoryStore: Sendable {
     /// loaded, it throws the reason.
     public func search(_ query: SearchQuery, limit: Int) async throws -> SearchResult {
         let (snapshot, problem) = try await onQueue {
-            self.ensureLoaded()
+            self.ensureLoaded(isWanted: true)
             return (try self.snapshot(), self.disk.problem)
         }
         try Task.checkCancellation()
@@ -172,7 +188,8 @@ public final class HistoryStore: Sendable {
             status.state = switch disk.problem {
             case .unreadable: .unreadable
             case .failed: .failed
-            case nil: disk.saveFailed ? .failed : .ready
+            case .taken: .taken
+            case nil: disk.saveFailed || disk.limitsFailed ? .failed : .ready
             }
         }
         status.count = disk.count
@@ -183,6 +200,7 @@ public final class HistoryStore: Sendable {
         status.oldest = status.count == 0 ? nil : oldest
         status.size = disk.generation?.size ?? 0
         status.damaged = disk.damaged
+        status.hasLeftovers = !disk.leftovers.isEmpty
         let onChange: (@Sendable () -> Void)? = shared.withLock {
             if $0.status == status { return nil }
             $0.status = status

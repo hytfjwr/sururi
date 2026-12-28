@@ -69,7 +69,7 @@ public final class InputMethod {
 
     private func note(_ obstacle: Typing.Obstacle?) -> String? {
         switch store.state {
-        case .unreadable, .failed: return "履歴を読み書きできません。設定を確かめてください"
+        case .unreadable, .failed, .taken: return "履歴を読み書きできません。設定を確かめてください"
         case .loading, .ready: break
         }
         guard preferences.recordsHistory else { return nil }

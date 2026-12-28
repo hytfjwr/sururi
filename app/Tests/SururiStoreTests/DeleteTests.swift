@@ -145,6 +145,149 @@ import Testing
         #expect(!left.contains(first.text) && !left.contains(second.text))
     }
 
+    /// Two sentences with the same text and time, which only their places tell apart.
+    @Test func theOneThatWasChosenAndNoOther() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        let same = Entry(reading: "かいぎ", text: "会議", time: baseTime)
+        await add([same, entry(1), same, entry(2), same, entry(3)], to: store)
+        let found = try await all(store)
+        #expect(found.map(\.text) == [entry(3).text, "会議", entry(2).text, "会議", entry(1).text, "会議"])
+        try await store.delete(found[0])
+        try await store.delete(found[3])
+        #expect(try await texts(store) == ["会議", entry(2).text, entry(1).text, "会議"])
+        // What is gone stays gone, and takes nothing else with it.
+        try await store.delete(found[3])
+        try await store.delete(found[0])
+        #expect(store.count == 4)
+        try await store.delete(found[5])
+        #expect(try await texts(store) == ["会議", entry(2).text, entry(1).text])
+    }
+
+    /// While no key can be made the records are only in memory, and numbered there.
+    @Test func aSentenceThatIsNotOnDiskYet() async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.keys.state.withLock { $0.failsCreate = true }
+        let store = place.store()
+        await add((0..<6).map { entry($0) }, to: store)
+        let found = try await all(store)
+        try await store.delete(found[5])
+        try await store.delete(found[1])
+        #expect(try await texts(store) == [5, 3, 2, 1].map { entry($0).text })
+        // Then there are files.
+        place.keys.state.withLock { $0.failsCreate = false }
+        place.clock.set(baseTime + 60)
+        await store.flush()
+        #expect(place.currentID != nil)
+        try await store.delete(found[2])
+        #expect(try await texts(store) == [5, 2, 1].map { entry($0).text })
+    }
+
+    /// A sentence that has gone on since it was found is no longer the one that was shown.
+    @Test func whatWasAddedToASentenceStays() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add([entry(0), entry(1)], to: store)
+        let found = try await all(store)
+        var more = entry(2)
+        more.continues = true
+        await add([more], to: store)
+        try await store.delete(found[1])
+        try await store.delete(found[0])
+        let left = try await all(store)
+        #expect(left.map(\.text) == [more.text] && left[0].count == 1)
+    }
+
+    @Test func aSentenceOfAHistoryThatIsGone() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add([entry(0), entry(1)], to: store)
+        let found = try await all(store)
+        try await store.deleteAll()
+        await add([entry(5), entry(6)], to: store)
+        for sentence in found { try await store.delete(sentence) }
+        #expect(try await texts(store) == [entry(6).text, entry(5).text])
+    }
+
+    /// Everything is deleted, but the files cannot be removed.
+    @Test func everythingButTheFiles() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add(entries, to: store)
+        let old = place.generation
+        #expect(chmod(old.path, 0o500) == 0)
+        try await store.deleteAll()
+        #expect(store.count == 0 && store.state == .ready && store.hasLeftovers && place.keys.all.isEmpty)
+        #expect(!indexHolds(store, "番"))
+        #expect(FileManager.default.fileExists(atPath: Generation.historyURL(old).path))
+
+        // Records go on in files of their own, and what is left does not come back.
+        await add([entry(9000)], to: store)
+        #expect(store.count == 1 && place.generation != old)
+        let again = await place.reopen()
+        #expect(try await texts(again) == [entry(9000).text] && again.hasLeftovers)
+        #expect(chmod(old.path, 0o700) == 0)
+        await add([entry(9001)], to: again)
+        try await wait { !again.hasLeftovers }
+        #expect(!FileManager.default.fileExists(atPath: old.path) && again.count == 2)
+    }
+
+    /// Nothing at all could be removed but the file that says which files are the history.
+    @Test func everythingButTheKeyAndTheFiles() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add(entries, to: store)
+        let old = place.generation
+        #expect(chmod(old.path, 0o500) == 0)
+        place.keys.state.withLock { $0.failsRemove = true }
+        try await store.deleteAll()
+        #expect(store.count == 0 && store.hasLeftovers && place.currentID == nil)
+        // With its key still there it could be read, so nobody but the person decides.
+        let again = await place.reopen()
+        #expect(again.state == .unreadable && again.count == 0)
+        #expect(chmod(old.path, 0o700) == 0)
+        place.keys.state.withLock { $0.failsRemove = false }
+        try await again.deleteAll()
+        #expect(again.state == .ready && !again.hasLeftovers && place.keys.all.isEmpty)
+        #expect(try place.files().isEmpty)
+    }
+
+    /// The old key of a rewrite cannot be removed at once.
+    @Test func aKeyThatStays() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add(entries, to: store)
+        let old = place.currentID
+        place.keys.state.withLock { $0.failsRemove = true }
+        try await store.delete(try await all(store)[3])
+        #expect(store.count == 699 && store.state == .ready && store.hasLeftovers && place.keys.all.count == 2)
+        place.keys.state.withLock { $0.failsRemove = false }
+        await add([entry(9000)], to: store)
+        try await wait { !store.hasLeftovers }
+        #expect(place.keys.all.count == 1 && place.keys.all[0].id != old)
+    }
+
+    @Test func nothingIsDeletedIfTheKeysCannotBeListed() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add([entry(0)], to: store)
+        let before = try place.files()
+        place.keys.state.withLock { $0.failsIDs = true }
+        await #expect(throws: MemoryKeyKeeper.Failure.self) { try await store.deleteAll() }
+        #expect(try place.files() == before && store.count == 1 && indexHolds(store, entry(0).text))
+        await add([entry(1)], to: store)
+        place.keys.state.withLock { $0.failsIDs = false }
+        #expect(await place.reopen().count == 2)
+    }
+
     @Test func sentencesAcrossRecords() async throws {
         let place = Place()
         defer { place.remove() }

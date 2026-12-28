@@ -17,6 +17,8 @@ final class MemoryKeyKeeper: KeyKeeper {
         var unreadable: Set<[UInt8]> = []
         var failsCreate = false
         var failsKeys = false
+        var failsRemove = false
+        var failsIDs = false
         var onCreate: (@Sendable () -> Void)?
     }
     struct Failure: Error {}
@@ -31,7 +33,12 @@ final class MemoryKeyKeeper: KeyKeeper {
         }
     }
 
-    func ids() throws -> [[UInt8]] { state.withLock { $0.keys.map(\.id) } }
+    func ids() throws -> [[UInt8]] {
+        try state.withLock {
+            if $0.failsIDs { throw Failure() }
+            return $0.keys.map(\.id)
+        }
+    }
 
     func create() throws -> DataKey {
         let hook = try state.withLock {
@@ -44,7 +51,12 @@ final class MemoryKeyKeeper: KeyKeeper {
         return key
     }
 
-    func remove(_ id: [UInt8]) throws { state.withLock { $0.keys.removeAll { $0.id == id } } }
+    func remove(_ id: [UInt8]) throws {
+        try state.withLock {
+            if $0.failsRemove { throw Failure() }
+            $0.keys.removeAll { $0.id == id }
+        }
+    }
 
     var all: [DataKey] { state.withLock { $0.keys } }
 }
@@ -87,17 +99,46 @@ func rows(_ entries: [Entry]) -> [UInt8] { entries.flatMap(\.row) }
 
 let seed = Array("かいぎしりょうてんきさんぽりょうり会議資料天気散歩料理番".utf8)
 
-/// A directory and keys, and stores on them.
+/// The stores of a place that have not ended.
+final class Running: Sendable {
+    private let stores = Mutex<[HistoryStore]>([])
+
+    func start(_ store: HistoryStore) {
+        end()
+        stores.withLock { $0 = [store] }
+    }
+
+    /// Takes the files away from them, as the end of their process would.
+    func end() {
+        for store in stores.withLock({ $0 }) {
+            store.queue.sync {
+                store.disk.lock = nil
+                store.disk.generation = nil
+                store.disk.loaded = true
+                store.disk.problem = .unreadable
+            }
+        }
+        stores.withLock { $0 = [] }
+    }
+}
+
+/// A directory and keys, and stores on them, one after the other.
 struct Place: Sendable {
     let directory = FileManager.default.temporaryDirectory.appending(
         path: "sururi-test-\(UUID().uuidString)", directoryHint: .isDirectory)
     let keys = MemoryKeyKeeper()
     let clock = Clock()
+    let running = Running()
 
+    /// A store beside those that are there.
+    func another(_ limits: HistoryStore.Limits = .init()) -> HistoryStore {
+        HistoryStore(directory: directory, keys: keys, seed: seed, limits: limits, now: { [clock] in clock.time.withLock { $0 } })
+    }
+
+    /// The store of a process that is started when the one before it has ended.
     func store(_ limits: HistoryStore.Limits = .init(), start: Bool = true) -> HistoryStore {
-        let clock = clock
-        let store = HistoryStore(
-            directory: directory, keys: keys, seed: seed, limits: limits, now: { clock.time.withLock { $0 } })
+        let store = another(limits)
+        running.start(store)
         if start { store.start() }
         return store
     }
@@ -109,7 +150,10 @@ struct Place: Sendable {
         return store
     }
 
-    func remove() { try? FileManager.default.removeItem(at: directory) }
+    func remove() {
+        running.end()
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     var currentID: [UInt8]? {
         (try? String(contentsOf: directory.appending(path: "current"), encoding: .utf8)).flatMap { Hex.id($0) }
@@ -132,6 +176,11 @@ struct Place: Sendable {
         }
         return out
     }
+}
+
+/// Waits for something that the store does on its own a little later.
+func wait(until isDone: () -> Bool) async throws {
+    for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
 }
 
 /// Adds in portions, as typing does over a longer time.

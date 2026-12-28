@@ -76,7 +76,7 @@ public struct SearchQuery: Sendable, Equatable {
 
 /// A sentence of the history: one record, or one and those that carry it on.
 public struct Sentence: Sendable, Equatable {
-    /// The number of the first record. Numbers change when the history is rewritten.
+    /// The number that the first record had when the sentence was found.
     public let first: UInt64
     /// How many records it has.
     public let count: Int
@@ -85,8 +85,8 @@ public struct Sentence: Sendable, Equatable {
     public let text: String
     /// The parts of the text that the search found, in order.
     public let marks: [Range<String.Index>]
-    /// The key id of the files that `first` refers to.
-    let generation: [UInt8]
+    /// How often the records had been numbered anew by then.
+    let epoch: Int
 }
 
 public struct SearchResult: Sendable {
@@ -107,8 +107,7 @@ struct Snapshot: Sendable {
     /// The rows that are not in a block.
     var tail: [UInt8] = []
     var tailFirst: UInt64 = 0
-
-    var id: [UInt8] { key?.id ?? [] }
+    var epoch = 0
 
     func rows(_ block: Block) -> [UInt8]? {
         guard let key else { return nil }
@@ -168,7 +167,7 @@ struct Snapshot: Sendable {
             sentences.append(Sentence(
                 first: first + UInt64(out.u32(at)), count: Int(out.u32(at + 4)), time: out.u32(at + 8), text: text,
                 marks: isWhole ? marks.map { text.range(utf8: Int(out.u32($0)), Int(out.u32($0 + 4))) } : [],
-                generation: id))
+                epoch: epoch))
             at = end + marks.count * 8
         }
         return sentences

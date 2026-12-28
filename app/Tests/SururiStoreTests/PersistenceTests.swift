@@ -135,9 +135,99 @@ import Testing
         #expect(try await texts(store) == [entry(0).text] && !indexHolds(store, entry(1).text))
 
         place.keys.state.withLock { $0.failsCreate = false }
+        // The system may ask the person for each try, so there is one a minute at most.
+        await store.flush()
+        #expect(store.state == .failed)
+        place.clock.set(baseTime + 60)
         await store.flush()
         #expect(store.state == .ready)
         let again = await place.reopen()
         #expect(try await texts(again) == [entry(0).text])
+    }
+
+    /// Two processes on one history, as an update has for a moment.
+    @Test func onlyOneProcessHasTheHistory() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let first = place.store()
+        await add([entry(0)], to: first)
+        let second = place.another()
+        second.start()
+        await add([entry(10)], to: second)
+        #expect(second.state == .taken && second.count == 1)
+        await #expect(throws: StoreError.taken) { try await second.delete(from: 0, through: .max) }
+        await #expect(throws: StoreError.taken) { try await second.deleteAll() }
+        // It suggests what has been typed there, and finds it.
+        #expect(indexHolds(second, entry(10).text))
+        #expect(try await texts(second) == [entry(10).text])
+        await add([entry(1)], to: first)
+        try await first.deleteAll()
+        await add([entry(2)], to: first)
+        await second.flush()
+        #expect(second.state == .taken && first.count == 1)
+
+        // The first one ends.
+        let found = try await all(second)
+        place.running.end()
+        await add([entry(11)], to: second)
+        #expect(second.state == .ready && second.count == 3)
+        #expect(try await texts(second) == [11, 10, 2].map { entry($0).text })
+        #expect([2, 10, 11].allSatisfy { indexHolds(second, entry($0).text) })
+        // The record that was found before has another number now.
+        try await second.delete(found[0])
+        #expect(try await texts(second) == [11, 2].map { entry($0).text })
+        place.running.start(second)
+    }
+
+    @Test func aProcessThatIsAboutToEndIsWaitedFor() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add([entry(0)], to: place.store())
+        let second = place.another()
+        second.start()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(second.state == .loading)
+        place.running.end()
+        await second.flush()
+        #expect(second.state == .ready && second.count == 1)
+        place.running.start(second)
+    }
+
+    /// A failure that says nothing about the files is over at some time.
+    @Test func whatFailedIsTriedAgain() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add((0..<3).map { entry($0) }, to: place.store())
+        place.keys.state.withLock { $0.failsKeys = true }
+        let store = place.store()
+        // So many that they are merged before the history is there.
+        await add((10..<10 + HistoryStore.mergeAt).map { entry($0) }, to: store)
+        #expect(store.state == .failed)
+        place.keys.state.withLock { $0.failsKeys = false }
+        await add([entry(5000)], to: store)
+        #expect(store.state == .failed && store.count == HistoryStore.mergeAt + 1)
+        place.clock.set(baseTime + 60)
+        await add([entry(5001)], to: store)
+        #expect(store.state == .ready && store.count == HistoryStore.mergeAt + 5)
+        #expect([0, 2, 10, 500, 5000, 5001].allSatisfy { indexHolds(store, entry($0).text) })
+        let again = await place.reopen()
+        #expect(again.count == HistoryStore.mergeAt + 5 && again.damaged == 0)
+    }
+
+    /// The person may have refused the key by mistake. Only looking at the history asks again.
+    @Test func aKeyThatWasRefusedIsAskedForAgain() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add([entry(0)], to: place.store())
+        let id = try #require(place.currentID)
+        place.keys.state.withLock { $0.unreadable = [id] }
+        let store = await place.reopen()
+        #expect(store.state == .unreadable)
+        place.keys.state.withLock { $0.unreadable = [] }
+        place.clock.set(baseTime + 60)
+        await add([entry(1)], to: store)
+        #expect(store.state == .unreadable)
+        #expect(try await texts(store) == [entry(1).text, entry(0).text])
+        #expect(store.state == .ready)
     }
 }

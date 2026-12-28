@@ -84,6 +84,8 @@ import Testing
         var store = place.store()
         var model: [Entry] = []
         var number = 0
+        /// What a search has found, perhaps some time ago, and the texts of the records in it.
+        var found: [(sentence: Sentence, texts: Set<String>)] = []
 
         /// The records of each sentence.
         func sentences() -> [Range<Int>] {
@@ -126,13 +128,15 @@ import Testing
                 store.add(rows(more))
                 model += more
             case 10, 11:
-                let all = sentences()
-                guard !all.isEmpty else { break }
-                let pick = Int.random(in: 0..<all.count, using: &random)
-                let found = try await store.search(SearchQuery("", dictionary: dictionary), limit: .max).sentences
-                #expect(found.count == all.count)
-                try await store.delete(found[all.count - 1 - pick])
-                delete { i, _ in all[pick].contains(i) }
+                if found.isEmpty || Int.random(in: 0..<3, using: &random) == 0 {
+                    let expected = sentences().reversed()
+                    let all = try await store.search(SearchQuery("", dictionary: dictionary), limit: .max).sentences
+                    #expect(all.count == expected.count)
+                    found = zip(all, expected).map { ($0, Set(model[$1].map(\.text))) }
+                }
+                guard let (sentence, texts) = found.randomElement(using: &random) else { break }
+                try await store.delete(sentence)
+                delete { _, e in texts.contains(e.text) }
             case 12:
                 let from = baseTime + UInt32.random(in: 0...UInt32(number + 1), using: &random)
                 let through = from + UInt32.random(in: 0...50, using: &random)
@@ -143,19 +147,20 @@ import Testing
                 store.limits = .init(count: limit)
                 await store.flush()
                 let excess = model.count - limit
-                if excess > 0, excess >= 1000 || excess * 100 >= limit { delete { i, _ in i < excess } }
+                delete { i, _ in i < excess }
                 store.limits = .init()
             case 14:
                 await store.flush()
                 store = place.store()
+                found = []
             default:
                 await store.flush()
                 #expect(store.count == model.count && store.damaged == 0 && store.state == .ready)
             }
         }
         await store.flush()
-        let again = await place.reopen()
-        for store in [store, again] {
+        for isAgain in [false, true] {
+            if isAgain { store = await place.reopen() }
             let found = try await all(store)
             let expected = sentences().reversed()
             #expect(found.map(\.count) == expected.map(\.count))

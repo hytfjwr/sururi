@@ -86,6 +86,121 @@ import Testing
         try await check(place, lost: 1)
     }
 
+    /// The entries of a journal: where each starts and ends.
+    private func places(_ journal: Data) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var at = Format.journalHeader
+        while let end = JournalEntry.end(journal, at: at) {
+            out.append(at..<end)
+            at = end
+        }
+        return out
+    }
+
+    /// The entries behind a damaged length are not lost, wherever it points.
+    @Test func aDamagedLengthInTheJournal() async throws {
+        let some = (0..<30).map { entry($0) }
+        for (byte, bit) in [(0, 0x01), (0, 0x40), (1, 0x01), (1, 0x80), (2, 0x01), (3, 0x80)] as [(Int, UInt8)] {
+            for damaged in [[0], [7], [7, 8], [3, 12, 28], [29]] {
+                let place = Place()
+                defer { place.remove() }
+                await add(some, to: place.store())
+                var data = try Data(contentsOf: place.journal)
+                let places = places(data)
+                #expect(places.count == 30)
+                for i in damaged { data[places[i].lowerBound + byte] ^= bit }
+                try data.write(to: place.journal)
+
+                let store = await place.reopen()
+                let left = some.indices.filter { !damaged.contains($0) }.map { some[$0].text }
+                #expect(try await texts(store) == left.reversed(), "byte \(byte), entries \(damaged)")
+                // A length at the very end that goes too far cannot be told from a torn write.
+                #expect(store.damaged == damaged.count || damaged == [29] && store.damaged == 0)
+                await add([entry(500)], to: store)
+                let again = await place.reopen()
+                #expect(try await texts(again) == [entry(500).text] + left.reversed() && again.damaged <= 1)
+            }
+        }
+    }
+
+    /// A part of the journal is overwritten, as with a bad place on the disk.
+    @Test func manyEntriesInARow() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let some = (0..<200).map { entry($0) }
+        await add(some, to: place.store())
+        var data = try Data(contentsOf: place.journal)
+        let places = places(data)
+        let hole = places[50].lowerBound + 10..<places[90].lowerBound + 10
+        data.replaceSubrange(hole, with: Data(count: hole.count))
+        try data.write(to: place.journal)
+        let store = await place.reopen()
+        #expect(store.count == 159 && store.damaged == 41)
+        #expect(try await texts(store) == (some[..<50] + some[91...]).reversed().map(\.text))
+    }
+
+    /// Everything that makes the record in front of one unreadable cuts the sentence there.
+    @Test func aSentenceDoesNotGoOnFromWhatIsLost() async throws {
+        let place = Place()
+        defer { place.remove() }
+        var some = (0..<4).map { entry($0) }
+        for i in 1..<4 { some[i].continues = true }
+        await add(some, to: place.store())
+        try flip(place.journal, at: places(try Data(contentsOf: place.journal))[1].lowerBound)
+        let store = await place.reopen()
+        #expect(try await texts(store) == [some[2].text + some[3].text, some[0].text])
+    }
+
+    /// The number that the journal starts with is not sealed.
+    @Test(arguments: [0, 1, 3, 7])
+    func aDamagedNumberInTheJournal(byte: Int) async throws {
+        let place = try await filled()
+        defer { place.remove() }
+        try flip(place.journal, at: Format.historyHeader + byte)
+        try await check(place, lost: 0)
+    }
+
+    /// A bad place on the disk takes the start of the journal and some entries with it.
+    @Test(arguments: [0, 20, 24, 32])
+    func aHoleAtTheStartOfTheJournal(from: Int) async throws {
+        let place = try await filled()
+        defer { place.remove() }
+        var data = try Data(contentsOf: place.journal)
+        let places = places(data)
+        #expect(places.count > 3)
+        data.replaceSubrange(from..<places[2].lowerBound + 9, with: Data(count: places[2].lowerBound + 9 - from))
+        try data.write(to: place.journal)
+        let damaged = from < Format.journalHeader ? 4 : 3
+        try await check(place, lost: 3, damaged: damaged...damaged)
+    }
+
+    /// Without entries nothing is lost with the start of the journal.
+    @Test(arguments: [0, 10, 24, 31])
+    func anEmptyJournalWithADamagedStart(byte: Int) async throws {
+        let place = try await filled()
+        defer { place.remove() }
+        let inBlocks = try place.frames().dropFirst().reduce(0) { $0 + $1.records }
+        try (try Data(contentsOf: place.journal)).prefix(Format.journalHeader).write(to: place.journal)
+        try flip(place.journal, at: byte)
+        let store = await place.reopen()
+        #expect(store.state == .ready && store.count == inBlocks && store.damaged <= 1)
+        await add([entry(5000)], to: store)
+        #expect(await place.reopen().count == inBlocks + 1)
+    }
+
+    @Test func aHistoryThatIsCutWhileItIsUsed() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add(entries, to: store)
+        let frames = try place.frames()
+        #expect(truncate(place.history.path, off_t(frames[2].offset + 100)) == 0)
+        let found = try await texts(store)
+        #expect(found.count < entries.count && found.count >= frames[1].records)
+        // What cannot be read now must not be left out for good.
+        await #expect(throws: StoreError.failed) { try await store.delete(from: baseTime, through: baseTime) }
+    }
+
     @Test func swappedBlocks() async throws {
         let place = try await filled()
         defer { place.remove() }
@@ -128,7 +243,18 @@ import Testing
         }
     }
 
-    @Test(arguments: ["key gone", "key unreadable", "history magic", "journal magic", "current", "history gone"])
+    /// The start of a file is not sealed, but what follows is, and that can still be read.
+    @Test(arguments: [0, 7, 8, 23])
+    func aFlippedByteAtTheStart(byte: Int) async throws {
+        for which in ["history", "journal"] {
+            let place = try await filled()
+            defer { place.remove() }
+            try flip(which == "history" ? place.history : place.journal, at: byte)
+            try await check(place, lost: 0)
+        }
+    }
+
+    @Test(arguments: ["key gone", "key unreadable", "another history", "another journal", "current", "history gone"])
     func whatCannotBeOpenedIsLeftAlone(_ how: String) async throws {
         let place = Place()
         defer { place.remove() }
@@ -136,8 +262,8 @@ import Testing
         switch how {
         case "key gone": try place.keys.remove(try #require(place.currentID))
         case "key unreadable": place.keys.state.withLock { $0.unreadable = Set($0.keys.map(\.id)) }
-        case "history magic": try flip(place.history, at: 0)
-        case "journal magic": try flip(place.journal, at: 0)
+        case "another history": try Data(count: 5000).write(to: place.history)
+        case "another journal": try Data(count: 5000).write(to: place.journal)
         case "current": try Data("nothing".utf8).write(to: place.directory.appending(path: "current"))
         default: try FileManager.default.removeItem(at: place.history)
         }

@@ -7,16 +7,16 @@ extension Generation {
     /// entries and holes in the numbering that were met.
     static func load(_ root: URL, key: DataKey, into index: inout IndexBuilder) throws -> (Generation, damaged: Int) {
         let directory = directory(root, key.id)
-        guard let data = try Files.map(historyURL(directory)), data.starts(with: Format.historyMagic + key.id) else {
-            throw StoreError.unreadable
-        }
+        guard let data = try Files.map(historyURL(directory)) else { throw StoreError.unreadable }
         let journalData = try Files.map(journalURL(directory)) ?? Data()
-        if journalData.count >= Format.historyHeader, !journalData.starts(with: Format.journalMagic + key.id) {
-            throw StoreError.unreadable
-        }
 
         let scanned = Frame.scan(data, key)
         var damaged = scanned.skipped
+        // What is sealed names the format and the key too, so a damaged start says nothing about it.
+        if !data.starts(with: Format.historyMagic + key.id) {
+            guard scanned.frames.contains(where: { $0.open(data, key) != nil }) else { throw StoreError.unreadable }
+            damaged += 1
+        }
         var frames = scanned.frames
         var dictionary: [UInt8]?
         if frames.first?.kind == .dictionary { dictionary = frames.removeFirst().open(data, key) }
@@ -76,50 +76,56 @@ extension Generation {
     }
 
     /// Reads the journal and, where the file does not match what was taken from it, writes it anew.
-    /// `first` is where the file says that it starts.
+    /// `first` is the number that its first entry has.
     private mutating func loadJournal(_ data: Data, end: UInt64) throws -> (damaged: Int, first: UInt64?) {
         guard data.count >= Format.journalHeader else {
             try replaceJournal([], first: end)
             return (1, nil)
         }
-        var damaged = 0
-        let first = Format.u64(data, Format.historyHeader)
-        guard first < Format.maxNumber else { throw StoreError.unreadable }
+        var at = Format.journalHeader
+        // The start is not sealed, so it may be wrong. The first number is nearly always the one
+        // behind the last block.
+        let stated = Format.u64(data, Format.historyHeader)
+        let isWhole = data.starts(with: Format.journalMagic + key.id) && stated < Format.maxNumber
+        let read = [stated, end].filter { $0 < Format.maxNumber }.compactMap { number in
+            JournalEntry.next(data, from: at, key, number: number).map { (at: $0.start, number: number) }
+        }.min { $0.at < $1.at }
+        if read == nil, !isWhole, data.count > at { throw StoreError.unreadable }
+        let first = read?.number ?? (isWhole ? stated : end)
+        /// The file holds something that is not taken over.
+        var stale = !isWhole || first != stated
+        var damaged = stale ? 1 : 0
 
         var rows: [UInt8] = []
         var count = 0
         var number = first
         var firstKept: UInt64?
-        var at = Format.journalHeader
-        /// The file holds something that is not taken over.
-        var stale = false
-        var broken = false
-        while at + 4 <= data.count {
-            let length = Int(Format.u32(data, at))
-            guard length >= Format.sealOverhead, length <= Format.maxEntry, at + 4 + length <= data.count else { break }
-            let base = data.startIndex + at + 4
-            var row = Format.open(data[base..<base + length], key, authenticating: Format.entryAAD(key, number))
-            at += 4 + length
-            defer { number += 1 }
+        while at < data.count {
+            guard let entry = JournalEntry.next(data, from: at, key, number: number) else {
+                stale = true
+                // Nothing more can be read. What does not even have a length is a torn write.
+                while let next = JournalEntry.end(data, at: at) {
+                    if number >= end { damaged += 1 }
+                    (at, number) = (next, number + 1)
+                }
+                break
+            }
+            if entry.start > at { stale = true }
+            // What is in a block already is not lost.
+            let lost = entry.number > max(number, end) ? Int(entry.number - max(number, end)) : 0
+            damaged += lost
+            (at, number) = (entry.end, entry.number + 1)
             // Already in a block: the journal was not replaced after writing it.
-            if number < end {
+            if entry.number < end {
                 stale = true
                 continue
             }
-            if let bytes = row, (try? HistoryRows.count(bytes)) != 1 { row = nil }
-            guard var bytes = row else {
-                damaged += 1
-                stale = true
-                broken = true
-                continue
-            }
-            if broken { bytes[Rows.flagsAt] &= ~Rows.continues }
-            broken = false
-            if firstKept == nil { firstKept = number }
-            rows += bytes
+            var row = entry.row
+            if lost > 0 { row[Rows.flagsAt] &= ~Rows.continues }
+            if firstKept == nil { firstKept = entry.number }
+            rows += row
             count += 1
         }
-        if at < data.count { stale = true }
 
         if stale || (count == 0 && first < end) {
             try replaceJournal(rows, first: max(end, firstKept ?? number))

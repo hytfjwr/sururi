@@ -6,6 +6,28 @@ public enum StoreError: Error, Equatable {
     case unreadable
     /// Something went wrong that says nothing about the files, or a system call failed.
     case failed
+    /// Another process has the history.
+    case taken
+}
+
+/// Keeps other processes away from the history for as long as it exists.
+final class Lock {
+    private let descriptor: Int32
+
+    /// Waits up to `patience` seconds for the one that has it. The lock is on the directory itself,
+    /// which stays when everything in it is deleted.
+    init(_ directory: URL, patience: Double) throws {
+        descriptor = open(directory.path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw StoreError.failed }
+        let end = ContinuousClock.now + .seconds(patience)
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK || errno == EINTR else { throw StoreError.failed }
+            guard ContinuousClock.now < end else { throw StoreError.taken }
+            usleep(20_000)
+        }
+    }
+
+    deinit { if descriptor >= 0 { close(descriptor) } }
 }
 
 /// An open file that is closed when it is let go.
@@ -15,14 +37,11 @@ final class File {
     /// Opens for appending, creating the file for its owner alone. `truncate` empties it first.
     init(_ url: URL, truncate: Bool = false) throws {
         descriptor = open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | (truncate ? O_TRUNC : 0), 0o600)
-        guard descriptor >= 0 else { throw StoreError.failed }
-        guard fchmod(descriptor, 0o600) == 0 else {
-            close(descriptor)
-            throw StoreError.failed
-        }
+        guard descriptor >= 0, fchmod(descriptor, 0o600) == 0 else { throw StoreError.failed }
     }
 
-    deinit { close(descriptor) }
+    // It also runs when the initializer has thrown.
+    deinit { if descriptor >= 0 { close(descriptor) } }
 
     func write(_ bytes: [UInt8]) throws {
         try bytes.withUnsafeBytes { buffer in
@@ -80,6 +99,12 @@ enum Files {
         guard rename(temporary.path, url.path) == 0 else { throw StoreError.failed }
         syncDirectory(url.deletingLastPathComponent())
         return file
+    }
+
+    /// Removes a file, if it is there.
+    static func remove(_ url: URL) throws {
+        guard unlink(url.path) == 0 || errno == ENOENT else { throw StoreError.failed }
+        syncDirectory(url.deletingLastPathComponent())
     }
 
     /// The bytes of a file, mapped into memory. Nil if there is no file.

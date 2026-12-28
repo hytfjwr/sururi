@@ -67,7 +67,7 @@ final class HistoryPane: SettingsPane {
         ])
         if idle { spinner.stopAnimation(nil) } else { spinner.startAnimation(nil) }
 
-        let text = HistoryRules.trouble(store.state, damaged: store.damaged)
+        let text = HistoryRules.trouble(store.state, damaged: store.damaged, hasLeftovers: store.hasLeftovers)
         // The name of the button stays on one line.
         trouble.stringValue = text?.replacingOccurrences(of: "すべて…", with: "す\u{2060}べ\u{2060}て\u{2060}…") ?? ""
         trouble.isHidden = text == nil
