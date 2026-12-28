@@ -137,7 +137,8 @@ final class CandidateView: NSView {
             }
             draw(texts[i], main, at: NSPoint(x: Metrics.text, y: frame.midY + Self.kanjiDrop * Self.textFont.pointSize), context)
             if let tag = row.tag, let line = Self.tags[tag] {
-                let color = !isSelected && tag == .correction ? NSColor.systemOrange : faint
+                // The word tells the mark. The colour only helps to find it.
+                let color = tag != .correction ? faint : isSelected ? main : Contrast.text(.systemOrange)
                 draw(line, color, at: NSPoint(x: right - line.width, y: frame.midY + Self.kanjiDrop * Self.tagFont.pointSize), context)
             }
         }

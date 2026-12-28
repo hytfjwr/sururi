@@ -34,7 +34,7 @@ final class SentenceCell: NSView {
         let selected = NSColor.alternateSelectedControlTextColor
         let color = content.isSelected ? selected : .labelColor
         let faint = content.isSelected ? selected.withAlphaComponent(0.8) : .secondaryLabelColor
-        let mark = content.isSelected ? selected : .controlAccentColor
+        let mark = content.isSelected ? selected : Contrast.text(.controlAccentColor)
         let baseline = TextLine.baseline(bounds.midY, RowText.font)
 
         let date = TextLine(content.date, Self.dateFont, faint)
