@@ -8,13 +8,13 @@
 // Nothing is put on the screen, and nothing that belongs to an installed Sururi is touched.
 //
 // What is not real: the sheet of paper, the line with the keys and the captions are drawn around it
-// (Stage.swift), and the windows have a plain colour behind them instead of the blur of the system. The
-// speed of the keys comes from the script.
+// (Stage.swift), and so are the shadows of the windows. The speed of the keys comes from the script.
 //
 // It writes, for the languages ja and en and the looks light and dark:
 //
 //   demo-<language>-<look>.png    the animation, as an animated PNG
 //   still-<language>-<look>.png   one frame of it, for people who want nothing to move
+//   history-<look>.png            the window of the history by itself, for the site
 //   demo.json                     what happened at each key
 //
 // The form of demo.json. Texts are those that were shown, and times are in milliseconds. What is said to
