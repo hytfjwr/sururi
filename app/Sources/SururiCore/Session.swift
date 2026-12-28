@@ -1,3 +1,5 @@
+import Foundation
+
 /// One input context: it takes keys and says what to show and what to commit. It lives on the main
 /// thread. It reads no file and no clock of its own.
 public final class Session {
@@ -21,6 +23,12 @@ public final class Session {
         }
     }
     public var settings = Settings()
+    /// Says which day and hour it is where the person is.
+    public var calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        return calendar
+    }()
     public private(set) var mode = InputMode.hiragana
     /// A password field: nothing is suggested or recorded.
     public var isPrivate = false {

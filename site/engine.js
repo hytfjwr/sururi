@@ -167,6 +167,25 @@ function fullOnes(codes, english) {
   return full
 }
 
+/// How many days it is from today to the day that a word speaks of.
+const DAYS = {
+  きょう: 0, ほんじつ: 0, ひづけ: 0, あした: 1, あす: 1, みょうにち: 1, あさって: 2, しあさって: 3,
+  きのう: -1, さくじつ: -1, おととい: -2, いっさくじつ: -2,
+}
+
+/// The date or the time that such a word stands for, in figures.
+function figures(word, now) {
+  const at = new Date(now * 1000)
+  if (word === 'いま' || word === 'じこく') {
+    const minute = at.getMinutes()
+    return [`${at.getHours()}:${minute < 10 ? 0 : ''}${minute}`, `${at.getHours()}時${minute}分`]
+  }
+  if (!Object.hasOwn(DAYS, word)) return []
+  at.setDate(at.getDate() + DAYS[word])
+  const month = at.getMonth() + 1, day = at.getDate()
+  return [`${at.getFullYear()}/${month}/${day}`, `${month}月${day}日（${'日月火水木金土'[at.getDay()]}）`]
+}
+
 /// What has been typed, with the cursor always at its end.
 export class Line {
   constructor(engine) {
@@ -329,6 +348,8 @@ export class Line {
         + this.engine.kana(codes.slice(head, end))
       const other = this.other(typed, units, p, codes)
       if (other && !list.includes(other)) list.splice(Math.min(2, list.length), 0, other)
+      const [word, tail] = [codes.slice(p.start, head), codes.slice(head, end)].map(c => this.engine.kana(c))
+      list.splice(2, 0, ...figures(word, this.now).map(t => t + tail).filter(t => !list.includes(t)))
       if (!list.includes(asTyped)) list.splice(Math.min(8, list.length), 0, asTyped)
       const own = units.filter((_, i) => { const at = units.slice(0, i).reduce((n, u) => n + u.codes.length, 0); return at >= p.start && at < end })
       return { from: starts[p.start], to: starts[end], start: p.start, length: p.length,
