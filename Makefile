@@ -13,6 +13,7 @@
 
 # release or debug. With debug, a debugger can attach to the running input method.
 CONFIG ?= release
+# VERSION is only for a release that is being made; otherwise the app gets the version of the last one.
 # Where to install, and the certificate to sign with. Without one, the first certificate for
 # development is taken, and if there is none the signature is ad hoc.
 INSTALL_DIR ?= $(HOME)/Library/Input Methods
