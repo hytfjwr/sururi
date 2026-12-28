@@ -1,0 +1,61 @@
+/// Names of people and places in letters, such as Tanaka and Tokyo. They are words only when they are
+/// typed with a capital: the keys of tanaka are those of たなか.
+namespace tools.names
+
+/// Names that cost more in mozc's data are too rare.
+const COST_MAX: i32 = 4950
+const READING_MIN: u64 = 2
+const READING_MAX: u64 = 7
+/// What a name costs in letters, at least, and how much of its own cost is added to that.
+const COST: i32 = 5000
+const SHARE: i32 = 60
+
+/// The features of a name start with one of these.
+const KINDS: [str; 3] = ["名詞,固有名詞,人名,姓", "名詞,固有名詞,人名,名", "名詞,固有名詞,地域,一般"]
+
+/// Whether a surface is all kanji, with the kana that place names have among them. Others, such as
+/// アメリカ, are not written like this in letters.
+priv fn is_native(surface: [u8]) -> bool {
+    let i: u64 = 0
+    while i < surface.len() {
+        let (c, next) = tools.source.char_at(surface, i)
+        let kanji = (c >= 0x4E00 && c <= 0x9FFF) || c == 0x3005 || c == 0x30F6 || c == 0x30B1 || c == 0x306E || c == 0x30CE
+        if !kanji { return false }
+        i = next
+    }
+    true
+}
+
+/// Adds the common names among the words of a lexicon and returns how many ways to write them there
+/// are. `features` has a name for each id, `romaji` is the section of `base.romaji`, and `id` the part
+/// of speech of English words.
+pub fn add(mut x: tools.words.Lexicon, features: Vec<str>, romaji: [u8], id: u16) -> u64 fails { tools.source.Bad } {
+    let named: Vec<bool> = []
+    for f in features {
+        let is_name = false
+        for kind in KINDS { is_name = is_name || f.starts_with(kind) }
+        named.push(is_name)
+    }
+    let readings: Vec<Vec<u8>> = []
+    let costs: std.Map<Vec<u8>, i32> = std.Map.new()
+    for i in 0..x.list.len() {
+        let e = x.list[i]
+        if e.lid != e.rid || !named[e.lid.to_u64()] || e.cost > COST_MAX || e.flags != 0 { continue }
+        let key = x.key(i)
+        if key.len() < READING_MIN || key.len() > READING_MAX || !is_native(x.surface(i)) { continue }
+        let known = costs.get(key.to_vec()) ?? -1
+        if known < 0 { readings.push(key.to_vec()) }
+        if known < 0 || e.cost < known { let _ = costs.insert(key.to_vec(), e.cost) }
+    }
+    let before = x.list.len()
+    let seen: std.Set<Vec<u8>> = std.Set.new()
+    for reading in readings {
+        let cost = COST + (costs.get(reading.clone()) ?? 0) * SHARE / 100
+        for way in 0..tools.letters.WAYS {
+            let name = tools.letters.name(romaji, 0, reading, way)
+            if name.len() < 3 || !seen.insert(name.clone()) { continue }
+            x.add(name, name, id, id, cost, base.dic.NAME | base.dic.NO_PREDICT)?
+        }
+    }
+    x.list.len() - before
+}

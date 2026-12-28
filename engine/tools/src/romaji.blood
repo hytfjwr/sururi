@@ -123,6 +123,8 @@ priv fn flush(t: Table, keys: str, depth: u64) -> Vec<u8> fails { tools.source.B
     while used > 0 {
         let head: str = keys[0..used]
         if t.by_keys.lookup(head) is .Some(i) {
+            // The first of the ww in www is no っ when nothing follows.
+            if used == keys.len() && !t.rules[i].pending.is_empty() { return raw(keys) }
             let out: Vec<u8> = []
             extend(mut out, t.rules[i].codes)
             let rest = t.rules[i].pending.clone()

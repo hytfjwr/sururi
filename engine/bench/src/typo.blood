@@ -84,63 +84,7 @@ fn best_word(x: base.dic.Dic, d: [u8], key: [u8]) -> Option<Word> {
 
 /// The keys a person presses for a reading. Some write し as si, others as shi.
 pub fn spell(x: base.dic.Dic, d: [u8], key: [u8], hepburn: bool) -> Vec<u8> {
-    let out: Vec<u8> = []
-    let i: u64 = 0
-    while i < key.len() {
-        if key[i] < base.kana.KANA_FIRST {
-            out.push(key[i])
-            i += 1
-            continue
-        }
-        let c = base.kana.to_char(key[i])
-        let next = if i + 1 < key.len() { base.kana.to_char(key[i + 1]) } else { 0 }
-        i += 1
-        if c == 0x3063 && next >= 0x80 {
-            // っ doubles the consonant of the next kana.
-            let s = base.romaji.spelling(d, x.romaji, key[i])
-            let first = s.codes.to_u8()
-            if hepburn { first = match next { 0x3075 => 'f', 0x3061 => 't', 0x3058 => 'j', _ => first } }
-            if s.count > 1 && first != 'n' {
-                out.push(first)
-                continue
-            }
-            out.push_str("xtu")
-            continue
-        }
-        if c == 0x3093 {
-            let follow = if next == 0 { 0 } else if next < 0x80 { next.to_u8() } else { base.romaji.spelling(d, x.romaji, key[i]).codes.to_u8() }
-            let twice = follow == 0 || follow == 'n' || follow == 'y' || follow == 'a' || follow == 'i' || follow == 'u' || follow == 'e' || follow == 'o'
-            out.push_str(if twice { "nn" } else { "n" })
-            continue
-        }
-        let small = match next { 0x3083 => "a", 0x3085 => "u", 0x3087 => "o", _ => "" }
-        let s = base.romaji.spelling(d, x.romaji, key[i - 1])
-        if small != "" && s.count == 2 && (s.codes >> 8).to_u8() == 'i' {
-            i += 1
-            if hepburn && c == 0x3057 { out.push_str("sh") }
-            else if hepburn && c == 0x3061 { out.push_str("ch") }
-            else if hepburn && c == 0x3058 { out.push_str("j") }
-            else {
-                out.push(s.codes.to_u8())
-                out.push('y')
-            }
-            out.push_str(small)
-            continue
-        }
-        let other = if !hepburn { "" } else {
-            match c { 0x3057 => "shi", 0x3061 => "chi", 0x3064 => "tsu", 0x3075 => "fu", 0x3058 => "ji", _ => "" }
-        }
-        if other != "" {
-            out.push_str(other)
-            continue
-        }
-        let codes = s.codes
-        for _ in 0..s.count {
-            out.push(codes.to_u8())
-            codes >>= 8
-        }
-    }
-    out
+    tools.letters.keys(d, x.romaji, key, hepburn)
 }
 
 /// A key next to `k`, or `k` if it is none of the letters.

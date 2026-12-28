@@ -80,6 +80,8 @@ pub const CORRECTED: u16 = 1
 pub const EXTRA: u16 = 2
 /// Never offered before the whole reading is typed.
 pub const NO_PREDICT: u16 = 4
+/// It is one only when it is typed with a capital.
+pub const NAME: u16 = 8
 
 pub const POS_FUNCTIONAL: u32 = 0x1
 pub const POS_NUMBER: u32 = 0x2
@@ -102,6 +104,8 @@ pub const POS_VERB_SUFFIX: u32 = 0x20000
 pub const POS_KA_TA_VERB: u32 = 0x40000
 pub const POS_WA_RENYO_VERB: u32 = 0x80000
 pub const POS_PRONOUN: u32 = 0x100000
+/// It can stand behind a name that nobody has heard of, as は, です, する and さん can.
+pub const POS_FOLLOWS: u32 = 0x200000
 
 /// Limits of the parts of `S_WORDS`, `S_COSTS` and `S_KEY_BEST`, for whoever writes a file.
 pub const WORD_COST_MAX: i32 = 32766

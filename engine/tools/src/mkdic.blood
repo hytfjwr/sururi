@@ -128,6 +128,8 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
     tools.words.hide_unfinished(mut gathered.lexicon, features)
     let japanese = gathered.lexicon.list.len()
     let english = tools.english.add(mut gathered.lexicon, t.english, g.special[0])?
+    let spelling = tools.english.spelling(gathered.lexicon, japanese)
+    let names = tools.names.add(mut gathered.lexicon, features, romaji, g.special[0])?
     let book = tools.book.arrange(gathered.lexicon)
     let keys = tools.book.key_trie(gathered.lexicon, book)
     let surfaces = tools.book.surfaces(gathered.lexicon, book)?
@@ -176,7 +178,7 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
     parts[base.dic.S_BREAK_BITS] = g.breaks.bits.words_le()
     parts[base.dic.S_POS] = pos_section(g)
     parts[base.dic.S_ROMAJI] = romaji
-    parts[base.dic.S_SPELL] = tools.english.spelling(gathered.lexicon, japanese)
+    parts[base.dic.S_SPELL] = spelling
 
     let sizes: Vec<u64> = []
     for p in parts {
@@ -187,6 +189,7 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
         "readings ${keys.order.len()}",
         "words ${book.order.len()}",
         "English words $english",
+        "names in letters $names",
         "key nodes ${keys.labels.len()}",
         "stored surfaces ${surfaces.trie.order.len()}",
         "value nodes ${surfaces.trie.labels.len()}",

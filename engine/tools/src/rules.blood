@@ -21,6 +21,12 @@ const FLAG_BITS: [u32; 21] = [
     base.dic.POS_KA_TA_VERB, base.dic.POS_WA_RENYO_VERB, base.dic.POS_PRONOUN,
 ]
 
+/// The features of `base.dic.POS_FOLLOWS` start with one of these.
+const FOLLOWERS: [str; 7] = [
+    "助詞,", "助動詞,*,*,*,特殊・ダ,", "助動詞,*,*,*,特殊・デス,", "助動詞,*,*,*,形容詞・イ段,", "動詞,自立,*,*,サ変・スル,",
+    "名詞,接尾,人名,", "記号,",
+]
+
 priv fn refuse(what: str) -> tools.source.Bad {
     tools.source.Bad { what: what.clone() }
 }
@@ -94,6 +100,11 @@ pub fn pos_flags(r: PosRules, features: Vec<str>) -> Vec<u32> fails { tools.sour
             if r.is_at(rule, features[id]) {
                 flags[id] = flags[id] | FLAG_BITS[f]
             }
+        }
+    }
+    for id in 0..features.len() {
+        for start in FOLLOWERS {
+            if features[id].starts_with(start) { flags[id] = flags[id] | base.dic.POS_FOLLOWS }
         }
     }
     flags

@@ -1,11 +1,13 @@
 /// `readings <mozc data> words <count>` prints the readings of the most common words of mozc's data,
-/// and `readings <mozc data> phrases <count>` sentences put together from them. They are the same
-/// every time, and all Japanese, so none of them may turn into English words when they are typed.
+/// `readings <mozc data> names <count>` those of the most common names of people and places, and
+/// `readings <mozc data> phrases <count>` sentences put together from them. They are the same every
+/// time, and all Japanese, so none of them may turn into English words when they are typed.
 namespace bench.readings
 
 const NOUN: u8 = 1
 const VERB: u8 = 2
 const ADJECTIVE: u8 = 3
+const NAME: u8 = 4
 
 /// Where a reading is in the text, and what it costs.
 @derive(Copy)
@@ -36,6 +38,7 @@ fn Rng.below(mut r: Rng, n: u64) -> u64 {
 /// What a part of speech is good for.
 fn kind_of(feature: str) -> u8 {
     if feature.starts_with("名詞,一般") || feature == "名詞,サ変接続,*,*,*,*,*" { return NOUN }
+    if feature.starts_with("名詞,固有名詞,人名,姓") || feature.starts_with("名詞,固有名詞,地域") { return NAME }
     if !feature.contains(",基本形") { return 0 }
     if feature.starts_with("動詞,自立") { return VERB }
     if feature.starts_with("形容詞,自立") { ADJECTIVE } else { 0 }
@@ -50,6 +53,17 @@ fn is_hiragana(text: [u8]) -> bool {
     }
     // One kana alone tells nothing.
     text.len() > 3
+}
+
+/// Whether a surface is all kanji, as names from other countries are not.
+fn is_kanji(text: [u8]) -> bool {
+    let i: u64 = 0
+    while i < text.len() {
+        let (c, next) = tools.source.char_at(text, i)
+        if c < 0x4E00 || c > 0x9FFF { return false }
+        i = next
+    }
+    true
 }
 
 /// The entries of one kind, or of all, each reading once and the cheapest first.
@@ -95,9 +109,12 @@ fn load(folder: str) -> (Vec<u8>, Vec<Entry>) needs { std.sys.Fs } fails { std.s
             let f = tools.source.tab_fields(line)
             if f.len() < 5 || !is_hiragana(line[f[0].from..f[0].to]) { continue }
             let id = tools.source.number(line[f[1].from..f[1].to]) ?? 0
+            let kind = kinds[id.to_u64()]
+            // Longer names are put together from others.
+            if kind == NAME && (f[0].to - f[0].from > 15 || !is_kanji(line[f[4].from..f[4].to])) { kind = 0 }
             let cost = tools.source.number(line[f[3].from..f[3].to]) ?? 0
             all.push(Entry {
-                from: (from + f[0].from).to_u32(), to: (from + f[0].to).to_u32(), cost: cost.to_i32(), kind: kinds[id.to_u64()],
+                from: (from + f[0].from).to_u32(), to: (from + f[0].to).to_u32(), cost: cost.to_i32(), kind,
             })
         }
     }
@@ -109,8 +126,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     let (text, all) = load("${args[0]}/dictionary_oss")?
     let count = tools.source.number(std.bytes.of_str(args[2])) ?? 0
     let out: Vec<u8> = []
-    if args[1] == "words" {
-        for e in cheapest(text, all, 0, count.to_u64()) {
+    if args[1] == "words" || args[1] == "names" {
+        for e in cheapest(text, all, if args[1] == "names" { NAME } else { 0 }, count.to_u64()) {
             out.push_bytes(text.view_of()[e.from.to_u64()..e.to.to_u64()])
             out.push('\n')
         }

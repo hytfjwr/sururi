@@ -15,6 +15,7 @@ for name in eval typo noise mix readings; do
 done
 build/readings "$MOZC" words 40000 > "$OUT/words.txt"
 build/readings "$MOZC" phrases 10000 > "$OUT/phrases.txt"
+build/readings "$MOZC" names 1500 > "$OUT/people.txt"
 # Without those like word's.
 cat "$SCOWL/english-words.10" "$SCOWL/english-words.20" | grep -v "'" > "$OUT/english.txt"
 
@@ -32,6 +33,9 @@ run tune mix sentences $DATA/mixed-tune.tsv &
 run held mix sentences $DATA/mixed-held.tsv &
 run names mix pairs engine/tools/english.tsv $DATA/mixed-frames.txt &
 run english mix pairs "$OUT/english.txt" $DATA/mixed-frames.txt &
+run unknown mix pairs $DATA/mixed-unknown.txt $DATA/mixed-frames.txt &
+run people mix people "$OUT/people.txt" $DATA/mixed-frames.txt &
+run learned mix learned "$OUT/phrases.txt" $DATA/mixed-frames.txt &
 run japanese-words mix japanese "$OUT/words.txt" &
 run japanese-phrases mix japanese "$OUT/phrases.txt" &
 run typing mix typing $DATA/mixed-tune.tsv &
@@ -72,11 +76,15 @@ line "  names and words of the own list in 14 sentences" names "others: " least 
 line "  the same, those that make kana as well" names "kana as well: "
 line "  common English words in 14 sentences" english "others: " least 95
 line "  the same, those that make kana as well" english "kana as well: "
+line "  names that the dictionary does not have, such as zoxide" unknown "others: "
+line "  1,500 Japanese names in letters with a capital" people "; all: "
+line "  words that make kana as well, once they were chosen" learned "as before: "
 echo "Japanese that turned into letters:"
 line "  40,000 common words" japanese-words "turned into letters: " most 0.5
 line "  10,000 sentences" japanese-phrases "turned into letters: " most 0.5
 line "  the same, for a moment while typing" japanese-phrases "keys, "
 line "  with one kana missing in the middle" middle "middle: "
+line "  10,000 sentences, once 24 words were chosen as letters" learned "into letters: "
 echo "Not yet as in the end, more than 2 keys in front of the cursor:"
 line "  keys of the first sentences" typing "more than 2: "
 exit $missed

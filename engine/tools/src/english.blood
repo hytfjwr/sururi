@@ -94,9 +94,16 @@ pub fn add(mut x: tools.words.Lexicon, t: Texts, id: u16) -> u64 fails { tools.s
     x.list.len() - before
 }
 
-/// Leaves out possessives, letters with accents, and single letters.
+/// Leaves out possessives, letters with accents, single letters, and drawn-out sounds such as aaa.
 priv fn usual(w: [u8]) -> bool {
-    is_word(w) && w.len() > 1 && !w.ends_with(b"'s") && !w.ends_with(b"s'")
+    is_word(w) && w.len() > 1 && !w.ends_with(b"'s") && !w.ends_with(b"s'") && !(w.len() > 2 && is_one_letter(w))
+}
+
+priv fn is_one_letter(w: [u8]) -> bool {
+    for c in w {
+        if base.spell.fold(c) != base.spell.fold(w[0]) { return false }
+    }
+    true
 }
 
 /// Shares of the table that come from three, two and one letters, and from nothing at all.

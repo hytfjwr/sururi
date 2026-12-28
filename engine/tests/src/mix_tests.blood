@@ -107,40 +107,75 @@ test "no kana is made of keys on both sides of the cursor" {
 
 test "one n is enough in front of an English word" {
     let d = tests.small.dic()?
-    assert split(d, "saisiniphoneha") == "さいし[n][iPhone]は" || split(d, "saisiniphoneha") == "さいしん[iPhone]は"
+    assert split(d, "saisiniphoneha") == "さいしん[iPhone]は"
     assert split(d, "saisinnapiha") == "さいしん[API]は"
     assert split(d, "saisingithub") == "さいしん[GitHub]"
 }
 
 test "capitals are English, and stay as they were typed" {
     let d = tests.small.dic()?
-    assert split(d, "Kore") == "[Kore]" || split(d, "Kore") == "[K]おれ"
+    assert split(d, "Kore") == "[Kore]" && split(d, "KOREha") == "[KORE]は"
     assert split(d, "RUSTha") == "[RUST]は" && split(d, "Rustha") == "[Rust]は" && split(d, "rustha") == "[Rust]は"
     assert split(d, "konoAPIha") == "この[API]は"
-    assert split(d, "SururiGa") != "するりが"
+    assert split(d, "SururiGa") == "[SururiGa]"
+}
+
+test "a name with a capital stays in one piece" {
+    let d = tests.small.dic()?
+    // These are in the dictionary, since たなか is, but only with a capital.
+    assert split(d, "Tanaka") == "[Tanaka]" && split(d, "Tanakaha") == "[Tanaka]は" && split(d, "konoTanakani") == "この[Tanaka]に"
+    assert split(d, "tanaka") == "たなか" && split(d, "tanakaha") == "たなかは"
+    // Nobody knows this one. No other word than a particle stands behind the start of a name.
+    assert split(d, "Tonakaha") == "[Tonaka]は" && ended(d, "Tonaka") == "[Tonaka]"
+    // A letter can stand in front of a word, unless they make a kana together.
+    assert split(d, "Tkami") == "[T]かみ" && split(d, "Tkamiha") == "[T]かみは"
+}
+
+test "a single capital letter with a particle" {
+    let d = tests.small.dic()?
+    for c in ["A", "B", "E", "K", "N", "S", "T", "X"] {
+        for (keys, kana) in [("ha", "は"), ("wo", "を"), ("no", "の"), ("ni", "に"), ("de", "で"), ("desu", "です")] {
+            assert split(d, "$c$keys") == "[$c]$kana" && split(d, "kono$c$keys") == "この[$c]$kana"
+        }
+    }
+}
+
+test "it costs more to leave a word in the middle of a kana" {
+    let d = tests.small.dic()?
+    let strict = conv.mix.Weights { torn: 30000, ..conv.mix.WEIGHTS }
+    // ra is a kana, but rka is none.
+    for (keys, usual, torn) in [("errorari", "[error]あり", true), ("errorkami", "[error]かみ", false)] {
+        let out: Vec<u8> = []
+        conv.mix.run(base.dic.open(d), d, [], [], conv.past.Past.new(NOW), typed(keys, false, true), 0, strict, mut out)
+        assert split(d, keys) == usual && (show(out) != usual) == torn
+    }
 }
 
 test "words that the dictionary does not have" {
     let d = tests.small.dic()?
     assert split(d, "xyzzyha") == "[xyzzy]は"
+    // Until it is clear that they belong together, the letters stand alone.
+    assert ended(d, "mozc") == "[mozc]" && split(d, "mozcha") == "[mozc]は" && ended(d, "konomozc") == "この[mozc]"
+    // Laughing, and a sound that is drawn out.
+    assert ended(d, "www") == "[www]" && split(d, "kamiaaaa") == "かみああああ"
     assert split(d, "Blooddekaite") == "[Blood]でかいて"
 }
 
 test "marks and digits belong to the words beside them" {
     let d = tests.small.dic()?
-    assert split(d, "api.test.") == "[api][.][test]。" || split(d, "api.test.") == "[api.][test]。"
+    assert split(d, "api.test.") == "[api.][test]。"
     assert split(d, "ec2ha") == "[EC2]は"
     assert split(d, "10.5no") == "10.5の" && split(d, "2026/12/28ha") == "2026/12/28は"
     assert split(d, "kore,") == "これ、" && split(d, "kore.") == "これ。"
     // While it is typed, a hyphen behind letters is one.
-    assert split(d, "wi-") == "[wi][-]" || split(d, "wi-") == "[wi-]"
+    assert split(d, "wi-") == "[wi-]"
     assert split(d, "wi-fi") == "[Wi-Fi]"
 }
 
 test "keys that stay are never kana" {
     let d = tests.small.dic()?
     assert split(d, "'n'o'd'e") == "[node]"
-    assert split(d, "'k'a") == "[ka]" || split(d, "'k'a") == "[k][a]"
+    assert split(d, "'k'a") == "[ka]"
     // Without looking for English words, only these are letters.
     assert show(split_with(d, [], typed("rusutoha'R'u's't", false, false))) == "るすとは[Rust]"
     assert show(split_with(d, [], typed("rust", false, false))) == "る[s]<t>"
@@ -156,6 +191,9 @@ test "what the person has written before counts" {
     let past = tests.small.index(w)
     assert show(split_with(d, past, typed("node", true, true))) == "[node]"
     assert show(split_with(d, past, typed("sururiwo", false, true))) == "[Sururi]を"
+    // Only alone, and where nothing else fits: いいので stays what it is.
+    assert show(split_with(d, past, typed("nodewo", false, true))) == "[node]を"
+    assert show(split_with(d, past, typed("iinode", false, true))) == "いいので"
     // And the other way round, when that is the newer habit.
     for i in 0..4u32 {
         tests.small.seg(mut w, "ので", "ので", "ので", "ので")

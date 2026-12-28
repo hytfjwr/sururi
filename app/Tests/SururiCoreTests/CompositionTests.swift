@@ -20,7 +20,7 @@ import Testing
         ("sh<bs>", "ｓ"), ("sh<bs><bs>", ""), ("kak<bs>", "か"), ("kya<bs>", "き"), ("nka<bs>", "ん"),
         ("kka<bs>", "っ"), ("kya<bs><bs>", ""), ("aiu<left><bs>", "あう"), ("aiu<home><del>", "いう"),
         ("aiu<left><left>e", "あえいう"), ("aiu<home>ka<end>o", "かあいうお"), ("kya<left><del>", "き"),
-        ("kya<left><bs>", "ゃ"), ("k<left>ki", "きk"), ("k<left><right>a", "か"), ("aiu<left><right>e", "あいうえ"),
+        ("kya<left><bs>", "ゃ"), ("kyouhak<left>ki", "きょうはきk"), ("k<left><right>a", "か"), ("aiu<left><right>e", "あいうえ"),
     ])
     func editing(keys: String, text: String) {
         #expect(shown(keys) == text)
