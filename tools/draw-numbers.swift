@@ -1,6 +1,6 @@
 // Draws docs/numbers.json: `swift tools/draw-numbers.swift`, from the root of the repository.
 //
-// It writes docs/numbers/numbers-<language>-<look>.svg, a bar for each row that has a "chart", and the
+// It writes docs/images/numbers-<language>-<look>.svg, a bar for each row that has a "chart", and the
 // tables in README.md and README.en.md, between the lines <!-- numbers:<group> --> and
 // <!-- /numbers:<group> -->. So the numbers stand in one place only.
 //
@@ -31,8 +31,8 @@ struct Look {
     var name: String, ink: String, faint: String, line: String, track: String, bar: String
 
     static let all = [
-        Look(name: "light", ink: "#1b222a", faint: "#5a6673", line: "#5a6673", track: "#e9edf1", bar: "#0a66d6"),
-        Look(name: "dark", ink: "#eef2f6", faint: "#9aa7b5", line: "#9aa7b5", track: "#1d232b", bar: "#3b8cff"),
+        Look(name: "light", ink: "#14261f", faint: "#4a6158", line: "#4a6158", track: "#e3eee9", bar: "#17795a"),
+        Look(name: "dark", ink: "#e9f2ee", faint: "#9db5ab", line: "#9db5ab", track: "#12271f", bar: "#6fd9b0"),
     ]
 }
 
@@ -137,11 +137,11 @@ func table(_ group: Numbers.Group, _ language: Language) -> String {
 struct Failure: Error { var what: String }
 
 let numbers = try JSONDecoder().decode(Numbers.self, from: Data(contentsOf: URL(filePath: "docs/numbers.json")))
-try FileManager.default.createDirectory(atPath: "docs/numbers", withIntermediateDirectories: true)
+try FileManager.default.createDirectory(atPath: "docs/images", withIntermediateDirectories: true)
 for language in Language.allCases {
     for look in Look.all {
         try drawing(numbers, language, look)
-            .write(toFile: "docs/numbers/numbers-\(language.rawValue)-\(look.name).svg", atomically: true, encoding: .utf8)
+            .write(toFile: "docs/images/numbers-\(language.rawValue)-\(look.name).svg", atomically: true, encoding: .utf8)
     }
     let file = language.pick("README.md", "README.en.md")
     var page = try String(contentsOfFile: file, encoding: .utf8)

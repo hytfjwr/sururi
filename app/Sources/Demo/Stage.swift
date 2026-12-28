@@ -2,27 +2,36 @@ import AppKit
 import SururiCore
 @testable import SururiUI
 
-/// What is drawn around the views of the input method. The final look of the release goes in here.
+/// What is drawn around the views of the input method, in the colours of the mark. The views keep those of
+/// the system.
 @MainActor
 enum Look {
-    static let size = NSSize(width: 680, height: 500)
     static let radius: CGFloat = 14
-    static let sheet = NSRect(x: 16, y: 52, width: 648, height: 376)
+    /// The sheet is as large as the largest window on it needs: the history, or a full page of choices
+    /// under the second line.
+    static let sheet = NSRect(
+        x: 16, y: 52, width: max(648, HistoryView.size.width + 48),
+        height: max(HistoryView.size.height + 8, 18 + line * 2 + 4 + CandidateView.Metrics.page + 12).rounded(.up))
+    static let size = NSSize(width: sheet.maxX + 16, height: sheet.maxY + 68)
     static let margin: CGFloat = 40
     /// Where the history window is.
-    static let history = NSPoint(x: 40, y: 56)
+    static let history = NSPoint(x: ((size.width - HistoryView.size.width) / 2).rounded(), y: sheet.minY + 4)
 
+    static let line: CGFloat = 42
     static let text = NSFont.systemFont(ofSize: 24)
     static let caption = NSFont.systemFont(ofSize: 17, weight: .semibold)
     static let meaning = NSFont.systemFont(ofSize: 13)
     static let keys = NSFont.monospacedSystemFont(ofSize: 19, weight: .regular)
     static let keyName = NSFont.systemFont(ofSize: 13, weight: .medium)
 
-    static let ground = color(0xE9EDF1, 0x1D232B)
-    static let paper = color(0xFFFFFF, 0x12161C)
-    static let edge = color(0xD3DAE1, 0x323B46)
-    static let ink = color(0x1B222A, 0xEEF2F6)
-    static let faint = color(0x5A6673, 0x9AA7B5)
+    static let ground = color(0xE3EEE9, 0x12271F)
+    static let paper = color(0xFFFFFF, 0x0B1511)
+    static let edge = color(0xC9DBD3, 0x27453A)
+    static let ink = color(0x14261F, 0xE9F2EE)
+    static let faint = color(0x4A6158, 0x9DB5AB)
+    /// The key that is pressed, and what is on it.
+    static let key = color(0x17795A, 0xA6EBCB)
+    static let onKey = color(0xFFFFFF, 0x0C2B21)
     /// The windows of the system have a blur behind them, which cannot be drawn into a file.
     static let window = color(0xF5F5F5, 0x303030)
 
@@ -139,11 +148,11 @@ final class Stage: NSView {
             if case .character(let c) = key {
                 let advance = Look.keys.maximumAdvancement.width
                 if isLast { fill(NSRect(x: x - 1.5, y: middle - 15, width: advance + 3, height: 30)) }
-                let line = text(String(c), Look.keys, isLast ? Look.ground : Look.ink)
+                let line = text(String(c), Look.keys, isLast ? Look.onKey : Look.ink)
                 line.draw(at: NSPoint(x: x, y: middle - line.size().height / 2))
                 x += advance
             } else {
-                let line = text(name(key), Look.keyName, isLast ? Look.ground : Look.faint)
+                let line = text(name(key), Look.keyName, isLast ? Look.onKey : Look.faint)
                 let size = line.size()
                 let frame = NSRect(x: x + 7, y: middle - 13, width: (size.width + 18).rounded(), height: 26)
                 if isLast {
@@ -160,7 +169,7 @@ final class Stage: NSView {
     }
 
     private func fill(_ rect: NSRect) {
-        Look.ink.setFill()
+        Look.key.setFill()
         NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
     }
 
@@ -196,8 +205,8 @@ final class Field: TextClient {
         view.font = Look.text
         view.textColor = Look.ink
         let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = 42
-        style.maximumLineHeight = 42
+        style.minimumLineHeight = Look.line
+        style.maximumLineHeight = Look.line
         view.defaultParagraphStyle = style
         view.typingAttributes = [.font: Look.text, .foregroundColor: Look.ink, .paragraphStyle: style]
         view.isAutomaticLinkDetectionEnabled = false
@@ -255,7 +264,7 @@ final class Field: TextClient {
             line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             x = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).maxX
         } else if length == 0 {
-            line = NSRect(x: 0, y: 0, width: 0, height: 42)
+            line = NSRect(x: 0, y: 0, width: 0, height: Look.line)
         }
         // The characters stand at the bottom of the tall line.
         let height: CGFloat = 30

@@ -1,6 +1,9 @@
-<!-- The mark of the app goes here, above the name. -->
-
-# Sururi（するり）
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/mark/logo-dark.svg">
+  <img src="art/mark/logo-light.svg" height="96" alt="Sururi（するり）">
+</picture>
+</h1>
 
 Mac 専用の日本語入力です。
 英単語や URL が混ざった文も、日本語と英字を切り替えずに続けて打てます。
@@ -10,10 +13,10 @@ Mac 専用の日本語入力です。
 [入れ方](#入れ方) ・ [キーの操作](#キーの操作) ・ [計測の結果](#計測の結果) ・ [設計](docs/design.md) ・ [English](README.en.md)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/demo/still-ja-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/still-ja-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/demo/demo-ja-dark.png">
-  <img src="docs/demo/demo-ja-light.png" width="100%" alt="打ったキーと、画面に出る文。英単語の混ざった文、打ち間違い、アドレスを続けて打ち、最後に履歴から文を探して貼り付ける。">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/still-ja-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/still-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-ja-dark.png">
+  <img src="docs/images/demo-ja-light.png" width="100%" alt="打ったキーと、画面に出る文。英単語の混ざった文、打ち間違い、アドレスを続けて打ち、最後に履歴から文を探して貼り付ける。">
 </picture>
 
 <sub>画面の録画ではありません。決めておいたキーの列を本物のエンジンと画面の部品に通し、1 打鍵ごとに描いた絵です。窓の背景だけは、ぼかしの代わりに単色にしています。履歴は作り物で、打つ速さも決めたものです。`make demo` で作り直せます。</sub>
@@ -62,8 +65,8 @@ Mac 専用の日本語入力です。
 ## 計測の結果
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/numbers/numbers-ja-dark.svg">
-  <img src="docs/numbers/numbers-ja-light.svg" width="100%" alt="速さと軽さの 9 項目を、それぞれの目標に対する割合で示した棒グラフ。どれも目標の 8 割より短い。数値は下の表と同じ。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-ja-dark.svg">
+  <img src="docs/images/numbers-ja-light.svg" width="100%" alt="速さと軽さの 9 項目を、それぞれの目標に対する割合で示した棒グラフ。どれも目標の 8 割より短い。数値は下の表と同じ。">
 </picture>
 
 目標は、このプロジェクトで決めたものです。

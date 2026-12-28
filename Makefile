@@ -98,11 +98,11 @@ pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into bui
 
 ##@ README
 
-demo: build/engine/libsururi.a build/sururi.dic ## Play the demo through the real parts and draw it into docs/demo
+demo: build/engine/libsururi.a build/sururi.dic ## Play the demo through the real parts and draw it into docs/images
 	@swift build --package-path app --product Demo > build/demo.log 2>&1 || { cat build/demo.log; exit 1; }
-	@app/.build/debug/Demo docs/demo
+	@app/.build/debug/Demo docs/images
 
-numbers: ## Draw docs/numbers.json into docs/numbers, and write its tables into the README
+numbers: ## Draw docs/numbers.json into docs/images, and write its tables into the README
 	@swift tools/draw-numbers.swift
 
 ##@ Other

@@ -1,6 +1,9 @@
-<!-- The mark of the app goes here, above the name. -->
-
-# Sururi
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/mark/logo-dark.svg">
+  <img src="art/mark/logo-light.svg" height="96" alt="Sururi">
+</picture>
+</h1>
 
 Sururi is a Japanese input method for the Mac.
 You can type a sentence that mixes Japanese with English words, names or URLs in one go, without switching between kana and letters.
@@ -13,10 +16,10 @@ The menus and settings are in Japanese.
 [Install](#install) · [Keys](#keys) · [Measurements](#measurements) · [Design (Japanese)](docs/design.md) · [日本語](README.md)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/demo/still-en-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/still-en-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/demo/demo-en-dark.png">
-  <img src="docs/demo/demo-en-light.png" width="100%" alt="The keys that are pressed and the text that appears: a sentence with an English word in it, a typing mistake, an address, and at last a sentence that is found in the history and pasted.">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/still-en-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/still-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-en-dark.png">
+  <img src="docs/images/demo-en-light.png" width="100%" alt="The keys that are pressed and the text that appears: a sentence with an English word in it, a typing mistake, an address, and at last a sentence that is found in the history and pasted.">
 </picture>
 
 <sub>This is not a screen recording. A fixed script of keys went through the real engine and the real views, which were drawn after each key, with a plain colour behind the windows instead of the system’s blur. The history is made up, and so is the typing speed. `make demo` draws it again.</sub>
@@ -62,8 +65,8 @@ It cannot fully protect you from other programs that run under your own account,
 ## Measurements
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/numbers/numbers-en-dark.svg">
-  <img src="docs/numbers/numbers-en-light.svg" width="100%" alt="Bar chart of nine measurements of speed and size, each as a share of its goal. All took less than 80 percent of it. The values are in the tables below.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-en-dark.svg">
+  <img src="docs/images/numbers-en-light.svg" width="100%" alt="Bar chart of nine measurements of speed and size, each as a share of its goal. All took less than 80 percent of it. The values are in the tables below.">
 </picture>
 
 The goals are the project’s own.
