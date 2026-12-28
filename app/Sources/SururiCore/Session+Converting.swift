@@ -115,6 +115,7 @@ extension Session {
                 ? ChoiceList(Restyle.phrase(phrase.candidates, reading, range))
                 : ChoiceList(phrase.candidates)
             choices.add(others(range, before: clauses.last?.choices.candidate(0).rightID ?? front.rightID), at: 2)
+            choices.add(figures(phrase.candidates[0]), at: 2)
             // The last one that is seen without turning the page.
             choices.add([typed(reading, range, like: phrase.candidates[0])], at: 8)
             clauses.append(.init(start: phrase.start, length: phrase.length, choices: choices))
@@ -133,6 +134,26 @@ extension Session {
             conversion.clauses[i].selected = 0
         }
         return conversion
+    }
+
+    /// The date or the time that a phrase such as 今日は or 今 speaks of, with the same particles.
+    private func figures(_ first: Candidate) -> [Candidate] {
+        guard first.parts.count == 1, let part = first.parts.first, part.readingHead <= first.reading.count,
+              part.textHead <= first.text.count
+        else { return [] }
+        let word = Kana.hiragana(first.reading[..<part.readingHead])
+        return Today.written(word, now: now(), in: calendar).compactMap { head, text in
+            guard let codes = Kana.encode(head) else { return nil }
+            let reading = codes + first.reading[part.readingHead...]
+            let head = Array(text.utf8)
+            let whole = head + first.text[part.textHead...]
+            let part = Candidate.Part(
+                reading: reading.count, readingHead: codes.count, text: whole.count, textHead: head.count)
+            let candidate = Candidate(
+                isCorrection: false, isUsed: false, rightID: first.rightID, parts: [part], reading: reading, text: whole)
+            let widths = Reading(reading, english: reading.map { _ in false }, rule: settings.width)
+            return Restyle.map(candidate, Restyle.widths(widths, 0..<widths.count))
+        }
     }
 
     /// The keys of a phrase as they were typed, with what stands behind a noun in kana: mozcを, but neyou.

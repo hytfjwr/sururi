@@ -27,7 +27,9 @@ const promised = ['README.md', 'README.en.md'].flatMap(file => {
   check(rows.length > 4, `${file} has only ${rows.length} examples`)
   return rows
 })
+const days = ['kyouha', 'asita', 'kinou', 'asattemade']
 const lines = [...new Set([
+  ...days,
   ...readFileSync('tools/site/sentences.txt', 'utf8').split('\n').filter(l => l && !l.includes(' ')), ...shown, ...promised.map(row => row[0]),
 ])]
 const typed = (engine, keys) => {
@@ -45,6 +47,12 @@ check(meter.status === 0, `Meter try ended with ${meter.status ?? meter.error}`)
 const theirs = (meter.stdout ?? '').split('\n').filter(l => /^(typing|choices|conversion|committed) /.test(l))
 check(theirs.length === ours.length, `the app wrote ${theirs.length} lines, and the page ${ours.length}`)
 ours.forEach((l, i) => check(l === theirs[i], `the page: ${l}\n   the app:  ${theirs[i]}`))
+
+// The date that a word speaks of stands in the same place.
+for (const keys of days) {
+  const list = typed(engine, keys).convert()[0].choices.slice(0, 6).join('  ')
+  check(/\d+\/\d+\/\d+/.test(list) && meter.stdout?.includes(`: ${list}\n`), `the page offers ${list} for ${keys}, and the app does not`)
+}
 
 // What people are shown is what one would want to write. The right texts are in shown.json and in the READMEs.
 const right = JSON.parse(readFileSync('tools/site/shown.json', 'utf8'))
