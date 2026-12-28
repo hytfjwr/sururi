@@ -395,8 +395,8 @@ fn correct(
             pred.typo.reading(x, d, typed[froms[r.guess.to_u64()].1..], g.fix, mut reading)
             reading.push_bytes(hits.tail.view_of()[h.at.to_u64()..(h.at + h.len).to_u64()])
             if !line.add_word(x, d, h.word.to_u64(), reading) { continue }
-        } else {
-            line.add_old(main, recent, olds[r.id.to_u64()])
+        } else if !line.add_old(main, recent, olds[r.id.to_u64()]) {
+            continue
         }
         line.flags |= conv.wire.CORRECTED
         if sheet.add(move line) { count += 1 }

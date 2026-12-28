@@ -80,6 +80,34 @@ test "no suggestion is longer than an input can be" {
     }
 }
 
+test "what the past makes of a mistake is not longer than an input either" {
+    let d = tests.small.dic()?
+    let x = base.dic.open(d)
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "とうだいからとうきょう", "灯台から東京", "とうだいからとうきょう", "灯台から東京")
+    w.end(NOW, 0)
+    let recent = tests.small.index(w)
+    // The phrase has 11 codes, and what is typed of it is 4 of them.
+    for front in 236..246 {
+        let keys = ""
+        for _ in 0..front { keys.push("i") }
+        keys.push("touadi")
+        let t = tests.small.typed(x, d, keys)
+        let out: Vec<u8> = []
+        pred.predict.run(x, d, [], recent, conv.past.Past.new(NOW), t.key, t.state, keys, t.spans, 0, 9, mut out)
+        let found = false
+        let at: u64 = 4
+        for _ in 0..std.bytes.load_u32_le(out, 0) {
+            let c = conv.wire.read(out, at)
+            let len = c.text - c.key
+            assert len > front && len <= conv.lattice.MAX_KEY
+            found = found || len == front + 11
+            at = c.end
+        }
+        assert found == (front + 11 <= conv.lattice.MAX_KEY)
+    }
+}
+
 test "digits are not mistakes" {
     let d = tests.small.dic()?
     let s = suggest(d, [], "2026nen")
