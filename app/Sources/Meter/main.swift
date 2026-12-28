@@ -5,9 +5,10 @@
 //   Meter store <folder>                 loads it, then adds, searches and deletes
 //   Meter keys <examples> [<folder>]     types the readings of mozc's evaluation.tsv
 //   Meter first <reading> [<folder>]     the time from the start of the process to a conversion
+//   Meter app <examples> [<folder>]      the whole input method: the start, a key, memory, idling
 //
 // `--wait` keeps the process for a look from outside, for example with vmmap.
-import Foundation
+import AppKit
 import SururiCore
 import SururiStore
 
@@ -21,24 +22,43 @@ let arguments = CommandLine.arguments.dropFirst().filter { $0 != "--wait" }
     arguments.indices.contains(i) ? URL(filePath: arguments[i], directoryHint: .isDirectory) : nil
 }
 
-switch arguments.first {
-case "make":
-    guard let folder = folder(1), arguments.count == 3, let records = Int(arguments[2]) else { usage() }
-    try await makeHistory(folder, records)
-case "store":
-    guard let folder = folder(1) else { usage() }
-    try await measureStore(folder)
-case "keys":
-    guard arguments.count >= 2 else { usage() }
-    try await measureKeys(URL(filePath: arguments[1]), folder(2))
-case "first":
-    guard arguments.count >= 2 else { usage() }
-    try await measureFirst(arguments[1], folder(2))
-default:
-    usage()
-}
-
 func usage() -> Never {
-    print("usage: Meter make <folder> <records> | store <folder> | keys <examples> [<folder>] | first <reading> [<folder>]")
+    print("""
+        usage: Meter make <folder> <records> | store <folder> | keys <examples> [<folder>] | \
+        first <reading> [<folder>] | app <examples> [<folder>]
+        """)
     exit(2)
 }
+
+@MainActor func measure() async throws {
+    switch arguments.first {
+    case "make":
+        guard let folder = folder(1), arguments.count == 3, let records = Int(arguments[2]) else { usage() }
+        try await makeHistory(folder, records)
+    case "store":
+        guard let folder = folder(1) else { usage() }
+        try await measureStore(folder)
+    case "keys":
+        guard arguments.count >= 2 else { usage() }
+        try await measureKeys(URL(filePath: arguments[1]), folder(2))
+    case "first":
+        guard arguments.count >= 2 else { usage() }
+        try await measureFirst(arguments[1], folder(2))
+    case "app":
+        guard arguments.count >= 2 else { usage() }
+        try await measureApp(URL(filePath: arguments[1]), folder(2))
+    default:
+        usage()
+    }
+}
+
+Task {
+    do {
+        try await measure()
+        exit(0)
+    } catch {
+        print("failed: \(error)")
+        exit(1)
+    }
+}
+if arguments.first == "app" { NSApplication.shared.run() } else { RunLoop.main.run() }

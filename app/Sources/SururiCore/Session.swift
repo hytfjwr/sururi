@@ -14,7 +14,7 @@ public final class Session {
 
     public var past = Past.none
     public var settings = Settings()
-    public var mode = InputMode.hiragana
+    public private(set) var mode = InputMode.hiragana
     /// A password field: nothing is suggested or recorded.
     public var isPrivate = false {
         didSet { if isPrivate { front = .none } }
@@ -70,6 +70,14 @@ public final class Session {
         default:
             break
         }
+        return shown(reply)
+    }
+
+    /// The mode was switched from outside. If the new one takes no input, what is shown is committed.
+    public func select(_ new: InputMode) -> Reply {
+        var reply = Reply()
+        if new == .roman { commitAll(&reply) }
+        mode = new
         return shown(reply)
     }
 

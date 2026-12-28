@@ -82,11 +82,25 @@ import Testing
 
     @Test func katakanaMode() {
         let t = Typist()
-        t.session.mode = .katakana
+        t.take(t.session.select(.katakana))
         t.type("ra-men!")
         #expect(t.marked == "ラーメン！")
         t.type("<kana>")
         #expect(t.marked == "らーめん！" && t.reply.mode == .hiragana && t.session.mode == .hiragana)
+    }
+
+    @Test func theModeCanBeSwitchedFromOutside() {
+        let t = Typist()
+        t.type("ka")
+        t.take(t.session.select(.katakana))
+        #expect(t.marked == "カ" && t.committed.isEmpty && t.reply.mode == nil)
+        t.take(t.session.select(.roman))
+        #expect(t.marked.isEmpty && t.committed == "カ" && t.isHidden && !t.rows.isEmpty)
+        t.type("ka")
+        #expect(t.marked.isEmpty && !t.reply.handled)
+        t.take(t.session.select(.hiragana))
+        t.type("ka")
+        #expect(t.marked == "か")
     }
 
     @Test func spacesOutsideOfAComposition() {

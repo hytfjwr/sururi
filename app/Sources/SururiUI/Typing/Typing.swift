@@ -1,0 +1,193 @@
+import AppKit
+import SururiCore
+import SururiStore
+
+/// The window of choices, as far as typing needs it.
+@MainActor
+protocol ChoiceWindow: AnyObject {
+    var onPick: (Int) -> Void { get set }
+    func show(_ choices: Panel, at anchor: NSRect, level: Int)
+    func hide()
+}
+
+extension CandidateWindow: ChoiceWindow {}
+
+/// Carries the keys of one text field to its session, and what comes out to the field, the history
+/// and the window of choices.
+@MainActor
+public final class Typing {
+    private let method: InputMethod
+    private let client: any TextClient
+    private let session: Session
+    private lazy var app = client.app
+    /// What the field shows inline.
+    private var marked = Marked()
+    /// Choices that wait to be shown.
+    private var waiting: Panel?
+    /// Whether the window of choices is open for this field.
+    private var isOpen = false
+    /// Where the window is. Nil once the text that it is at has ended.
+    private var place: Place?
+    /// Whether the field has the focus.
+    private(set) var isActive = false
+
+    private struct Place {
+        /// The character that the window is at, and where that is.
+        var index: Int
+        var rect: NSRect
+        var level: Int
+    }
+
+    public init(_ method: InputMethod, _ client: any TextClient) {
+        self.method = method
+        self.client = client
+        session = Session(dictionary: method.dictionary) { InputMethod.now }
+    }
+
+    // MARK: From the field
+
+    /// Takes a key. False means that the app gets it.
+    public func handle(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown else { return false }
+        guard let key = KeyPress(event) else {
+            // A shortcut of the app works on finished text, and may change what is around it.
+            commit()
+            session.breakContext()
+            return false
+        }
+        if marked.isEmpty { prepare() }
+        let reply = session.handle(key)
+        take(reply)
+        return reply.handled
+    }
+
+    public func activate() {
+        isActive = true
+        // The cursor may be anywhere now.
+        session.breakContext()
+        method.activated(self)
+    }
+
+    public func deactivate() {
+        commit()
+        hide()
+        isActive = false
+    }
+
+    /// Commits what is shown.
+    public func commit() {
+        if !marked.isEmpty { take(session.commit()) }
+    }
+
+    /// The system has switched the mode.
+    public func select(_ mode: InputMode) {
+        if mode != session.mode { take(session.select(mode)) }
+    }
+
+    public func hide() {
+        waiting = nil
+        place = nil
+        if isOpen { method.choices.hide() }
+        isOpen = false
+    }
+
+    public func menu() -> NSMenu { method.menu(obstacle) }
+
+    public func openHistory() {
+        commit()
+        method.openHistory(for: self)
+    }
+
+    /// Why nothing that is typed here is recorded, apart from the switch in the menu.
+    var obstacle: Obstacle? {
+        if method.isSecure() { return .password }
+        if let app, method.preferences.excludedApps.contains(app) { return .excluded }
+        return nil
+    }
+
+    enum Obstacle { case password, excluded }
+
+    /// Puts text into the field that was not typed.
+    func insert(_ text: String) {
+        commit()
+        client.insert(text)
+        session.breakContext()
+    }
+
+    // MARK: To the field
+
+    /// Something may start to be typed: takes over how things are now.
+    private func prepare() {
+        let obstacle = obstacle
+        session.past = method.store.past
+        session.settings = method.preferences.session
+        session.isPrivate = obstacle == .password
+        session.records = method.preferences.recordsHistory && obstacle == nil
+    }
+
+    private func take(_ reply: Reply) {
+        if !reply.commit.isEmpty {
+            client.insert(reply.commit)
+            marked = Marked()
+        }
+        if reply.marked != marked {
+            marked = reply.marked
+            client.mark(marked)
+        }
+        if !reply.rows.isEmpty { method.store.add(reply.rows) }
+        // Nothing holds an old index when it is not needed. After a commit in the middle of typing
+        // the next suggestions know it.
+        session.past = marked.isEmpty ? .none : reply.rows.isEmpty ? session.past : method.store.past
+        if let mode = reply.mode { client.select(mode) }
+        show(reply.panel)
+    }
+
+    /// Shows the choices once the app has its answer, and only the last ones if keys come fast. The
+    /// window takes longer than all the rest.
+    private func show(_ panel: Panel) {
+        let isScheduled = waiting != nil
+        if case .hidden = panel {
+            place = nil
+            if !isOpen && !isScheduled { return }
+        }
+        waiting = panel
+        if !isScheduled { DispatchQueue.main.async { [weak self] in self?.showWaiting() } }
+    }
+
+    private func showWaiting() {
+        guard let panel = waiting else { return }
+        waiting = nil
+        if case .hidden = panel { return hide() }
+        let place = findPlace(panel)
+        method.choices.onPick = { [weak self] in self?.pick($0) }
+        method.choices.show(panel, at: place.rect, level: place.level)
+        isOpen = true
+    }
+
+    private func pick(_ index: Int) { take(session.pick(index)) }
+
+    /// The place of the text that the choices are for. It is asked for once and kept, because some
+    /// apps give another answer while the text changes.
+    private func findPlace(_ panel: Panel) -> Place {
+        let index = marked.focus
+        var place = place ?? Place(index: -1, rect: Self.somewhere, level: client.level)
+        if place.index != index {
+            place.index = index
+            if let rect = client.rect(at: index) { place.rect = rect }
+        }
+        if case .suggestions = panel, let last = client.rect(at: max(0, marked.length - 1)),
+           last.maxY <= place.rect.minY + 1, last.maxY > place.rect.minY - last.height * 4
+        {
+            // The text goes on in another line. The window must not cover it.
+            place.rect = NSRect(x: place.rect.minX, y: last.minY, width: 0, height: place.rect.maxY - last.minY)
+        }
+        self.place = place
+        return place
+    }
+
+    /// For apps that do not tell where their text is.
+    private static var somewhere: NSRect {
+        let visible = NSScreen.main?.visibleFrame ?? .zero
+        return NSRect(x: visible.midX, y: visible.minY + visible.height / 4, width: 0, height: 0)
+    }
+}

@@ -26,7 +26,11 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .executableTarget(
-            name: "Meter", dependencies: ["SururiCore", "SururiStore"],
+            name: "Sururi", dependencies: ["SururiUI"],
+            swiftSettings: [.unsafeFlags(["-I", engine])]
+        ),
+        .executableTarget(
+            name: "Meter", dependencies: ["SururiUI"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .testTarget(

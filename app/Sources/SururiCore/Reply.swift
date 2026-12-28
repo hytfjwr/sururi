@@ -17,6 +17,14 @@ public struct Marked: Equatable, Sendable {
     public var segments: [Segment] = []
     /// From the start, in UTF-16 units.
     public var cursor = 0
+
+    public init() {}
+    init(segments: [Segment], cursor: Int) {
+        self.segments = segments
+        self.cursor = cursor
+    }
+
+    public var isEmpty: Bool { segments.isEmpty }
 }
 
 /// The window of choices.

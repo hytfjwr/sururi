@@ -1,0 +1,140 @@
+import AppKit
+import Carbon.HIToolbox
+import SururiCore
+import SururiStore
+
+/// What all text fields share: the dictionary, the history, the settings and the windows.
+@MainActor
+public final class InputMethod {
+    let dictionary: DictionaryFile
+    let store: HistoryStore
+    let preferences: Preferences
+    let choices: any ChoiceWindow
+    /// Whether some app takes a password now.
+    let isSecure: () -> Bool
+
+    private var history: HistoryWindow?
+    private var settings: SettingsWindow?
+    /// The app that was in front before the settings.
+    private var previous: NSRunningApplication?
+    /// A sentence from the history on its way into a field.
+    private var pasting: (text: String, typing: Typing)?
+
+    static var now: UInt32 { UInt32(clamping: Int(Date().timeIntervalSince1970)) }
+
+    public convenience init(_ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences) {
+        self.init(dictionary, store, preferences, choices: CandidateWindow(), isSecure: { IsSecureEventInputEnabled() })
+    }
+
+    init(
+        _ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences, choices: any ChoiceWindow,
+        isSecure: @escaping () -> Bool
+    ) {
+        self.dictionary = dictionary
+        self.store = store
+        self.preferences = preferences
+        self.choices = choices
+        self.isSecure = isSecure
+        preferences.onChange = { [weak self] in self?.apply() }
+        store.onChange = { [weak self] in MainActor.assumeIsolated { self?.settings?.refresh() } }
+    }
+
+    private func apply() {
+        if store.limits != preferences.limits { store.limits = preferences.limits }
+        settings?.refresh()
+    }
+
+    // MARK: The menu
+
+    public func toggleRecording() { preferences.recordsHistory.toggle() }
+
+    /// `obstacle` is why nothing is recorded in the field that has the focus.
+    func menu(_ obstacle: Typing.Obstacle?) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "履歴を探す…", action: Selector(("openHistory:")), keyEquivalent: "")
+        let records = menu.addItem(withTitle: "確定した文を記録する", action: Selector(("toggleRecording:")), keyEquivalent: "")
+        records.state = preferences.recordsHistory ? .on : .off
+        if let note = note(obstacle) {
+            menu.addItem(withTitle: note, action: nil, keyEquivalent: "").isEnabled = false
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "設定…", action: Selector(("openSettings:")), keyEquivalent: "")
+        menu.addItem(withTitle: "するりについて", action: Selector(("openAbout:")), keyEquivalent: "")
+        return menu
+    }
+
+    private func note(_ obstacle: Typing.Obstacle?) -> String? {
+        switch store.state {
+        case .unreadable, .failed: return "履歴を読み書きできません。設定を確かめてください"
+        case .loading, .ready: break
+        }
+        guard preferences.recordsHistory else { return nil }
+        switch obstacle {
+        case .password: return "パスワードを守るため、いまは記録していません"
+        case .excluded: return "このアプリでは記録しません"
+        case nil: return nil
+        }
+    }
+
+    // MARK: Windows
+
+    public func openSettings() {
+        if settings == nil {
+            let window = SettingsWindow(preferences, store)
+            window.onClose = { [weak self] in self?.settingsClosed() }
+            settings = window
+            previous = NSWorkspace.shared.frontmostApplication
+        }
+        settings?.show()
+    }
+
+    /// The process has no other window to go on with, so the app before it comes back.
+    private func settingsClosed() {
+        settings = nil
+        if NSApp.isActive { previous?.activate(from: .current) }
+        previous = nil
+    }
+
+    public func openAbout() {
+        let credits = """
+            変換の辞書は Mozc のオープンソースのデータから作りました。エンジンは Blood で書きました。
+            それぞれのライセンスは、アプリの中の Resources/Licenses にあります。
+            """
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: "するり",
+            .credits: NSAttributedString(string: credits, attributes: [
+                .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor,
+            ]),
+        ])
+    }
+
+    func openHistory(for typing: Typing) {
+        history?.hide()
+        let window = HistoryWindow(store, dictionary)
+        window.onClose = { [weak self] in self?.history = nil }
+        window.onPaste = { [weak self, weak typing] text in
+            if let typing { self?.paste(text, typing) }
+        }
+        history = window
+        window.show()
+    }
+
+    /// The field gets the text when it has the focus again. An app that never took the focus away
+    /// does not say so, nor do some others.
+    func paste(_ text: String, _ typing: Typing) {
+        pasting = (text, typing)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (typing.isActive ? 0 : 0.3)) { [weak self] in self?.finishPaste() }
+    }
+
+    func activated(_ typing: Typing) {
+        guard pasting?.typing === typing else { return }
+        DispatchQueue.main.async { [weak self] in self?.finishPaste() }
+    }
+
+    private func finishPaste() {
+        guard let (text, typing) = pasting else { return }
+        pasting = nil
+        typing.insert(text)
+    }
+}

@@ -3,7 +3,7 @@ import SururiCore
 import SururiStore
 
 /// Readings of the examples in mozc's evaluation.tsv, as the keys that type them.
-private func examples(_ file: URL, _ dictionary: DictionaryFile) throws -> [(codes: Int, keys: [KeyPress])] {
+func examples(_ file: URL, _ dictionary: DictionaryFile) throws -> [(codes: Int, keys: [KeyPress])] {
     var out: [(codes: Int, keys: [KeyPress])] = []
     for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
         for field in line.split(separator: "\t") {

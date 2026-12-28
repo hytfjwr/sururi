@@ -40,7 +40,7 @@ struct Seeded: RandomNumberGenerator {
                 #expect(!reply.commit.isEmpty || !t.marked.isEmpty, "seed \(seed), key \(i)")
             }
             if i % 500 == 0 {
-                t.session.mode = [.hiragana, .katakana].randomElement(using: &random)!
+                t.take(t.session.select([.hiragana, .katakana].randomElement(using: &random)!))
                 t.session.past.recent = try HistoryIndex.empty.adding(t.rows)
             }
             if i % 700 == 0 { t.session.settings.width.digits = .full }
