@@ -11,7 +11,7 @@ Mac 専用の日本語入力です。
 確定した文は暗号化し、履歴として Mac の中に保存します。
 外部との通信はありません。
 
-[入れ方](#入れ方) ・ [キーの操作](#キーの操作) ・ [計測の結果](#計測の結果) ・ [設計](docs/design.md) ・ [English](README.en.md)
+[ブラウザで試す](https://hytfjwr.github.io/sururi/) ・ [入れ方](#入れ方) ・ [キーの操作](#キーの操作) ・ [計測の結果](#計測の結果) ・ [設計](docs/design.md) ・ [English](README.en.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/still-ja-dark.png">
@@ -108,7 +108,7 @@ make uninstall
 ```
 
 取り除いても、履歴と設定は残ります。
-履歴も消したいときは、取り除く前に、設定の「履歴」にある「削除」の「すべて…」を選んでください。
+履歴も消したいときは、取り除く前に、設定の「履歴」にある「消す」の「すべて…」を選んでください。
 
 ## キーの操作
 

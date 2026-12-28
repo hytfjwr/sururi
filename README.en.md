@@ -14,7 +14,7 @@ The app never connects to the network.
 The name is the Japanese word for slipping through something smoothly.
 The menus and settings are in Japanese.
 
-[Install](#install) · [Keys](#keys) · [Measurements](#measurements) · [Design (Japanese)](docs/design.md) · [日本語](README.md)
+[Try it in the browser](https://hytfjwr.github.io/sururi/en/) · [Install](#install) · [Keys](#keys) · [Measurements](#measurements) · [Design (Japanese)](docs/design.md) · [日本語](README.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/still-en-dark.png">
@@ -110,7 +110,7 @@ make uninstall
 ```
 
 The history and the settings stay.
-To delete the history as well, do that first: in the settings under 履歴 (history), choose すべて… (everything) next to 削除 (delete).
+To delete the history as well, do that first: in the settings under 履歴 (history), choose すべて… (everything) next to 消す (delete).
 
 ## Keys
 
