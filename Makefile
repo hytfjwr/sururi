@@ -8,7 +8,7 @@
 .NOTPARALLEL:
 .DELETE_ON_ERROR:
 .PHONY: help build install uninstall restart status log try dictionary mark test test-engine test-app lint \
-	quality check measure pictures clean
+	quality check measure pictures social-preview clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
 CONFIG ?= release
@@ -89,6 +89,10 @@ dictionary: build/sururi.dic ## Build the dictionary, if what it is made from ha
 
 mark: ## Draw the mark and the wordmark in art/mark again from strokes.svg
 	@swift tools/make-icons.swift web art/mark
+
+social-preview: ## Draw docs/images/social-preview.png from art/social-preview.svg
+	@mkdir -p docs/images
+	@swift tools/draw-svg.swift art/social-preview.svg docs/images/social-preview.png
 
 clean: ## Remove what was built; the fetched data and the installed app stay
 	rm -rf ./build ./app/.build
