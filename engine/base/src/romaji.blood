@@ -1,0 +1,57 @@
+/// Romaji input as a finite automaton, so that one key is one table lookup.
+///
+/// A state is the run of keys that has not become kana yet, such as "k" or "sh"; state 0 is empty.
+/// The section holds the number of states as `u32` and a zero `u32`, then
+/// - 48 bytes per state: how the pending keys look, what they become when the input ends
+///   (each a length and 7 codes), and a bit for each code that the next output can start with;
+/// - 8 bytes per state and key from 0x20 to 0x7E: the next state, a length, and 6 codes of output;
+/// - 4 bytes per code from `base.kana.KANA_FIRST`: a length and the usual keys for that character.
+namespace base.romaji
+
+pub const KEY_FIRST: u8 = 0x20
+pub const KEYS: u64 = 95
+pub const STATE_BYTES: u64 = 48
+const STATES_AT: u64 = 8
+
+/// What one key does: the next state and the codes that come out.
+@derive(Copy)
+pub struct Step {
+    next: u8
+    count: u8
+    /// The codes, first in the lowest byte.
+    codes: u64
+}
+
+@inline
+pub fn states(d: [u8], at: u64) -> u64 {
+    std.bytes.load_u32_le(d, at).to_u64()
+}
+
+/// `key` must be printable ASCII.
+@inline
+pub fn step(d: [u8], at: u64, state: u8, key: u8) -> Step {
+    let i = state.to_u64() * KEYS + (key - KEY_FIRST).to_u64()
+    let w = std.bytes.load_u64_le(d, at + STATES_AT + states(d, at) * STATE_BYTES + i * 8)
+    Step { next: w.to_u8(), count: (w >> 8).to_u8(), codes: w >> 16 }
+}
+
+/// What the pending keys become when the input ends here.
+@inline
+pub fn flush(d: [u8], at: u64, state: u8) -> Step {
+    let w = std.bytes.load_u64_le(d, at + STATES_AT + state.to_u64() * STATE_BYTES + 8)
+    Step { next: 0, count: w.to_u8(), codes: w >> 8 }
+}
+
+/// The pending keys as they were typed.
+@inline
+pub fn pending(d: [u8], at: u64, state: u8) -> Step {
+    let w = std.bytes.load_u64_le(d, at + STATES_AT + state.to_u64() * STATE_BYTES)
+    Step { next: 0, count: w.to_u8(), codes: w >> 8 }
+}
+
+/// Whether the next output after `state` can start with `code`.
+@inline
+pub fn may_start(d: [u8], at: u64, state: u8, code: u8) -> bool {
+    let bits = at + STATES_AT + state.to_u64() * STATE_BYTES + 16
+    (d[bits + (code >> 3).to_u64()].to_u64() >> (code & 7)) & 1 == 1
+}

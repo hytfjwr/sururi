@@ -1,0 +1,126 @@
+/// Bit vectors that live inside a byte slice as little-endian 64-bit words.
+///
+/// `at` is always the byte offset of the first word. A select sample holds the position of
+/// every 64th set (or clear) bit, and a rank sample holds the count before each word, both as `u32`.
+namespace base.bits
+
+const LOW: u64 = 0x0101010101010101
+const HIGH: u64 = 0x8080808080808080
+pub const SELECT_STEP: u64 = 64
+
+@inline
+pub fn get(d: [u8], at: u64, i: u64) -> bool {
+    (std.bytes.load_u64_le(d, at + i / 64 * 8) >> (i % 64)) & 1 == 1
+}
+
+/// Set bits before position `i`.
+@inline
+pub fn rank1(d: [u8], at: u64, ranks: u64, i: u64) -> u64 {
+    let w = i / 64
+    let word = std.bytes.load_u64_le(d, at + w * 8)
+    let mask = (1u64 << (i % 64)) - 1
+    std.bytes.load_u32_le(d, ranks + w * 4).to_u64() + (word & mask).popcount()
+}
+
+/// Position of the `k`-th set bit of `w`, counting from 0. `w` must have more than `k` of them.
+@inline @overflow(wrap)
+pub fn select_in_word(w: u64, k: u64) -> u64 {
+    let a = w - ((w >> 1) & 0x5555555555555555)
+    let b = (a & 0x3333333333333333) + ((a >> 2) & 0x3333333333333333)
+    // Byte `i` of `sums` counts the set bits in bytes 0..=i.
+    let sums = ((b + (b >> 4)) & 0x0F0F0F0F0F0F0F0F) * LOW
+    let shift = (((sums | HIGH) - (k + 1) * LOW) & HIGH).trailing_zeros() & 56
+    let left = k - (((sums << 8) >> shift) & 0xFF)
+    let x = (w >> shift) & 0xFF
+    while left > 0 {
+        x = x & (x - 1)
+        left -= 1
+    }
+    shift + x.trailing_zeros()
+}
+
+/// Position of the `k`-th bit equal to 1 (`flip` 0) or to 0 (`flip` all ones).
+@inline
+fn select(d: [u8], at: u64, samples: u64, k: u64, flip: u64) -> u64 {
+    let from = std.bytes.load_u32_le(d, samples + k / SELECT_STEP * 4).to_u64()
+    let w = from / 64
+    let word = (std.bytes.load_u64_le(d, at + w * 8) ^ flip) & (0xFFFFFFFFFFFFFFFF << (from % 64))
+    let left = k % SELECT_STEP
+    loop {
+        let n = word.popcount()
+        if left < n {
+            return w * 64 + select_in_word(word, left)
+        }
+        left -= n
+        w += 1
+        word = std.bytes.load_u64_le(d, at + w * 8) ^ flip
+    }
+}
+
+@inline
+pub fn select1(d: [u8], at: u64, samples: u64, k: u64) -> u64 {
+    select(d, at, samples, k, 0)
+}
+
+@inline
+pub fn select0(d: [u8], at: u64, samples: u64, k: u64) -> u64 {
+    select(d, at, samples, k, 0xFFFFFFFFFFFFFFFF)
+}
+
+/// Collects bits while a file is being built.
+pub struct Builder {
+    words: Vec<u64>
+    len: u64
+}
+
+pub fn Builder.new() -> Builder {
+    Builder { words: [], len: 0 }
+}
+
+pub fn Builder.push(mut b: Builder, bit: bool) {
+    if b.len % 64 == 0 {
+        b.words.push(0)
+    }
+    if bit {
+        let w = b.len / 64
+        b.words[w] = b.words[w] | (1u64 << (b.len % 64))
+    }
+    b.len += 1
+}
+
+/// The words, with one empty word after the end so that readers may look past it.
+pub fn Builder.words_le(b: Builder) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity((b.words.len() + 1) * 8)
+    for w in b.words {
+        out.push_u64_le(w)
+    }
+    out.push_u64_le(0)
+    out
+}
+
+pub fn Builder.ranks_le(b: Builder) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity((b.words.len() + 1) * 4)
+    let n: u64 = 0
+    for w in b.words {
+        out.push_u32_le(n.to_u32())
+        n += w.popcount()
+    }
+    out.push_u32_le(n.to_u32())
+    out
+}
+
+/// Samples for `select1` (`ones` true) or `select0`.
+pub fn Builder.samples_le(b: Builder, ones: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let n: u64 = 0
+    for i in 0..b.len {
+        let bit = (b.words[i / 64] >> (i % 64)) & 1 == 1
+        if bit == ones {
+            if n % SELECT_STEP == 0 {
+                out.push_u32_le(i.to_u32())
+            }
+            n += 1
+        }
+    }
+    out
+}

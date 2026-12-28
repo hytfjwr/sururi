@@ -1,0 +1,124 @@
+/// Readings are stored one byte per character. ASCII keeps its own value, hiragana and the few
+/// symbols a romaji key can produce sit above it, and 0 means "not a reading character".
+namespace base.kana
+
+pub const NONE: u8 = 0
+/// U+3041 ぁ. The hiragana block follows in Unicode order up to U+3096 ゖ.
+pub const KANA_FIRST: u8 = 0x80
+pub const KANA_LAST: u8 = 0xD5
+pub const LONG: u8 = 0xD6
+const SYMBOL_FIRST: u8 = 0xD6
+/// ー 、 。 「 」 『 』 ・ 〜 … ‥ ← ↓ ↑ → ヵ ヶ
+const SYMBOLS: [u32; 17] = [
+    0x30FC, 0x3001, 0x3002, 0x300C, 0x300D, 0x300E, 0x300F, 0x30FB, 0x301C,
+    0x2026, 0x2025, 0x2190, 0x2193, 0x2191, 0x2192, 0x30F5, 0x30F6,
+]
+/// One past the largest code in use.
+pub const CODE_END: u64 = 0xE7
+
+/// The code for a Unicode scalar, or `NONE`.
+pub fn from_char(c: u32) -> u8 {
+    if c >= 0x20 && c < 0x7F {
+        return c.to_u8()
+    }
+    if c >= 0x3041 && c <= 0x3096 {
+        return (c - 0x3041).to_u8() + KANA_FIRST
+    }
+    // The full-width tilde and the wave dash are the same key.
+    let want = if c == 0xFF5E { 0x301C } else { c }
+    for i in 0..SYMBOLS.len() {
+        if SYMBOLS[i] == want {
+            return i.to_u8() + SYMBOL_FIRST
+        }
+    }
+    NONE
+}
+
+/// The Unicode scalar for a code, or 0.
+pub fn to_char(k: u8) -> u32 {
+    if k < KANA_FIRST {
+        return if k >= 0x20 && k < 0x7F { k.to_u32() } else { 0 }
+    }
+    if k <= KANA_LAST {
+        return (k - KANA_FIRST).to_u32() + 0x3041
+    }
+    if k.to_u64() < CODE_END { SYMBOLS[(k - SYMBOL_FIRST).to_u64()] } else { 0 }
+}
+
+pub fn is_hiragana(k: u8) -> bool {
+    k >= KANA_FIRST && k <= KANA_LAST
+}
+
+/// A character that a word written in kana is made of.
+pub fn is_kana(k: u8) -> bool {
+    k >= KANA_FIRST && k <= LONG
+}
+
+pub fn is_digit(k: u8) -> bool {
+    k >= '0' && k <= '9'
+}
+
+pub fn is_alpha(k: u8) -> bool {
+    (k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z')
+}
+
+/// Like `to_char`, with hiragana turned into full-width katakana.
+pub fn to_katakana(k: u8) -> u32 {
+    let c = to_char(k)
+    if is_hiragana(k) { c + 0x60 } else { c }
+}
+
+/// Appends a Unicode scalar as UTF-8 and returns the new end.
+pub fn put_char(mut out: [u8], at: u64, c: u32) -> u64 {
+    if c < 0x80 {
+        out[at] = c.to_u8()
+        return at + 1
+    }
+    if c < 0x800 {
+        out[at] = (0xC0 | (c >> 6)).to_u8()
+        out[at + 1] = (0x80 | (c & 63)).to_u8()
+        return at + 2
+    }
+    if c < 0x10000 {
+        out[at] = (0xE0 | (c >> 12)).to_u8()
+        out[at + 1] = (0x80 | ((c >> 6) & 63)).to_u8()
+        out[at + 2] = (0x80 | (c & 63)).to_u8()
+        return at + 3
+    }
+    out[at] = (0xF0 | (c >> 18)).to_u8()
+    out[at + 1] = (0x80 | ((c >> 12) & 63)).to_u8()
+    out[at + 2] = (0x80 | ((c >> 6) & 63)).to_u8()
+    out[at + 3] = (0x80 | (c & 63)).to_u8()
+    at + 4
+}
+
+/// Appends a reading as hiragana.
+pub fn put_hiragana(mut out: [u8], at: u64, key: [u8]) -> u64 {
+    let p = at
+    for k in key {
+        p = put_char(mut out, p, to_char(k))
+    }
+    p
+}
+
+/// Appends a reading as full-width katakana.
+pub fn put_katakana(mut out: [u8], at: u64, key: [u8]) -> u64 {
+    let p = at
+    for k in key {
+        p = put_char(mut out, p, to_katakana(k))
+    }
+    p
+}
+
+/// Encodes UTF-8 text as a reading. `.None` when a character has no code.
+pub fn encode(text: str) -> Option<Vec<u8>> {
+    let v: Vec<u8> = Vec.with_capacity(text.len())
+    for c in text.chars() {
+        let k = from_char(c)
+        if k == NONE {
+            return .None
+        }
+        v.push(k)
+    }
+    .Some(v)
+}

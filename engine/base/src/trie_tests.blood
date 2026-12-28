@@ -1,0 +1,84 @@
+namespace base.trie
+
+/// Lays a built trie out in one buffer with one-byte labels.
+pub fn lay_out(b: Built, mut d: Vec<u8>) -> Trie {
+    let shape = d.len()
+    d.append_copy(b.shape.words_le())
+    let heads = d.len()
+    d.append_copy(b.heads_le())
+    let zeros = d.len()
+    d.append_copy(b.zeros_le())
+    let ones = d.len()
+    d.append_copy(b.shape.samples_le(true))
+    let ends = d.len()
+    d.append_copy(b.ends.words_le())
+    let end_ranks = d.len()
+    d.append_copy(b.ends.ranks_le())
+    let end_ones = d.len()
+    d.append_copy(b.ends.samples_le(true))
+    let labels = d.len()
+    for l in b.labels {
+        d.push(l.to_u8())
+    }
+    d.append_copy([0, 0, 0, 0, 0, 0, 0, 0])
+    Trie { shape, heads, zeros, ones, labels, ends, end_ranks, end_ones, nodes: b.labels.len(), keys: b.order.len() }
+}
+
+priv fn find(t: Trie, d: [u8], key: [u8]) -> u64 {
+    let node: u64 = 0
+    for c in key {
+        node = t.child8(d, node, c)
+        if node == 0 {
+            return 0
+        }
+    }
+    node
+}
+
+test "every key is found and spelled back" {
+    // Enough nodes to leave the table of heads, with lists from 0 to 200 long.
+    let keys: Vec<Vec<u8>> = []
+    for a in 1..201 {
+        keys.push([a.to_u8()])
+        for b in 1..(a % 40 + 2) {
+            keys.push([a.to_u8(), b.to_u8()])
+            keys.push([a.to_u8(), b.to_u8(), 9, 9])
+            let more: u64 = if b % 9 == 0 { 150 } else if b % 5 == 0 { 12 } else { 0 }
+            for c in 10..(10 + more) {
+                keys.push([a.to_u8(), b.to_u8(), 9, 9, c.to_u8()])
+            }
+        }
+    }
+    let units: Vec<u16> = []
+    let starts: Vec<u32> = [0]
+    for k in keys {
+        for c in k {
+            units.push(c.to_u16())
+        }
+        starts.push(units.len().to_u32())
+    }
+    let built = build(units, starts)
+    let d: Vec<u8> = []
+    let t = lay_out(built, mut d)
+    assert t.keys == keys.len()
+    let bad: u64 = 0
+    for i in 0..keys.len() {
+        let node = find(t, d, keys[i])
+        if node == 0 || !t.is_end(d, node) { bad += 1 }
+        let id = t.key_of(d, node)
+        if built.order[id].to_u64() != i { bad += 1 }
+        if t.node_of(d, id) != node { bad += 1 }
+        let back: Vec<u8> = []
+        while node != 0 {
+            back.push(d[t.labels + node])
+            node = t.parent(d, node)
+        }
+        back.reverse()
+        if back != keys[i] { bad += 1 }
+    }
+    assert bad == 0
+    assert find(t, d, [250]) == 0
+    assert t.nodes > HEADS * 4
+    assert find(t, d, [3, 1, 9]) != 0
+    assert !t.is_end(d, find(t, d, [3, 1, 9]))
+}

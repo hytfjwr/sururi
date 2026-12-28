@@ -1,0 +1,402 @@
+/// The dictionary file: one read-only block of memory that is used where it lies.
+///
+/// It starts with `MAGIC`, the file size as `u32`, the number of sections as `u32`, and then an
+/// offset and a length (both `u32`) per section. All numbers are little-endian.
+///
+/// A "right id" is the part-of-speech number a word shows to the word after it, and a "left id"
+/// is the one it shows to the word before it. Id 0 stands for the start and the end of the input.
+namespace base.dic
+
+pub const MAGIC: [u8; 8] = b"SRRDIC01"
+const HEADER: u64 = 16
+
+/// Counts and special ids, one `u32` each, in the order of the `META_*` constants.
+pub const S_META: u64 = 0
+/// The trie of readings. `S_KEY_BEST` has one byte per node: the lowest word cost below it / 128.
+pub const S_KEY_SHAPE: u64 = 1
+pub const S_KEY_HEADS: u64 = 2
+pub const S_KEY_ZEROS: u64 = 3
+pub const S_KEY_LABELS: u64 = 4
+pub const S_KEY_ENDS: u64 = 5
+pub const S_KEY_END_RANKS: u64 = 6
+pub const S_KEY_BEST: u64 = 7
+/// A bit per word, set on the first word of each reading, in the order of the reading numbers.
+pub const S_WORD_FIRST: u64 = 8
+pub const S_WORD_FIRST_ONES: u64 = 9
+/// Six bytes per word: surface (20 bits), pair (14 bits), cost / 2 (14 bits), from the low end.
+/// The words of a reading are sorted by cost, and words flagged `EXTRA` come last.
+pub const S_WORDS: u64 = 10
+/// Eight bytes per pair: left id, right id, flags and zero, `u16` each.
+pub const S_PAIRS: u64 = 11
+/// The trie of surfaces, walked from a leaf to the root. Labels are UTF-16 units.
+pub const S_VALUE_SHAPE: u64 = 12
+pub const S_VALUE_ONES: u64 = 13
+pub const S_VALUE_LABELS: u64 = 14
+pub const S_VALUE_ENDS: u64 = 15
+pub const S_VALUE_END_ONES: u64 = 16
+/// The connection costs. A row belongs to the left id of the word on the right: the place of its
+/// first cost in `S_COSTS` as `u32`, its most common cost as `u16`, and zero as `u16`.
+pub const S_COST_ROWS: u64 = 17
+/// A bit per right id of the word on the left, set where the cost is not the row's common one.
+/// Each word has 48 of those bits and, above them, how many are set before it in the row.
+pub const S_COST_BITS: u64 = 18
+pub const S_COSTS: u64 = 19
+/// Where a phrase (bunsetsu) may end: a class per right id, a class per left id (`u8` each),
+/// and a bit per pair of classes.
+pub const S_BREAK_RIGHT: u64 = 20
+pub const S_BREAK_LEFT: u64 = 21
+pub const S_BREAK_BITS: u64 = 22
+/// Eight bytes per id: `POS_*` flags as `u32`, then the cost of starting and of ending the input
+/// with this id as `u16` each.
+pub const S_POS: u64 = 23
+/// The romaji automaton. See `base.romaji`.
+pub const S_ROMAJI: u64 = 24
+pub const SECTIONS: u64 = 25
+
+pub const META_KEY_NODES: u64 = 0
+pub const META_KEYS: u64 = 1
+pub const META_WORDS: u64 = 2
+pub const META_PAIRS: u64 = 3
+pub const META_VALUE_NODES: u64 = 4
+pub const META_VALUES: u64 = 5
+pub const META_IDS: u64 = 6
+pub const META_BREAK_ROW: u64 = 7
+pub const META_UNKNOWN_ID: u64 = 8
+pub const META_NUMBER_ID: u64 = 9
+pub const META_LAST_NAME_ID: u64 = 10
+pub const META_FIRST_NAME_ID: u64 = 11
+pub const META_COUNT: u64 = 12
+
+/// Surface numbers for words that need no stored surface.
+pub const SAME_AS_READING: u32 = 0xFFFFF
+pub const KATAKANA: u32 = 0xFFFFE
+
+/// Flags of a pair.
+/// The reading is a known mistake for this word.
+pub const CORRECTED: u16 = 1
+/// Offered after everything else, never used inside a sentence: single kanji and symbols.
+pub const EXTRA: u16 = 2
+/// Never offered before the whole reading is typed.
+pub const NO_PREDICT: u16 = 4
+
+pub const POS_FUNCTIONAL: u32 = 0x1
+pub const POS_NUMBER: u32 = 0x2
+pub const POS_KANJI_NUMBER: u32 = 0x4
+pub const POS_FIRST_NAME: u32 = 0x8
+pub const POS_LAST_NAME: u32 = 0x10
+pub const POS_WEAK_NOUN_PREFIX: u32 = 0x20
+pub const POS_WEAK_VERB_PREFIX: u32 = 0x40
+pub const POS_WEAK_FILLER: u32 = 0x80
+pub const POS_WEAK_NOUN_SUFFIX: u32 = 0x100
+pub const POS_WEAK_VERB_SUFFIX: u32 = 0x200
+pub const POS_PARTICLE_HEAD: u32 = 0x400
+pub const POS_GENERAL_SYMBOL: u32 = 0x800
+pub const POS_ISOLATED: u32 = 0x1000
+pub const POS_COUNTER: u32 = 0x2000
+pub const POS_UNIQUE_NOUN: u32 = 0x4000
+pub const POS_CONTENT_NOUN: u32 = 0x8000
+pub const POS_TE_SUFFIX: u32 = 0x10000
+pub const POS_VERB_SUFFIX: u32 = 0x20000
+pub const POS_KA_TA_VERB: u32 = 0x40000
+pub const POS_WA_RENYO_VERB: u32 = 0x80000
+pub const POS_PRONOUN: u32 = 0x100000
+
+/// Byte offsets of the parts that lookups touch.
+pub struct Dic {
+    keys: base.trie.Trie
+    values: base.trie.Trie
+    best: u64
+    word_first: u64
+    word_ones: u64
+    words: u64
+    word_count: u64
+    pairs: u64
+    cost_rows: u64
+    cost_bits: u64
+    /// Bytes per row of `cost_bits`.
+    cost_row: u64
+    costs: u64
+    break_right: u64
+    break_left: u64
+    break_bits: u64
+    break_row: u64
+    pos: u64
+    ids: u64
+    romaji: u64
+    unknown_id: u16
+    number_id: u16
+    last_name_id: u16
+    first_name_id: u16
+}
+
+@derive(Copy)
+pub struct Word {
+    value: u32
+    pair: u32
+    cost: i32
+}
+
+@derive(Copy)
+pub struct Pair {
+    lid: u16
+    rid: u16
+    flags: u16
+}
+
+@inline
+fn section(d: [u8], i: u64) -> u64 {
+    std.bytes.load_u32_le(d, HEADER + i * 8).to_u64()
+}
+
+@inline
+fn section_len(d: [u8], i: u64) -> u64 {
+    std.bytes.load_u32_le(d, HEADER + i * 8 + 4).to_u64()
+}
+
+@inline
+fn meta(d: [u8], i: u64) -> u64 {
+    std.bytes.load_u32_le(d, section(d, S_META) + i * 4).to_u64()
+}
+
+/// Reads the header. Call `check` once before trusting a file.
+pub fn open(d: [u8]) -> Dic {
+    Dic {
+        keys: base.trie.Trie {
+            shape: section(d, S_KEY_SHAPE),
+            heads: section(d, S_KEY_HEADS),
+            zeros: section(d, S_KEY_ZEROS),
+            ones: 0,
+            labels: section(d, S_KEY_LABELS),
+            ends: section(d, S_KEY_ENDS),
+            end_ranks: section(d, S_KEY_END_RANKS),
+            end_ones: 0,
+            nodes: meta(d, META_KEY_NODES),
+            keys: meta(d, META_KEYS),
+        },
+        values: base.trie.Trie {
+            shape: section(d, S_VALUE_SHAPE),
+            heads: 0,
+            zeros: 0,
+            ones: section(d, S_VALUE_ONES),
+            labels: section(d, S_VALUE_LABELS),
+            ends: section(d, S_VALUE_ENDS),
+            end_ranks: 0,
+            end_ones: section(d, S_VALUE_END_ONES),
+            nodes: meta(d, META_VALUE_NODES),
+            keys: meta(d, META_VALUES),
+        },
+        best: section(d, S_KEY_BEST),
+        word_first: section(d, S_WORD_FIRST),
+        word_ones: section(d, S_WORD_FIRST_ONES),
+        words: section(d, S_WORDS),
+        word_count: meta(d, META_WORDS),
+        pairs: section(d, S_PAIRS),
+        cost_rows: section(d, S_COST_ROWS),
+        cost_bits: section(d, S_COST_BITS),
+        cost_row: (meta(d, META_IDS) + 47) / 48 * 8,
+        costs: section(d, S_COSTS),
+        break_right: section(d, S_BREAK_RIGHT),
+        break_left: section(d, S_BREAK_LEFT),
+        break_bits: section(d, S_BREAK_BITS),
+        break_row: meta(d, META_BREAK_ROW),
+        pos: section(d, S_POS),
+        ids: meta(d, META_IDS),
+        romaji: section(d, S_ROMAJI),
+        unknown_id: meta(d, META_UNKNOWN_ID).to_u16(),
+        number_id: meta(d, META_NUMBER_ID).to_u16(),
+        last_name_id: meta(d, META_LAST_NAME_ID).to_u16(),
+        first_name_id: meta(d, META_FIRST_NAME_ID).to_u16(),
+    }
+}
+
+/// The size of a bit section: whole words and one spare word for wide loads.
+fn bit_bytes(bits: u64) -> u64 {
+    ((bits + 63) / 64 + 1) * 8
+}
+
+/// Whether the file is whole and every section is as long as the counts say.
+pub fn check(d: [u8]) -> bool {
+    if d.len() < HEADER + SECTIONS * 8 || d.len() > 0x7FFFFFFF {
+        return false
+    }
+    if d[0..8] != MAGIC[..] || std.bytes.load_u32_le(d, 8).to_u64() != d.len() {
+        return false
+    }
+    if std.bytes.load_u32_le(d, 12).to_u64() != SECTIONS {
+        return false
+    }
+    let end = HEADER + SECTIONS * 8
+    for i in 0..SECTIONS {
+        let at = section(d, i)
+        if at < end || at % 8 != 0 {
+            return false
+        }
+        end = at + section_len(d, i)
+        if end > d.len() {
+            return false
+        }
+    }
+    if section_len(d, S_META) < META_COUNT * 4 {
+        return false
+    }
+    let nodes = meta(d, META_KEY_NODES)
+    let keys = meta(d, META_KEYS)
+    let words = meta(d, META_WORDS)
+    let vnodes = meta(d, META_VALUE_NODES)
+    let values = meta(d, META_VALUES)
+    let ids = meta(d, META_IDS)
+    let classes = meta(d, META_BREAK_ROW)
+    section_len(d, S_KEY_SHAPE) >= bit_bytes(nodes * 2 + 1)
+        && section_len(d, S_KEY_HEADS) >= base.trie.HEADS * 4 + 8
+        && section_len(d, S_KEY_ZEROS) >= (nodes + 16) / 16 * 4
+        && section_len(d, S_KEY_LABELS) >= nodes + 8
+        && section_len(d, S_KEY_ENDS) >= bit_bytes(nodes)
+        && section_len(d, S_KEY_END_RANKS) >= bit_bytes(nodes) / 2
+        && section_len(d, S_KEY_BEST) >= nodes
+        && section_len(d, S_WORD_FIRST) >= bit_bytes(words)
+        && section_len(d, S_WORD_FIRST_ONES) >= (keys + 63) / 64 * 4
+        && section_len(d, S_WORDS) >= words * 6 + 2
+        && section_len(d, S_PAIRS) >= meta(d, META_PAIRS) * 8
+        && section_len(d, S_VALUE_SHAPE) >= bit_bytes(vnodes * 2 + 1)
+        && section_len(d, S_VALUE_ONES) >= (vnodes + 63) / 64 * 4
+        && section_len(d, S_VALUE_LABELS) >= vnodes * 2
+        && section_len(d, S_VALUE_ENDS) >= bit_bytes(vnodes)
+        && section_len(d, S_VALUE_END_ONES) >= (values + 63) / 64 * 4
+        && section_len(d, S_COST_ROWS) >= ids * 8
+        && section_len(d, S_COST_BITS) >= ids * ((ids + 47) / 48 * 8)
+        && section_len(d, S_BREAK_RIGHT) >= ids
+        && section_len(d, S_BREAK_LEFT) >= ids
+        && section_len(d, S_BREAK_BITS) >= bit_bytes(classes)
+        && section_len(d, S_POS) >= ids * 8
+        && ids > 0 && ids <= 0xFFFF && nodes > 0 && vnodes > 0
+}
+
+/// The words of a reading: `first .. end`.
+@inline
+pub fn Dic.words_of(x: Dic, d: [u8], key: u64) -> (u64, u64) {
+    let first = base.bits.select1(d, x.word_first, x.word_ones, key)
+    // The next set bit is nearly always in the same 57 bits.
+    let from = first + 1
+    let w = std.bytes.load_u64_le(d, x.word_first + from / 8) >> (from % 8)
+    if w != 0 {
+        return (first, min(from + w.trailing_zeros(), x.word_count))
+    }
+    let end = from
+    while end < x.word_count && !base.bits.get(d, x.word_first, end) {
+        end += 1
+    }
+    (first, end)
+}
+
+@inline
+fn min(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+@inline
+pub fn Dic.word(x: Dic, d: [u8], i: u64) -> Word {
+    let w = std.bytes.load_u64_le(d, x.words + i * 6)
+    Word {
+        value: (w & 0xFFFFF).to_u32(),
+        pair: ((w >> 20) & 0x3FFF).to_u32(),
+        cost: ((w >> 34) & 0x3FFF).to_i32() * 2,
+    }
+}
+
+@inline
+pub fn Dic.pair(x: Dic, d: [u8], i: u32) -> Pair {
+    let w = std.bytes.load_u64_le(d, x.pairs + i.to_u64() * 8)
+    Pair { lid: w.to_u16(), rid: (w >> 16).to_u16(), flags: (w >> 32).to_u16() }
+}
+
+/// The cost of putting a word with left id `lid` after one with right id `rid`.
+@inline
+pub fn Dic.link(x: Dic, d: [u8], rid: u16, lid: u16) -> i32 {
+    let row = x.row(d, lid)
+    row.cost(d, rid)
+}
+
+/// The costs in front of one left id, for looking up many right ids.
+@derive(Copy)
+pub struct Row {
+    bits: u64
+    costs: u64
+    common: i32
+}
+
+@inline
+pub fn Dic.row(x: Dic, d: [u8], lid: u16) -> Row {
+    let w = std.bytes.load_u64_le(d, x.cost_rows + lid.to_u64() * 8)
+    Row {
+        bits: x.cost_bits + lid.to_u64() * x.cost_row,
+        costs: x.costs + (w & 0xFFFFFFFF) * 2,
+        common: ((w >> 32) & 0xFFFF).to_i32(),
+    }
+}
+
+@inline
+pub fn Row.cost(r: Row, d: [u8], rid: u16) -> i32 {
+    let i = rid.to_u64()
+    let w = std.bytes.load_u64_le(d, r.bits + i / 48 * 8)
+    let bit = 1u64 << (i % 48)
+    if w & bit == 0 {
+        return r.common
+    }
+    let n = (w >> 48) + (w & (bit - 1)).popcount()
+    std.bytes.load_u16_le(d, r.costs + n * 2).to_i32()
+}
+
+/// Whether a phrase ends between a word with right id `rid` and one with left id `lid`.
+@inline
+pub fn Dic.breaks(x: Dic, d: [u8], rid: u16, lid: u16) -> bool {
+    let i = d[x.break_right + rid.to_u64()].to_u64() * x.break_row + d[x.break_left + lid.to_u64()].to_u64()
+    base.bits.get(d, x.break_bits, i)
+}
+
+@inline
+pub fn Dic.pos(x: Dic, d: [u8], id: u16) -> u32 {
+    std.bytes.load_u32_le(d, x.pos + id.to_u64() * 8)
+}
+
+/// The extra cost of starting the input with this left id.
+@inline
+pub fn Dic.start_cost(x: Dic, d: [u8], lid: u16) -> i32 {
+    std.bytes.load_u16_le(d, x.pos + lid.to_u64() * 8 + 4).to_i32()
+}
+
+/// The extra cost of ending the input with this right id.
+@inline
+pub fn Dic.end_cost(x: Dic, d: [u8], rid: u16) -> i32 {
+    std.bytes.load_u16_le(d, x.pos + rid.to_u64() * 8 + 6).to_i32()
+}
+
+/// Appends the surface of a word read as `key`, in UTF-8, and returns the new end.
+pub fn Dic.put_surface(x: Dic, d: [u8], value: u32, key: [u8], mut out: [u8], at: u64) -> u64 {
+    if value == SAME_AS_READING {
+        return base.kana.put_hiragana(mut out, at, key)
+    }
+    if value == KATAKANA {
+        return base.kana.put_katakana(mut out, at, key)
+    }
+    // The trie is walked from the last character back, so note the way first.
+    let units: [u16; 256] = [0; 256]
+    let n: u64 = 0
+    let node = x.values.node_of(d, value.to_u64())
+    while node != 0 {
+        units[n] = std.bytes.load_u16_le(d, x.values.labels + node * 2)
+        n += 1
+        node = x.values.parent(d, node)
+    }
+    let p = at
+    while n > 0 {
+        n -= 1
+        let u = units[n].to_u32()
+        if u >= 0xD800 && u < 0xDC00 && n > 0 {
+            n -= 1
+            p = base.kana.put_char(mut out, p, 0x10000 + ((u - 0xD800) << 10) + (units[n].to_u32() - 0xDC00))
+        } else {
+            p = base.kana.put_char(mut out, p, u)
+        }
+    }
+    p
+}

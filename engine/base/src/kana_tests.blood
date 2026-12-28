@@ -1,0 +1,23 @@
+namespace base.kana
+
+test "every code survives the round trip" {
+    for k in 1..256 {
+        let code: u8 = k.to_u8()
+        let c = to_char(code)
+        assert c == 0 || from_char(c) == code
+    }
+    assert to_char(0xE7) == 0
+    assert from_char(0x4E00) == NONE
+    assert from_char(0xFF5E) == from_char(0x301C)
+}
+
+test "katakana and hiragana text" {
+    let key = encode("ゔぁーかゖ1a。") ?? []
+    assert key.len() == 8
+    let out: Vec<u8> = Vec.filled(64, 0)
+    let n = put_hiragana(mut out, 0, key)
+    assert std.bytes.to_str(out.view_of()[0..n])? == "ゔぁーかゖ1a。"
+    let m = put_katakana(mut out, 0, key)
+    assert std.bytes.to_str(out.view_of()[0..m])? == "ヴァーカヶ1a。"
+    assert encode("漢字") is .None
+}

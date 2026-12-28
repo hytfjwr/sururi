@@ -1,0 +1,237 @@
+/// A LOUDS trie: two bits per node for the shape plus one label per node.
+///
+/// Nodes are numbered in breadth-first order with the root as 0. A node's children are
+/// consecutive and sorted by label, so a step down is one `select0` and one scan of labels.
+/// A key ends at a "terminal" node, and keys are numbered in the order of those nodes.
+namespace base.trie
+
+const LOW: u64 = 0x0101010101010101
+const HIGH: u64 = 0x8080808080808080
+/// `zeros` holds where the list of children starts, for every 16th node.
+const ZERO_STEP: u64 = 16
+/// `heads` holds the first child of the nodes near the root. Their lists are too long for one word.
+pub const HEADS: u64 = 4096
+/// `BYTE_SELECT[b * 8 + k]` is the position of the `k`-th set bit of the byte `b`.
+const BYTE_SELECT: [u8; 2048] = byte_select()
+
+fn byte_select() -> [u8; 2048] {
+    let t: [u8; 2048] = [0; 2048]
+    for b in 0..256 {
+        let n: u64 = 0
+        for i in 0..8 {
+            if (b >> i) & 1 == 1 {
+                t[b * 8 + n] = i.to_u8()
+                n += 1
+            }
+        }
+    }
+    t
+}
+
+/// Where the parts of one trie live. Every field but `nodes` and `keys` is a byte offset.
+pub struct Trie {
+    shape: u64
+    heads: u64
+    zeros: u64
+    ones: u64
+    labels: u64
+    ends: u64
+    end_ranks: u64
+    end_ones: u64
+    nodes: u64
+    keys: u64
+}
+
+/// The children of a node: `first .. first + count`.
+@derive(Copy)
+pub struct Kids {
+    first: u64
+    count: u64
+}
+
+@inline @overflow(wrap)
+pub fn Trie.kids(t: Trie, d: [u8], node: u64) -> Kids {
+    if node < HEADS {
+        // Lists follow each other, so the next node's first child ends this node's list.
+        let two = std.bytes.load_u64_le(d, t.heads + node * 4)
+        let first = two & 0xFFFFFFFF
+        return Kids { first, count: (two >> 32) - first }
+    }
+    let from = std.bytes.load_u32_le(d, t.zeros + node / ZERO_STEP * 4).to_u64()
+    let k = node % ZERO_STEP
+    // Clear bits end a node's list, so look at the complement. At least 57 bits are real.
+    let w = (~std.bytes.load_u64_le(d, t.shape + from / 8)) >> (from % 8)
+    let a = w - ((w >> 1) & 0x5555555555555555)
+    let b = (a & 0x3333333333333333) + ((a >> 2) & 0x3333333333333333)
+    // Byte `i` of `sums` counts the set bits in bytes 0..=i.
+    let sums = ((b + (b >> 4)) & 0x0F0F0F0F0F0F0F0F) * LOW
+    if k + 1 < (sums >> 56) {
+        let shift = (((sums | HIGH) - (k + 1) * LOW) & HIGH).trailing_zeros() & 56
+        let left = k - (((sums << 8) >> shift) & 0xFF)
+        let at = shift + BYTE_SELECT[((w >> shift) & 0xFF) * 8 + left].to_u64()
+        let rest = w & (0xFFFFFFFFFFFFFFFE << at)
+        return Kids { first: from + at - node, count: rest.trailing_zeros() - at - 1 }
+    }
+    t.kids_far(d, node, from, k)
+}
+
+/// The same when the lists of 16 nodes do not fit in one word.
+@cold
+fn Trie.kids_far(t: Trie, d: [u8], node: u64, from: u64, k: u64) -> Kids {
+    let i = from / 64
+    let word = (~std.bytes.load_u64_le(d, t.shape + i * 8)) & (0xFFFFFFFFFFFFFFFF << (from % 64))
+    let left = k
+    while left >= word.popcount() {
+        left -= word.popcount()
+        i += 1
+        word = ~std.bytes.load_u64_le(d, t.shape + i * 8)
+    }
+    let at = base.bits.select_in_word(word, left)
+    let p = i * 64 + at
+    let rest = if at == 63 { 0 } else { word & (0xFFFFFFFFFFFFFFFE << at) }
+    while rest == 0 {
+        i += 1
+        rest = ~std.bytes.load_u64_le(d, t.shape + i * 8)
+    }
+    Kids { first: p - node, count: i * 64 + rest.trailing_zeros() - p - 1 }
+}
+
+/// The child of `node` with a one-byte label, or 0. The root is nobody's child.
+@inline @overflow(wrap)
+pub fn Trie.child8(t: Trie, d: [u8], node: u64, label: u8) -> u64 {
+    let k = t.kids(d, node)
+    let at = t.labels + k.first
+    // A byte of `x` is zero where the label matches, and `hit` marks the first of those.
+    let x = std.bytes.load_u64_le(d, at) ^ (label.to_u64() * LOW)
+    let hit = ((x - LOW) & ~x & HIGH).trailing_zeros() / 8
+    if hit < k.count {
+        // Without a match `hit` is 8, which only a longer list gets past.
+        if hit < 8 { return k.first + hit }
+        let end = at + k.count
+        let i = std.bytes.find_byte(d, at + 8, end, label)
+        if i != end { return i - t.labels }
+    }
+    0
+}
+
+@inline
+pub fn Trie.is_end(t: Trie, d: [u8], node: u64) -> bool {
+    base.bits.get(d, t.ends, node)
+}
+
+/// The number of the key that ends at `node`, which must be terminal.
+@inline
+pub fn Trie.key_of(t: Trie, d: [u8], node: u64) -> u64 {
+    base.bits.rank1(d, t.ends, t.end_ranks, node)
+}
+
+/// The node where key number `key` ends. Needs `end_ones`.
+@inline
+pub fn Trie.node_of(t: Trie, d: [u8], key: u64) -> u64 {
+    base.bits.select1(d, t.ends, t.end_ones, key)
+}
+
+/// The parent of a node other than the root. Needs `ones`.
+@inline
+pub fn Trie.parent(t: Trie, d: [u8], node: u64) -> u64 {
+    base.bits.select1(d, t.shape, t.ones, node) - node - 1
+}
+
+/// The parts of a trie as they go into a file.
+pub struct Built {
+    shape: base.bits.Builder
+    ends: base.bits.Builder
+    /// The label of each node; the root has 0.
+    labels: Vec<u16>
+    /// For each key number, its place in the sorted input.
+    order: Vec<u32>
+    /// For each node, the first and one past the last input key below it.
+    from: Vec<u32>
+    to: Vec<u32>
+}
+
+/// The `zeros` samples of a trie's shape.
+pub fn Built.zeros_le(b: Built) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let n: u64 = 0
+    for i in 0..b.shape.len {
+        if (b.shape.words[i / 64] >> (i % 64)) & 1 == 0 {
+            if n % ZERO_STEP == 0 {
+                out.push_u32_le(i.to_u32())
+            }
+            n += 1
+        }
+    }
+    out
+}
+
+/// The first children of the nodes near the root, padded so that a reader may load two at once.
+pub fn Built.heads_le(b: Built) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let first: u64 = 1
+    let node: u64 = 0
+    let i: u64 = 2
+    out.push_u32_le(1)
+    while node < HEADS && i < b.shape.len {
+        while (b.shape.words[i / 64] >> (i % 64)) & 1 == 1 {
+            first += 1
+            i += 1
+        }
+        i += 1
+        node += 1
+        out.push_u32_le(first.to_u32())
+    }
+    while node < HEADS + 1 {
+        node += 1
+        out.push_u32_le(first.to_u32())
+    }
+    out
+}
+
+/// Builds a trie. `units` holds the keys back to back, and key `i` is
+/// `units[starts[i]..starts[i + 1]]`. Keys must be sorted, distinct and not empty.
+pub fn build(units: [u16], starts: [u32]) -> Built {
+    let keys = starts.len() - 1
+    let r = Built {
+        shape: base.bits.Builder.new(),
+        ends: base.bits.Builder.new(),
+        labels: [0],
+        order: Vec.with_capacity(keys),
+        from: [0],
+        to: [keys.to_u32()],
+    }
+    r.shape.push(true)
+    r.shape.push(false)
+    let node: u64 = 0
+    let depth: u64 = 0
+    let level_end: u64 = 1
+    while node < r.labels.len() {
+        if node == level_end {
+            depth += 1
+            level_end = r.labels.len()
+        }
+        let i = r.from[node].to_u64()
+        let hi = r.to[node].to_u64()
+        let end = i < hi && (starts[i + 1] - starts[i]).to_u64() == depth
+        r.ends.push(end)
+        if end {
+            r.order.push(i.to_u32())
+            i += 1
+        }
+        while i < hi {
+            let unit = units[starts[i].to_u64() + depth]
+            let j = i + 1
+            while j < hi && units[starts[j].to_u64() + depth] == unit {
+                j += 1
+            }
+            r.shape.push(true)
+            r.labels.push(unit)
+            r.from.push(i.to_u32())
+            r.to.push(j.to_u32())
+            i = j
+        }
+        r.shape.push(false)
+        node += 1
+    }
+    r
+}

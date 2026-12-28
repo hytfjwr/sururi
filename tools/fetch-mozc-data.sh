@@ -3,8 +3,9 @@
 set -eu
 SHA=83e3c2bc7dd937cdfaeefc12dffce68a1e4a58bb
 ROOT="${SURURI_CACHE:-$HOME/.cache/sururi}"
-DIR="$ROOT/mozc-$SHA"
 SUMS="$(cd "$(dirname "$0")" && pwd)/mozc-data.sha256"
+# A changed file list gets its own folder, so an older download is never taken for a complete one.
+DIR="$ROOT/mozc-$SHA-$(shasum -a 256 "$SUMS" | cut -c1-8)"
 if [ ! -d "$DIR" ]; then
   mkdir -p "$ROOT"
   TMP=$(mktemp -d "$ROOT/tmp.XXXXXX")

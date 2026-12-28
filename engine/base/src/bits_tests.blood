@@ -1,0 +1,48 @@
+namespace base.bits
+
+test "rank and select agree with counting" (seed: u64) {
+    let b = Builder.new()
+    let state = seed * 2654435761 + 12345
+    let ones: Vec<u64> = []
+    let zeros: Vec<u64> = []
+    // Sparse, dense and mixed stretches, so that both samples have to skip words.
+    for i in 0..5000 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let r = (state >> 40) % 100
+        let bit = if i < 1500 { r < 2 } else if i < 3000 { r < 98 } else { r < 50 }
+        b.push(bit)
+        if bit { ones.push(i) } else { zeros.push(i) }
+    }
+    let words = b.words_le()
+    let ranks = b.ranks_le()
+    let s1 = b.samples_le(true)
+    let s0 = b.samples_le(false)
+    let d: Vec<u8> = []
+    d.append_copy(words)
+    let ranks_at = d.len()
+    d.append_copy(ranks)
+    let s1_at = d.len()
+    d.append_copy(s1)
+    let s0_at = d.len()
+    d.append_copy(s0)
+    let bad: u64 = 0
+    for k in 0..ones.len() {
+        if select1(d, 0, s1_at, k) != ones[k] { bad += 1 }
+        if rank1(d, 0, ranks_at, ones[k]) != k { bad += 1 }
+        if !get(d, 0, ones[k]) { bad += 1 }
+    }
+    for k in 0..zeros.len() {
+        if select0(d, 0, s0_at, k) != zeros[k] { bad += 1 }
+        if get(d, 0, zeros[k]) { bad += 1 }
+    }
+    assert bad == 0
+    assert rank1(d, 0, ranks_at, 5000) == ones.len()
+}
+
+test "select inside one word" {
+    assert select_in_word(1, 0) == 0
+    assert select_in_word(0x8000000000000000, 0) == 63
+    for k in 0..64 {
+        assert select_in_word(0xFFFFFFFFFFFFFFFF, k) == k
+    }
+}
