@@ -48,7 +48,7 @@
     <p class="unseen" id="said" aria-live="polite"></p>
   </div>
   <div class="trial" id="trial" hidden>
-    <div class="samples"><span>例を打つ</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
+    <div class="samples"><span>例を打つ</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kamiwokittekamiwooru</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
     <p class="legend" id="how"><span><kbd>スペース</kbd> 変換</span><span><kbd>↓</kbd> 候補を選ぶ</span><span><kbd>←</kbd> <kbd>→</kbd> 文節を移る</span><span><kbd>Enter</kbd> 確定</span><span><kbd>Esc</kbd> 取り消す</span></p>
   </div>
 </div>
@@ -63,20 +63,29 @@
   </figure>
 </section>
 
+<section class="side">
+  <div class="words"><h2>同じ読みでも、<span class="whole">隣の言葉で漢字が変わる</span></h2>
+  <p>「かみを」は、「切って」の前では髪に、「折る」の前では紙になります。どの言葉が一緒に使われやすいかを、例文から作った表でも調べています。</p>
+  <p>望みと違うときは、候補から選び直せます。</p></div>
+  <figure aria-label="kamiwokittekamiwooru は「髪を切って紙を折る」になる。同じ打鍵の kamiwo が、1 つ目は「髪を」、2 つ目は「紙を」に変わる。">
+    <!-- draw same -->
+  </figure>
+</section>
+
 <section>
   <div class="words"><h2>1 打鍵にかかる時間</h2>
   <p>それぞれの帯の幅は 16.7 ミリ秒です。60 Hz の画面が 1 回書き換わる時間にあたります。その中に、するりが 1 打鍵の処理に使う時間を同じ縮尺で描きました。</p></div>
   <ul class="scale">
-    <li><i class="key"></i><span><b>0.10 ミリ秒</b>中央値。履歴が 100 万件あるとき</span></li>
-    <li><i class="most"></i><span><b>0.42 ミリ秒</b>99% の打鍵が収まる時間。同じく 100 万件</span></li>
-    <li><i class="long"></i><span><b>5.4 ミリ秒</b>確定せずに 200 文字ほど打ち続けたとき、99% の打鍵が収まる時間</span></li>
+    <li><i class="key"></i><span><b>{{key-median}} ミリ秒</b>中央値。履歴が 100 万件あるとき</span></li>
+    <li><i class="most"></i><span><b>{{key-most}} ミリ秒</b>99% の打鍵が収まる時間。同じく 100 万件</span></li>
+    <li><i class="long"></i><span><b>{{long-most}} ミリ秒</b>確定せずに 200 文字ほど打ち続けたとき、99% の打鍵が収まる時間</span></li>
   </ul>
   <dl class="facts">
-    <div><dt>アプリの大きさ</dt><dd>21 MB</dd></div>
-    <div><dt>メモリ（履歴 10 万件）</dt><dd>30.1 MB</dd></div>
-    <div><dt>起動から最初の変換まで（履歴 10 万件）</dt><dd>98 ミリ秒</dd></div>
+    <div><dt>アプリの大きさ</dt><dd>{{app}} MB</dd></div>
+    <div><dt>メモリ（履歴 10 万件）</dt><dd>{{memory}} MB</dd></div>
+    <div><dt>起動から最初の変換まで（履歴 10 万件）</dt><dd>{{start}} ミリ秒</dd></div>
   </dl>
-  <p class="small">2026 年 12 月 28 日に、MacBook Pro（M4 Pro、メモリ 48 GB、macOS 27.3）で測りました。目標に届いていないところも含めた<a href="https://github.com/hytfjwr/sururi#計測の結果">すべての結果</a>は、GitHub にあります。</p>
+  <p class="small">{{date-ja}}に、{{machine-ja}} で測りました。目標に届いていないところも含めた<a href="https://github.com/hytfjwr/sururi#計測の結果">すべての結果</a>は、GitHub にあります。</p>
 </section>
 
 <section class="side">
@@ -88,10 +97,21 @@
   </figure>
 </section>
 
+<!-- if history -->
+<section class="side shown">
+  <div class="words"><h2>前に打った文を探して貼り付ける</h2>
+  <p>確定した文は、日付と一緒に残ります。入力メニューの「履歴を探す…」で窓を開いて kaigi と打つと、「会議」と書いた文が見つかります。Enter で、元の入力欄に貼り付きます。</p>
+  <p class="small">アプリの画面の部品で描いた絵です。履歴は、作った文です。</p></div>
+  <figure>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="history-dark.png"><img src="history-light.png" width="{{history-width}}" height="{{history-height}}" loading="lazy" decoding="async" alt="履歴を探す窓。上の欄に「かいぎ」と打ってあり、「会議」を含む文が日付と時刻の順に並ぶ。下には、選んだ文の全体が出ている。"></picture>
+  </figure>
+</section>
+<!-- end -->
+
 <section class="two">
   <div><h2>打った文は、Mac の外に出ない</h2>
   <p>アプリは通信の権限を持たないので、送ろうとしても macOS が止めます。</p>
-  <p>確定した文は暗号化して残し、あとから探して貼り付けられます。鍵は Secure Enclave で包んであり、ファイルをほかの Mac に写しても開けません。</p>
+  <p>履歴は暗号化して残します。鍵は Secure Enclave で包んであり、ファイルをほかの Mac に写しても開けません。</p>
   <p class="small">守りきれない場合もあります。<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護">設計の「履歴の保護」</a>に書いています。</p></div>
   <div><h2>このページで打った文も、送らない</h2>
   <p>変換はブラウザの中で行い、打った文は送信も保存もしません。Cookie もアクセス解析も使っていません。</p>

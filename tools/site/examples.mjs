@@ -3,6 +3,7 @@ export const drawings = {
   main: { wide: 'konoapurike-syonharustdekaite', narrow: 'asitahaZoomde' },
   word: { wide: 'siraberutokihagooglewotukau', narrow: 'Googledesagasu' },
   address: { wide: 'siryouhahttps://example.com/kaiginiokimasita', narrow: 'rei@example.comni' },
+  same: { wide: 'kamiwokittekamiwooru' },
   slip: { wide: 'arigaotu' },
 }
 

@@ -46,11 +46,20 @@ const PAD = 14, GAP = 6, END = 10, JOINT = 8
 /// The pieces of one colour, each with its keys from `a` up to `b`. Without a conversion each kind of unit is one.
 function piecesOf(frame) {
   const pieces = [], kinds = frame.units.flatMap(([, keys, kind]) => Array(keys).fill(kind))
-  let at = 0
+  let at = 0, start = 0, last = -1
+  // Phrases of the same keys have the same shade, so that one sees when their kanji differ.
+  const shades = new Map()
+  const shadeOf = (i, keys) => {
+    const typed = frame.keys.slice(start, start += keys), known = shades.get(typed)
+    last = known !== undefined && known !== last ? known : i % 3 === last ? (i + 1) % 3 : i % 3
+    if (known === undefined) shades.set(typed, last)
+    return last
+  }
   frame.phrases.forEach((phrase, i) => {
+    const shade = shadeOf(i, phrase[1])
     for (const [text, keys, kind] of cut(phrase)) {
       const waits = frame.focus === undefined && kinds.slice(at, at + keys).every(k => k === 2)
-      pieces.push({ a: at, b: at += keys, text, look: waits ? 'waiting' : kind ? 'letters' : `tone${i % 3}`, focus: frame.focus === i })
+      pieces.push({ a: at, b: at += keys, text, look: waits ? 'waiting' : kind ? 'letters' : `tone${shade}`, focus: frame.focus === i })
     }
   })
   if (pieces.length) return pieces

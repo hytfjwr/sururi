@@ -12,6 +12,12 @@ rmSync(OUT, { recursive: true, force: true })
 cpSync('site', OUT, { recursive: true, filter: f => !f.endsWith('.DS_Store') && !f.endsWith('sentences.txt') })
 const mark = name => readFileSync(`art/mark/${name}.svg`, 'utf8')
 for (const f of ['favicon.svg', 'favicon-32.png', 'touch-icon-180.png']) cpSync(`art/mark/${f}`, `${OUT}/${f}`)
+
+// The window that searches the history, drawn by the app. The section about it waits until both pictures are there.
+const pictures = ['light', 'dark'].map(look => [`docs/images/history-${look}.png`, `${OUT}/history-${look}.png`])
+const hasPictures = pictures.every(([from]) => existsSync(from))
+if (hasPictures) for (const [from, to] of pictures) cpSync(from, to)
+else console.error('docs/images/history-light.png or history-dark.png is missing, so the site does not show the window of the history.')
 const preview = 'docs/images/social-preview.png'
 if (existsSync(preview)) cpSync(preview, `${OUT}/social-preview.png`)
 else console.error(`${preview} is missing, so links to the site will have no picture.`)
@@ -44,7 +50,32 @@ const measure = text => [...text].reduce((w, c) => w + (c > '~' ? 1 : ASCII[c] ?
 
 const inline = (svg, name, attributes) => svg.replace(/<svg [^>]*viewBox="([^"]*)"[^>]*>\s*<title>[^<]*<\/title>/, `<svg class="${name}" viewBox="$1" ${attributes}>`).trim()
 const html = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+
+// Everything that was measured comes from docs/numbers.json, as in the README.
+const measured = JSON.parse(readFileSync('docs/numbers.json', 'utf8'))
+const rows = measured.groups.flatMap(g => g.rows)
+function result(en, value) {
+  const row = en === 'unbroken' ? measured.unbroken : rows.find(r => r.en === en)
+  if (!row?.[value]) throw new Error(`docs/numbers.json has no ${value} for: ${en}`)
+  const n = row[value].result
+  // The hundredth of a millisecond counts where there is one.
+  return row.unit === 'ms' && n < 1 && Number.isInteger(+(n * 100).toFixed(6)) ? n.toFixed(2) : String(n)
+}
+const [year, month, day] = measured.date.split('-').map(Number)
+const numbers = {
+  'key-median': result('One key, history of 1,000,000', 'median'),
+  'key-most': result('One key, history of 1,000,000', 'p99'),
+  'long-most': result('unbroken', 'p99'),
+  start: result('Start to first conversion, history of 100,000', 'single'),
+  memory: result('Memory, history of 100,000', 'single'),
+  app: result('Size of the app', 'single'),
+  'machine-ja': measured.machine.ja, 'machine-en': measured.machine.en,
+  'date-ja': `${year} 年 ${month} 月 ${day} 日`,
+  'date-en': new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
+}
+const png = hasPictures ? readFileSync(pictures[0][0]) : null
 const parts = {
+  ...numbers, 'history-width': png && png.readUInt32BE(16) / 2, 'history-height': png && png.readUInt32BE(20) / 2,
   mark: inline(mark('mark-line'), 'mark', 'aria-hidden="true"').replace('<path ', '<path pathLength="1" '),
   'name-ja': inline(mark('name-ja'), 'name', 'role="img" aria-label="するり"'),
   'name-en': inline(mark('name-en'), 'name', 'role="img" aria-label="Sururi"'),
@@ -52,17 +83,21 @@ const parts = {
   'web-size': `${(sizes.web / 1e6).toFixed(1)} MB`, 'whole-size': `${(sizes.whole / 1e6).toFixed(1)} MB`,
 }
 
+const edit = (file, change) => writeFileSync(`${OUT}/${file}`, change(readFileSync(`${OUT}/${file}`, 'utf8')))
+const fill = s => s.replace(/{{([\w-]+)}}/g, (all, name) => parts[name] ?? all)
+edit('style.css', fill)
+
 const version = createHash('sha256')
 for (const f of readdirSync(OUT, { recursive: true }).sort()) {
   if (/\.(js|css|gz|json|woff2)$/.test(f)) version.update(readFileSync(`${OUT}/${f}`))
 }
 const stamp = version.digest('hex').slice(0, 10)
-const edit = (file, change) => writeFileSync(`${OUT}/${file}`, change(readFileSync(`${OUT}/${file}`, 'utf8')))
 for (const f of ['page.js', 'loom.js']) edit(f, s => s.replaceAll('?v=dev', `?v=${stamp}`))
 
 const pages = ['index.html', 'en/index.html', 'licenses.html']
 for (const page of pages) {
-  edit(page, s => s
+  edit(page, s => fill(s
+    .replace(/<!-- if history -->\n([^]*?)<!-- end -->\n\n/g, hasPictures ? '$1' : '')
     .replaceAll('?v=dev', `?v=${stamp}`)
     .replace(/<!-- draw (\w+) -->/g, (_, name) => {
       const { wide, narrow } = drawings[name], last = keys => record(keys).at(-1)
@@ -70,8 +105,7 @@ for (const page of pages) {
         + (narrow ? draw(last(narrow), PHONE, measure, 'narrow', name === 'main') : '')
     })
     .replace(/<!-- choices (\w+) (\S+) -->/g, (_, name, slip) => '<ol class="choices" lang="ja">'
-      + record(drawings[name].wide).at(-1).suggestions.map(([t, c]) => `<li><span>${html(t)}${c ? `<small>${slip}</small>` : ''}</span></li>`).join('') + '</ol>')
-    .replace(/{{([\w-]+)}}/g, (all, name) => parts[name] ?? all))
+      + record(drawings[name].wide).at(-1).suggestions.map(([t, c]) => `<li><span>${html(t)}${c ? `<small>${slip}</small>` : ''}</span></li>`).join('') + '</ol>')))
 }
 
 // What a visitor loads before typing, packed as GitHub Pages does it.

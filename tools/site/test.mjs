@@ -56,7 +56,7 @@ const pages = [...files].filter(f => f.endsWith('.html'))
 check(pages.length === 3, `there are ${pages.length} pages`)
 for (const page of pages) {
   const html = read(page).toString()
-  check(!/{{|<!-- (draw|choices)|v=dev/.test(html), `${page}: something was not filled in`)
+  check(!/{{|<!-- (draw|choices|if|end)|v=dev/.test(html), `${page}: something was not filled in`)
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? ''
   check(policy.startsWith("default-src 'none'") && !/https?:|\*|unsafe-inline|'unsafe-eval'|data:/.test(policy), `${page}: the security policy is too wide`)
   check(!/<style|\sstyle="|\son\w+="|<script(?![^>]*\ssrc=)/.test(html), `${page}: a style or a script is written into the page, which the policy stops`)
@@ -74,6 +74,10 @@ for (const page of pages) {
   const weight = [...files].filter(f => /\.(js|css|json|svg|woff2)$/.test(f)).reduce((n, f) => n + gzipSync(read(f)).length, gzipSync(html).length)
   check(weight < LIMIT, `${page}: weighs ${weight} before anybody types`)
   check(html.includes('licenses.html') || page === 'licenses.html', `${page}: does not lead to the licences`)
+}
+check(!read('style.css').includes('{{'), 'style.css: something was not filled in')
+for (const f of ['history-light.png', 'history-dark.png']) {
+  if (files.has(f)) check(read(f).length < 200_000, `${f}: weighs ${read(f).length}`)
 }
 const code = ['page.js', 'loom.js', 'weave.js', 'engine.js'].map(f => read(f).toString()).join('\n')
 check(!/cookie|localStorage|sessionStorage|indexedDB|sendBeacon|XMLHttpRequest|WebSocket|serviceWorker/.test(code), 'the code keeps or sends something')

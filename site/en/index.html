@@ -48,7 +48,7 @@
     <p class="unseen" id="said" aria-live="polite" lang="ja"></p>
   </div>
   <div class="trial" id="trial" hidden>
-    <div class="samples"><span>Type an example</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
+    <div class="samples"><span>Type an example</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kamiwokittekamiwooru</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
     <p class="legend" id="how"><span><kbd>Space</kbd> convert</span><span><kbd>↓</kbd> pick a suggestion</span><span><kbd>←</kbd> <kbd>→</kbd> other phrase</span><span><kbd>Enter</kbd> commit</span><span><kbd>Esc</kbd> cancel</span></p>
   </div>
 </div>
@@ -63,20 +63,29 @@
   </figure>
 </section>
 
+<section class="side">
+  <div class="words"><h2>The same sound, another kanji</h2>
+  <p><i lang="ja-Latn">Kami</i> is hair, <span lang="ja">髪</span>, in front of “cut”, and paper, <span lang="ja">紙</span>, in front of “fold”. Sururi also looks up which words tend to go together, in a table made from example sentences.</p>
+  <p>When it is not the one you meant, pick another from the choices.</p></div>
+  <figure aria-label="kamiwokittekamiwooru becomes 髪を切って紙を折る, “cut hair and fold paper”. The same keys kamiwo become 髪を the first time, and 紙を the second.">
+    <!-- draw same -->
+  </figure>
+</section>
+
 <section>
   <div class="words"><h2>What one key takes</h2>
   <p>Each bar is 16.7 milliseconds wide, the time in which a 60 Hz screen is drawn once. In it, to the same scale, is the time that Sururi needs for one key.</p></div>
   <ul class="scale">
-    <li><i class="key"></i><span><b>0.10 ms</b>median, with a history of 1,000,000 records</span></li>
-    <li><i class="most"></i><span><b>0.42 ms</b>99% of the keys take no longer, with the same history</span></li>
-    <li><i class="long"></i><span><b>5.4 ms</b>99% of the keys take no longer, after about 200 characters without a commit</span></li>
+    <li><i class="key"></i><span><b>{{key-median}} ms</b>median, with a history of 1,000,000 records</span></li>
+    <li><i class="most"></i><span><b>{{key-most}} ms</b>99% of the keys take no longer, with the same history</span></li>
+    <li><i class="long"></i><span><b>{{long-most}} ms</b>99% of the keys take no longer, after about 200 characters without a commit</span></li>
   </ul>
   <dl class="facts">
-    <div><dt>Size of the app</dt><dd>21 MB</dd></div>
-    <div><dt>Memory, history of 100,000</dt><dd>30.1 MB</dd></div>
-    <div><dt>Start to first conversion, history of 100,000</dt><dd>98 ms</dd></div>
+    <div><dt>Size of the app</dt><dd>{{app}} MB</dd></div>
+    <div><dt>Memory, history of 100,000</dt><dd>{{memory}} MB</dd></div>
+    <div><dt>Start to first conversion, history of 100,000</dt><dd>{{start}} ms</dd></div>
   </dl>
-  <p class="small">Measured on 28 December 2026, on a MacBook Pro (M4 Pro, 48 GB of memory, macOS 27.3). <a href="https://github.com/hytfjwr/sururi/blob/main/README.en.md#measurements">All results</a> are on GitHub, also where it falls short.</p>
+  <p class="small">Measured on {{date-en}}, on a {{machine-en}}. <a href="https://github.com/hytfjwr/sururi/blob/main/README.en.md#measurements">All results</a> are on GitHub, also where it falls short.</p>
 </section>
 
 <section class="side">
@@ -88,10 +97,21 @@
   </figure>
 </section>
 
+<!-- if history -->
+<section class="side shown">
+  <div class="words"><h2>Find what you wrote, and paste it again</h2>
+  <p>What you commit is kept with its date. Choose <span lang="ja">履歴を探す…</span> in the input menu and type <i lang="ja-Latn">kaigi</i>: it finds what you wrote as <span lang="ja">会議</span>, “meeting”. Enter pastes it into the field you came from.</p>
+  <p class="small">Drawn by the parts of the app. The history is made up.</p></div>
+  <figure>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../history-dark.png"><img src="../history-light.png" width="{{history-width}}" height="{{history-height}}" loading="lazy" decoding="async" alt="The window that searches the history. かいぎ is typed at the top, below it are sentences with 会議 by date and time, and at the bottom the selected one in full."></picture>
+  </figure>
+</section>
+<!-- end -->
+
 <section class="two">
   <div><h2>What you type never leaves your Mac</h2>
   <p>The app has no permission to use the network, and macOS enforces that.</p>
-  <p>What you commit is kept, encrypted, so that you can find it and paste it again. The key is wrapped by the Secure Enclave, so the files are useless on another Mac.</p>
+  <p>The history is kept encrypted. The key is wrapped by the Secure Enclave, so the files are useless on another Mac.</p>
   <p class="small">There are things it cannot protect you from. The <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護" hreflang="ja">design document</a> (in Japanese) names them.</p></div>
   <div><h2>What you type here is not sent either</h2>
   <p>The conversion runs in your browser. What you type is neither sent nor stored. There are no cookies and no analytics.</p>
