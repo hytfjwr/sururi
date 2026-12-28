@@ -23,12 +23,12 @@ public struct KeyPress: Equatable, Sendable {
     }
 
     /// The key that a control shortcut stands for while something is being typed, or nil.
-    var alias: KeyPress? {
+    public var alias: KeyPress? {
         guard case .character(let c) = key else { return nil }
         switch Character(Unicode.Scalar(c)).lowercased() {
         case "h": return KeyPress(.backspace)
         case "m": return KeyPress(.enter)
-        case "g": return KeyPress(.escape)
+        case "g", "[": return KeyPress(.escape)
         case "n": return KeyPress(.down)
         case "p": return KeyPress(.up)
         case "f": return KeyPress(.right)
