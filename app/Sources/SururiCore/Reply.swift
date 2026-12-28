@@ -30,7 +30,8 @@ public struct Marked: Equatable, Sendable {
 /// The window of choices.
 public enum Panel: Sendable {
     case hidden
-    case suggestions(ChoiceList, selected: Int?)
+    /// `next` is the one that Tab selects while none is.
+    case suggestions(ChoiceList, selected: Int?, next: Int?)
     case candidates(ChoiceList, selected: Int)
 }
 

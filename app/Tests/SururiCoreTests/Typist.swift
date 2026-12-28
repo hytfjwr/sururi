@@ -77,17 +77,20 @@ final class Typist {
     var choices: [Choice] {
         switch reply.panel {
         case .hidden: []
-        case .suggestions(let list, _), .candidates(let list, _): Array(list)
+        case .suggestions(let list, _, _), .candidates(let list, _): Array(list)
         }
     }
 
     var selected: Int? {
         switch reply.panel {
         case .hidden: nil
-        case .suggestions(_, let selected): selected
+        case .suggestions(_, let selected, _): selected
         case .candidates(_, let selected): selected
         }
     }
+
+    /// The one that the panel says Tab will select.
+    var next: Int? { if case .suggestions(_, _, let next) = reply.panel { next } else { nil } }
 
     var isHidden: Bool { if case .hidden = reply.panel { true } else { false } }
     var isSuggesting: Bool { if case .suggestions = reply.panel { true } else { false } }

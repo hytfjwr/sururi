@@ -17,6 +17,36 @@ import Testing
         #expect(t.committed == "ありがとう" && t.marked.isEmpty && !t.reply.rows.isEmpty)
     }
 
+    /// The panel says beforehand which one Tab and the down key select. A word that nobody knows is
+    /// shown already, so that the second one is next.
+    @Test(arguments: [("arigatou", 0), ("arigatpu", 0), ("mozc", 1), ("korehamozc", 1)], ["<tab>", "<down>"])
+    func theNextOneIsKnown(typed: (keys: String, next: Int), key: String) {
+        let t = Typist()
+        t.type(typed.keys)
+        #expect(t.selected == nil && t.next == typed.next)
+        t.type(key)
+        #expect(t.selected == typed.next && t.next == nil)
+        t.type("<esc>")
+        #expect(t.selected == nil && t.next == typed.next)
+    }
+
+    @Test func nothingIsNext() {
+        let t = Typist()
+        #expect(t.next == nil)
+        // The cursor is inside the text, or phrases are converted.
+        t.type("arigatou<left>")
+        #expect(t.isHidden && t.next == nil)
+        t.type("<end><space><space>")
+        #expect(t.isListing && t.next == nil)
+        var settings = Settings()
+        settings.suggests = false
+        let quiet = Typist(settings)
+        quiet.type("arigatou")
+        #expect(quiet.isHidden && quiet.next == nil)
+        quiet.type("<tab>")
+        #expect(quiet.selected == nil && quiet.marked == "ありがとう")
+    }
+
     @Test func selectingWraps() {
         let t = Typist()
         t.type("arigatou")

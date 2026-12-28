@@ -39,6 +39,8 @@ public final class Session {
     var suggestions = ChoiceList([])
     /// The first suggestion is the text as it is shown already.
     var suggestsTyped = false
+    /// The suggestion that Tab selects first. What is shown already needs no choice.
+    var firstToChoose: Int? { suggestions.isEmpty ? nil : suggestsTyped ? 1 : 0 }
     /// The phrase in front of the input.
     var front = Front.none
     /// When the last record was written, if the next one may go on with its sentence.
@@ -151,12 +153,12 @@ public final class Session {
         case .composing:
             let display = composition.display(settings.width, katakana: mode == .katakana)
             reply.marked = Marked(segments: [.init(text: display.text, style: .typing)], cursor: display.cursor)
-            if !suggestions.isEmpty { reply.panel = .suggestions(suggestions, selected: nil) }
+            if !suggestions.isEmpty { reply.panel = .suggestions(suggestions, selected: nil, next: firstToChoose) }
         case .choosing(let selected):
             let candidate = suggestions.candidate(selected)
             let text = composition.lead(candidate.text) + candidate.string
             reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
-            if !isPrivate { reply.panel = .suggestions(suggestions, selected: selected) }
+            if !isPrivate { reply.panel = .suggestions(suggestions, selected: selected, next: nil) }
         case .converting(let conversion):
             reply.marked = conversion.marked(lead: composition.lead(conversion.clauses[0].candidate.text))
             reply.panel = conversion.panel

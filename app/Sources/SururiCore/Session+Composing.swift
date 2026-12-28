@@ -44,8 +44,7 @@ extension Session {
         case .enter:
             commitAll(&reply)
         case .tab, .down:
-            // What is shown already needs no choice.
-            if !suggestions.isEmpty && !(key.key == .tab && key.shift) { stage = .choosing(suggestsTyped ? 1 : 0) }
+            if let first = firstToChoose, !(key.key == .tab && key.shift) { stage = .choosing(first) }
         case .backspace:
             composition.backspace()
             edited()

@@ -63,7 +63,7 @@ final class FakeChoices: ChoiceWindow {
 
     var texts: [String] {
         switch shown.last?.panel {
-        case .suggestions(let list, _), .candidates(let list, _): list.map(\.text)
+        case .suggestions(let list, _, _), .candidates(let list, _): list.map(\.text)
         default: []
         }
     }

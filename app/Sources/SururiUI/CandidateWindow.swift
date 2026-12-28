@@ -95,10 +95,10 @@ public final class CandidateWindow {
         let list: ChoiceList
         let selected: Int
         switch choices {
-        case .suggestions(let all, let at?), .candidates(let all, let at):
+        case .suggestions(let all, let at?, _), .candidates(let all, let at):
             list = all
             selected = at
-        case .suggestions(_, nil), .hidden:
+        case .suggestions(_, nil, _), .hidden:
             return nil
         }
         let choice = list[selected]
@@ -126,7 +126,7 @@ public final class CandidateWindow {
         switch choices {
         case .hidden:
             return nil
-        case .suggestions(let all, let at):
+        case .suggestions(let all, let at, _):
             list = all
             selected = at
         case .candidates(let all, let at):
