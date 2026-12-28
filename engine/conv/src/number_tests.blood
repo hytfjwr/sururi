@@ -1,0 +1,44 @@
+namespace conv.number
+
+fn value(s: str) -> u64 {
+    if read(std.bytes.of_str(s)) is .Some(n) { n.value } else { 0 }
+}
+
+fn shown(n: u64, f: fn(u64, mut Vec<u8>) -> ()) -> str {
+    let out: Vec<u8> = []
+    f(n, mut out)
+    out.into_str() ?? "?"
+}
+
+test "numbers are read" {
+    assert value("3000円") == 3000
+    assert value("三千円") == 3000
+    assert value("二〇二〇年") == 2020
+    assert value("十二月") == 12
+    assert value("一万二千三百四十五") == 12345
+    assert value("千五百万") == 15_000_000
+    assert value("三億") == 300_000_000
+    assert value("百") == 100
+    let end = if read(std.bytes.of_str("十二月")) is .Some(n) { n.len } else { 0 }
+    assert end == 6
+}
+
+test "other things are left alone" {
+    for s in ["円", "", "3千", "3.5", "007", "3,000", "十十", "一二十", "百千", "万", "12345678901234567"] {
+        assert read(std.bytes.of_str(s)) is .None
+    }
+}
+
+test "numbers are written" {
+    assert shown(3000, push_digits) == "3000"
+    assert shown(1234567, push_commas) == "1,234,567"
+    assert shown(999, push_commas) == "999"
+    assert shown(100_000, push_mixed) == "10万"
+    assert shown(12345678, push_mixed) == "1234万5678"
+    assert shown(2020, push_kanji_digits) == "二〇二〇"
+    assert shown(3000, push_units) == "三千"
+    assert shown(11, push_units) == "十一"
+    assert shown(12345, push_units) == "一万二千三百四十五"
+    assert shown(15_000_000, push_units) == "一千五百万"
+    assert shown(0, push_units) == "〇"
+}

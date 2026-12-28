@@ -1,0 +1,238 @@
+/// Every way to cut a reading into words, with the cheapest way to each word.
+///
+/// Costs are -500 × ln(probability), so a difference of 3453 means 1000 times less likely.
+namespace conv.lattice
+
+pub const NONE: u32 = 0xFFFFFFFF
+pub const UNLIKELY: i32 = 3453
+/// A reading longer than this is not converted.
+pub const MAX_KEY: u64 = 250
+const NUMBER_COST: i32 = 3000
+pub const UNKNOWN_COST: i32 = 32767
+const FAR: i32 = 0x3FFFFFFF
+
+/// A word at a place in the reading.
+@derive(Copy)
+pub struct Node {
+    start: u16
+    end: u16
+    lid: u16
+    rid: u16
+    /// The surface number, as in `base.dic`.
+    value: u32
+    /// The flags of the word's pair, as in `base.dic`.
+    flags: u16
+    /// The word's own cost.
+    word: i32
+    /// The lowest cost of getting here from the start, this word included.
+    cost: i32
+    /// The word before this one on that cheapest way.
+    prev: u32
+    /// Another word that ends at the same place.
+    next_end: u32
+}
+
+/// Node 0 is the start of the input and the last node is its end.
+pub struct Lattice {
+    nodes: Vec<Node>
+    /// The words that start at `p` are `first[p] .. first[p + 1]`.
+    first: Vec<u32>
+    /// One of the words that end at `p`, or `NONE`.
+    ends: Vec<u32>
+}
+
+/// The cheapest word so far among those that end here with one right id.
+@derive(Copy)
+struct Left {
+    cost: i32
+    node: u32
+    rid: u16
+    /// The costs of what can follow `rid`.
+    row: base.dic.Row
+}
+
+/// The cheapest way to get in front of a word.
+@derive(Copy)
+struct Reach {
+    cost: i32
+    node: u32
+}
+
+/// Working memory of `build`.
+struct Links {
+    lefts: Vec<Left>
+    /// Where a right id is in `lefts`, plus `epoch`. Smaller values are left over from before.
+    by_rid: Vec<u32>
+    /// Where a left id is in `rights`, plus `epoch`.
+    by_lid: Vec<u32>
+    rights: Vec<Reach>
+    epoch: u32
+}
+
+/// Cuts `key`. No word crosses a place in `walls`, which holds one flag per position.
+/// `before` is the right id of the word in front of the input, or 0.
+pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) -> Lattice {
+    let n = key.len()
+    let l = Lattice {
+        nodes: Vec.with_capacity(64 + n * 96),
+        first: Vec.with_capacity(n + 2),
+        ends: Vec.filled(n + 1, NONE),
+    }
+    l.nodes.push(Node {
+        start: 0, end: 0, lid: before, rid: before, value: 0, flags: 0,
+        word: 0, cost: 0, prev: NONE, next_end: NONE,
+    })
+    l.ends[0] = 0
+    let k = Links {
+        lefts: Vec.with_capacity(128),
+        by_rid: Vec.filled(x.ids, 0),
+        by_lid: Vec.filled(x.ids, 0),
+        rights: Vec.with_capacity(128),
+        epoch: 1,
+    }
+    for p in 0..n {
+        l.first.push(l.nodes.len().to_u32())
+        if l.ends[p] == NONE { continue }
+        k.enter(x, d, l, p)
+        let limit = p + 1
+        while limit < n && !walls[limit] {
+            limit += 1
+        }
+        l.add_words(x, d, key, p, limit, mut k)
+        l.add_unknown(x, d, key, p, limit, mut k)
+    }
+    l.first.push(l.nodes.len().to_u32())
+    k.enter(x, d, l, n)
+    l.add(d, n, n, 0, 0, 0, 0, 0, mut k)
+    l.first.push(l.nodes.len().to_u32())
+    l
+}
+
+/// Collects the words that end at `p`, one per right id, the cheapest of all in front.
+fn Links.enter(mut k: Links, x: base.dic.Dic, d: [u8], l: Lattice, p: u64) {
+    k.epoch += k.lefts.len().to_u32() + k.rights.len().to_u32() + 1
+    k.lefts.clear()
+    k.rights.clear()
+    let i = l.ends[p]
+    let best: u64 = 0
+    while i != NONE {
+        let v = l.nodes[i.to_u64()]
+        let at = k.by_rid[v.rid.to_u64()]
+        if at >= k.epoch {
+            let s = (at - k.epoch).to_u64()
+            if v.cost < k.lefts[s].cost {
+                k.lefts[s] = Left { cost: v.cost, node: i, ..k.lefts[s] }
+                if v.cost < k.lefts[best].cost { best = s }
+            }
+        } else {
+            let s = k.lefts.len()
+            k.by_rid[v.rid.to_u64()] = k.epoch + s.to_u32()
+            k.lefts.push(Left { cost: v.cost, node: i, rid: v.rid, row: x.row(d, v.rid) })
+            if v.cost < k.lefts[best].cost { best = s }
+        }
+        i = v.next_end
+    }
+    // A cheap word in front lets `reach` skip most of the others.
+    if best != 0 {
+        k.lefts.swap(0, best)
+        k.by_rid[k.lefts[0].rid.to_u64()] = k.epoch
+        k.by_rid[k.lefts[best].rid.to_u64()] = k.epoch + best.to_u32()
+    }
+}
+
+/// The cheapest way to get in front of a word with left id `lid`.
+@inline
+fn Links.reach(mut k: Links, d: [u8], lid: u16) -> Reach {
+    let at = k.by_lid[lid.to_u64()]
+    if at >= k.epoch {
+        return k.rights[(at - k.epoch).to_u64()]
+    }
+    k.search(d, lid)
+}
+
+@inline(never)
+fn Links.search(mut k: Links, d: [u8], lid: u16) -> Reach {
+    let best = Reach { cost: FAR, node: NONE }
+    for v in k.lefts {
+        if v.cost < best.cost {
+            let c = v.cost + v.row.cost(d, lid)
+            if c < best.cost {
+                best = Reach { cost: c, node: v.node }
+            }
+        }
+    }
+    k.by_lid[lid.to_u64()] = k.epoch + k.rights.len().to_u32()
+    k.rights.push(best)
+    best
+}
+
+@inline
+fn Lattice.add(
+    mut l: Lattice, d: [u8], start: u64, end: u64,
+    lid: u16, rid: u16, value: u32, flags: u16, word: i32, mut k: Links,
+) {
+    let from = k.reach(d, lid)
+    let id = l.nodes.len().to_u32()
+    l.nodes.push(Node {
+        start: start.to_u16(), end: end.to_u16(), lid, rid, value, flags,
+        word, cost: from.cost + word, prev: from.node, next_end: l.ends[end],
+    })
+    l.ends[end] = id
+}
+
+/// Adds the dictionary's words that start at `p` and end by `limit`.
+fn Lattice.add_words(
+    mut l: Lattice, x: base.dic.Dic, d: [u8], key: [u8], p: u64, limit: u64, mut k: Links,
+) {
+    let n = key.len()
+    let node: u64 = 0
+    let i = p
+    while i < limit {
+        node = x.keys.child8(d, node, key[i])
+        if node == 0 { return }
+        i += 1
+        if !x.keys.is_end(d, node) { continue }
+        let (first, end) = x.words_of(d, x.keys.key_of(d, node))
+        for w in first..end {
+            let word = x.word(d, w)
+            let pair = x.pair(d, word.pair)
+            if pair.flags & base.dic.EXTRA != 0 { break }
+            let cost = word.cost
+            if p == 0 { cost += x.start_cost(d, pair.lid) }
+            if i == n { cost += x.end_cost(d, pair.rid) }
+            l.add(d, p, i, pair.lid, pair.rid, word.value, pair.flags, cost, mut k)
+        }
+    }
+}
+
+/// Adds the text at `p` as it is, so that every reading can be cut somehow.
+fn Lattice.add_unknown(
+    mut l: Lattice, x: base.dic.Dic, d: [u8], key: [u8], p: u64, limit: u64, mut k: Links,
+) {
+    let same = base.dic.SAME_AS_READING
+    if base.kana.is_digit(key[p]) {
+        l.add(d, p, p + 1, x.number_id, x.number_id, same, 0, NUMBER_COST, mut k)
+        return
+    }
+    l.add(d, p, p + 1, x.unknown_id, x.unknown_id, same, 0, UNKNOWN_COST, mut k)
+    if !base.kana.is_alpha(key[p]) { return }
+    let end = p + 1
+    while end < limit && base.kana.is_alpha(key[end]) {
+        end += 1
+    }
+    if end > p + 1 {
+        l.add(d, p, end, x.unknown_id, x.unknown_id, same, 0, UNKNOWN_COST / 2, mut k)
+    }
+}
+
+/// The cheapest cut: node numbers from the first word to the end node.
+pub fn Lattice.best_path(l: Lattice) -> Vec<u32> {
+    let path: Vec<u32> = []
+    let i = (l.nodes.len() - 1).to_u32()
+    while i != 0 {
+        path.push(i)
+        i = l.nodes[i.to_u64()].prev
+    }
+    path.reverse()
+    path
+}

@@ -1,0 +1,66 @@
+namespace tools.pattern
+
+priv fn starts(pattern: str, text: str) -> bool fails { tools.source.Bad } {
+    let t: [u8] = text
+    compile(pattern)?.matches_start(t)
+}
+
+priv fn whole(pattern: str, text: str) -> bool fails { tools.source.Bad } {
+    let t: [u8] = text
+    compile(pattern)?.matches_whole(t)
+}
+
+test "literals, dot and prefix versus whole match" {
+    assert whole("あか", "あか")?
+    assert !whole("あか", "あかい")?
+    assert starts("あか", "あかい")?
+    assert !starts("かい", "あかい")?
+    assert whole("a.c", "a字c")?
+    assert !whole("a.c", "ac")?
+    assert whole("a.*", "a")?
+}
+
+test "classes with ranges and negation" {
+    assert whole("x[あ-お]y", "xうy")?
+    assert !whole("x[あ-お]y", "xかy")?
+    assert whole("[abz-]+", "ab-z")?
+    assert whole("[^0-9]", "九")?
+    assert !whole("[^0-9]", "7")?
+}
+
+test "groups, alternatives and postfix repeats" {
+    assert whole("(ab|c)d", "abd")?
+    assert whole("(ab|c)d", "cd")?
+    assert !whole("(ab|c)d", "ad")?
+    assert whole("ab?c", "ac")? && whole("ab?c", "abc")? && !whole("ab?c", "abbc")?
+    assert whole("ab*c", "ac")? && whole("ab*c", "abbbc")?
+    assert !whole("ab+c", "ac")? && whole("ab+c", "abbc")?
+    assert whole("(ab)+", "ababab")? && !whole("(ab)+", "aba")?
+    // The repeat gives characters back when the rest needs them.
+    assert whole("a*ab", "aaab")?
+    assert starts("^x|^y", "yz")?
+}
+
+test "anchors" {
+    assert starts("^ab$", "ab")?
+    assert !starts("ab$", "abc")?
+    assert starts("が(,|$)", "が")? && starts("が(,|$)", "が,x")? && !starts("が(,|$)", "がx")?
+}
+
+test "a star in a part-of-speech pattern is one whole feature" {
+    let p = tools.rules.pos_pattern("名詞,*,五")?
+    let yes: [u8] = "名詞,一般,五段"
+    let two: [u8] = "名詞,一般,x,五"
+    let none: [u8] = "名詞,,五"
+    assert p.matches_start(yes)
+    assert !p.matches_start(two)
+    assert !p.matches_start(none)
+}
+
+test "malformed patterns are refused" {
+    assert (try compile("(a")).is_err()
+    assert (try compile("a)")).is_err()
+    assert (try compile("[a")).is_err()
+    assert (try compile("*a")).is_err()
+    assert (try compile("(a?)*")).is_err()
+}

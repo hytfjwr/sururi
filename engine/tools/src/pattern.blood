@@ -1,0 +1,271 @@
+/// The small part of regular expressions that the rule files use, matched by backtracking over
+/// code points: literals, `.`, `[...]` with ranges and a leading `^`, groups, `|`, the postfix
+/// `*` `+` `?` and the anchors `^` `$`.
+namespace tools.pattern
+
+/// One step of a compiled pattern. Jumps are relative to the step that makes them.
+@derive(Copy)
+pub enum Inst {
+    Lit { c: u32 }
+    Any
+    /// Any of `ranges[from..to]`, or none of them.
+    Class { from: u64, to: u64, negated: bool }
+    /// Try `first`, and `second` if that fails.
+    Split { first: i64, second: i64 }
+    Jump { by: i64 }
+    Start
+    End
+    Done
+}
+
+@derive(Copy)
+pub struct Range {
+    lo: u32
+    hi: u32
+}
+
+pub struct Pattern {
+    code: Vec<Inst>
+    ranges: Vec<Range>
+}
+
+priv struct Parser {
+    src: Vec<u32>
+    at: u64
+    ranges: Vec<Range>
+}
+
+/// The code of a part of a pattern, and whether it can match nothing.
+priv struct Piece {
+    code: Vec<Inst>
+    empty: bool
+}
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: "pattern: $what" }
+}
+
+priv fn Parser.is_next(p: Parser, c: u32) -> bool {
+    p.at < p.src.len() && p.src[p.at] == c
+}
+
+priv fn single(inst: Inst, empty: bool) -> Piece {
+    Piece { code: [inst], empty }
+}
+
+priv fn append(mut to: Vec<Inst>, more: Vec<Inst>) {
+    for i in more {
+        to.push(i)
+    }
+}
+
+priv fn alternation(mut p: Parser) -> Piece fails { tools.source.Bad } {
+    let left = sequence(mut p)?
+    if !p.is_next('|') {
+        return left
+    }
+    p.at += 1
+    let right = alternation(mut p)?
+    let code: Vec<Inst> = [.Split { first: 1, second: left.code.len().to_i64() + 2 }]
+    append(mut code, left.code)
+    code.push(.Jump(right.code.len().to_i64() + 1))
+    append(mut code, right.code)
+    Piece { code, empty: left.empty || right.empty }
+}
+
+priv fn sequence(mut p: Parser) -> Piece fails { tools.source.Bad } {
+    let code: Vec<Inst> = []
+    let empty = true
+    while p.at < p.src.len() && !p.is_next('|') && !p.is_next(')') {
+        let next = repeated(mut p)?
+        append(mut code, next.code)
+        empty = empty && next.empty
+    }
+    Piece { code, empty }
+}
+
+priv fn repeated(mut p: Parser) -> Piece fails { tools.source.Bad } {
+    let one = atom(mut p)?
+    let star = p.is_next('*')
+    let plus = p.is_next('+')
+    let optional = p.is_next('?')
+    if !star && !plus && !optional {
+        return one
+    }
+    p.at += 1
+    // A repeat of something that may match nothing would never end.
+    if one.empty && !optional {
+        fail refuse("cannot repeat what may match nothing")
+    }
+    let n = one.code.len().to_i64()
+    if plus {
+        let code: Vec<Inst> = []
+        append(mut code, one.code)
+        code.push(.Split { first: -n, second: 1 })
+        return Piece { code, empty: false }
+    }
+    let code: Vec<Inst> = [.Split { first: 1, second: if star { n + 2 } else { n + 1 } }]
+    append(mut code, one.code)
+    if star {
+        code.push(.Jump(-(n + 1)))
+    }
+    Piece { code, empty: true }
+}
+
+priv fn atom(mut p: Parser) -> Piece fails { tools.source.Bad } {
+    let c = p.src[p.at]
+    p.at += 1
+    if c == '.' {
+        return single(.Any, false)
+    }
+    if c == '^' {
+        return single(.Start, true)
+    }
+    if c == '$' {
+        return single(.End, true)
+    }
+    if c == '[' {
+        return class(mut p)?
+    }
+    if c == '(' {
+        let inner = alternation(mut p)?
+        if !p.is_next(')') {
+            fail refuse("a group is not closed")
+        }
+        p.at += 1
+        return inner
+    }
+    if c == '*' || c == '+' || c == '?' {
+        fail refuse("nothing to repeat")
+    }
+    if c == '{' || c == '\\' {
+        fail refuse("counted repeats and escapes are not supported")
+    }
+    single(.Lit(c), false)
+}
+
+priv fn class(mut p: Parser) -> Piece fails { tools.source.Bad } {
+    let negated = p.is_next('^')
+    if negated {
+        p.at += 1
+    }
+    let from = p.ranges.len()
+    while p.at < p.src.len() && !p.is_next(']') {
+        let lo = p.src[p.at]
+        let hi = lo
+        p.at += 1
+        if p.is_next('-') && p.at + 1 < p.src.len() && p.src[p.at + 1] != ']' {
+            hi = p.src[p.at + 1]
+            p.at += 2
+        }
+        p.ranges.push(Range { lo, hi })
+    }
+    if !p.is_next(']') || p.ranges.len() == from {
+        fail refuse("a class is empty or not closed")
+    }
+    p.at += 1
+    single(.Class { from, to: p.ranges.len(), negated }, false)
+}
+
+pub fn compile(text: str) -> Pattern fails { tools.source.Bad } {
+    let src: Vec<u32> = []
+    for c in text.chars() {
+        let scalar: u32 = c
+        src.push(scalar)
+    }
+    let p = Parser { src, at: 0, ranges: [] }
+    let all = alternation(mut p)?
+    if p.at < p.src.len() {
+        fail refuse("a group is closed but never opened in \"$text\"")
+    }
+    let code: Vec<Inst> = []
+    append(mut code, all.code)
+    code.push(.Done)
+    let ranges: Vec<Range> = []
+    for r in p.ranges {
+        ranges.push(r)
+    }
+    Pattern { code, ranges }
+}
+
+priv fn Pattern.in_class(p: Pattern, from: u64, to: u64, c: u32) -> bool {
+    for i in from..to {
+        if c >= p.ranges[i].lo && c <= p.ranges[i].hi {
+            return true
+        }
+    }
+    false
+}
+
+priv fn jump(pc: u64, by: i64) -> u64 {
+    (pc.to_i64() + by).to_u64()
+}
+
+priv fn run(p: Pattern, text: [u8], from_pc: u64, from_pos: u64, whole: bool) -> bool {
+    let pc = from_pc
+    let pos = from_pos
+    loop {
+        match p.code[pc] {
+            .Lit(want) => {
+                if pos == text.len() {
+                    return false
+                }
+                let (c, next) = tools.source.char_at(text, pos)
+                if c != want {
+                    return false
+                }
+                pc += 1
+                pos = next
+            }
+            .Any => {
+                if pos == text.len() {
+                    return false
+                }
+                let (_, next) = tools.source.char_at(text, pos)
+                pc += 1
+                pos = next
+            }
+            .Class { from, to, negated } => {
+                if pos == text.len() {
+                    return false
+                }
+                let (c, next) = tools.source.char_at(text, pos)
+                if p.in_class(from, to, c) == negated {
+                    return false
+                }
+                pc += 1
+                pos = next
+            }
+            .Split { first, second } => {
+                if run(p, text, jump(pc, first), pos, whole) {
+                    return true
+                }
+                pc = jump(pc, second)
+            }
+            .Jump(by) => pc = jump(pc, by),
+            .Start => {
+                if pos != 0 {
+                    return false
+                }
+                pc += 1
+            }
+            .End => {
+                if pos != text.len() {
+                    return false
+                }
+                pc += 1
+            }
+            .Done => return !whole || pos == text.len(),
+        }
+    }
+}
+
+/// Whether the pattern matches from the start of `text`, which may go on.
+pub fn Pattern.matches_start(p: Pattern, text: [u8]) -> bool {
+    run(p, text, 0, 0, false)
+}
+
+/// Whether the pattern matches all of `text`.
+pub fn Pattern.matches_whole(p: Pattern, text: [u8]) -> bool {
+    run(p, text, 0, 0, true)
+}

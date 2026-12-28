@@ -1,0 +1,45 @@
+namespace tools.rules
+
+test "the first matching rule decides a break, and id 0 always breaks" {
+    let features: Vec<str> = ["BOS,*", "名詞,一般", "助詞,格助詞", "名詞,数"]
+    let text = "# left right result\n名詞,数 名詞 false\n名詞 名詞 true\n* 助詞 false\n* * false\n"
+    let s = parse_segmenter(text, features)?
+    assert !s.breaks(3, 1)
+    assert s.breaks(1, 1)
+    assert !s.breaks(1, 2)
+    assert !s.breaks(2, 1)
+    assert s.breaks(0, 2) && s.breaks(2, 0) && s.breaks(0, 0)
+}
+
+test "no matching rule means a break" {
+    let features: Vec<str> = ["BOS,*", "名詞,一般"]
+    let s = parse_segmenter("動詞 動詞 false\n", features)?
+    assert s.breaks(1, 1)
+}
+
+test "break classes give back every pair" {
+    let features: Vec<str> = []
+    for i in 0..90 {
+        features.push("品詞,${i % 3},${i}")
+    }
+    let s = parse_segmenter("品詞,0 品詞,1 false\n品詞,2 * false\n* * true\n", features)?
+    let t = break_table(s, features.len())?
+    assert t.right_classes == 3 && t.left_classes == 3
+    let bad: u64 = 0
+    for r in 0..features.len() {
+        for l in 0..features.len() {
+            let at = t.right_class[r].to_u64() * t.left_classes + t.left_class[l].to_u64()
+            let bit = (t.bits.words[at / 64] >> (at % 64)) & 1 == 1
+            if bit != s.breaks(r, l) { bad += 1 }
+        }
+    }
+    assert bad == 0
+}
+
+test "the first boundary line of each kind wins and special ids cost nothing" {
+    let features: Vec<str> = ["BOS,*", "助詞,格助詞,と", "助詞,終助詞", "助詞x,格助詞", "特殊,x"]
+    let text = "PREFIX 助詞,格助詞 200\nPREFIX\t助詞, 100\nSUFFIX 助詞,*,と 30\nPREFIX 特殊 9\n"
+    let b = boundary_costs(text, features, 4)?
+    assert b.start[1] == 200 && b.start[2] == 100 && b.start[3] == 0 && b.start[4] == 0
+    assert b.end[1] == 30 && b.end[2] == 0
+}

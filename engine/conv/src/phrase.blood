@@ -1,0 +1,61 @@
+/// Phrases (bunsetsu): the units a person picks candidates for.
+namespace conv.phrase
+
+/// Part of the cheapest cut, between two of its words.
+@derive(Copy)
+pub struct Phrase {
+    start: u64
+    end: u64
+    /// The word in front of the phrase and the word behind it.
+    from: u32
+    to: u32
+    /// The person chose where it ends, so it may hold what is normally several phrases.
+    fixed: bool
+}
+
+/// Whether a phrase ends between two words.
+pub fn breaks(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, left: u32, right: u32) -> bool {
+    if left == 0 || right.to_u64() + 1 == l.nodes.len() { return true }
+    let a = l.nodes[left.to_u64()]
+    let b = l.nodes[right.to_u64()]
+    // Right after committed text, a particle belongs to that text and starts no phrase of its own.
+    if a.start == 0 && l.nodes[0].rid != 0 && a.lid == a.rid && x.pos(d, a.lid) & base.dic.POS_PARTICLE_HEAD != 0 {
+        return false
+    }
+    // The rules split a number from what it counts, but 2026|年 is picked as one.
+    if x.pos(d, a.rid) & (base.dic.POS_NUMBER | base.dic.POS_KANJI_NUMBER) != 0 && x.pos(d, b.lid) & base.dic.POS_COUNTER != 0 {
+        return false
+    }
+    x.breaks(d, a.rid, b.lid)
+}
+
+/// Cuts the cheapest path into phrases. The first ones have the lengths in `fixed`.
+pub fn split(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, path: [u32], fixed: [u8]) -> Vec<Phrase> {
+    let out: Vec<Phrase> = []
+    let from: u32 = 0
+    let start: u64 = 0
+    let before: u32 = 0
+    for id in path {
+        let at = l.nodes[id.to_u64()].start.to_u64()
+        let own = out.len() < fixed.len()
+        let cut = if own { at == start + fixed[out.len()].to_u64() } else { breaks(x, d, l, before, id) }
+        if at > start && cut {
+            out.push(Phrase { start, end: at, from, to: id, fixed: own })
+            start = at
+            from = before
+        }
+        before = id
+    }
+    out
+}
+
+/// The places that no word may cross: the ends of the phrases in `fixed`.
+pub fn walls(n: u64, fixed: [u8]) -> Vec<bool> {
+    let out: Vec<bool> = Vec.filled(n + 1, false)
+    let at: u64 = 0
+    for len in fixed {
+        at += len.to_u64()
+        if at <= n { out[at] = true }
+    }
+    out
+}

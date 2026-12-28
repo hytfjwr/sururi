@@ -1,0 +1,10 @@
+Package {
+    name: "bench"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "base" }
+        Dep { name: "conv" }
+        Dep { name: "tools", caps: [.Clock, .Env, .Fs, .Stdio] }
+    ]
+    caps: [.Clock, .Env, .Fs, .Stdio]
+}

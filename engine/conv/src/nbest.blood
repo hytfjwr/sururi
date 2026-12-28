@@ -1,0 +1,170 @@
+/// Lists the ways to write one phrase, cheapest first.
+///
+/// The search runs from the end of the phrase to its start. The lattice already knows the exact
+/// cost from the start of the input to every word, so the first path to arrive is the cheapest one.
+namespace conv.nbest
+
+const MAX_STEPS: u64 = 500
+const FAR: i32 = 0x3FFFFFFF
+
+/// One way to write a phrase.
+@derive(Copy)
+pub struct Cand {
+    /// The text is `text[at .. at + len]` of the `Cands` it is in.
+    at: u64
+    len: u64
+    /// Length of the content word, which is the phrase without its trailing particles:
+    /// in the reading, and in the text.
+    key_head: u64
+    head: u64
+    lid: u16
+    rid: u16
+    /// The cost of the phrase where it stands.
+    cost: i32
+    /// The part of `cost` that comes from joining the words inside the phrase.
+    joints: i32
+    /// The flags of the words, as in `base.dic`.
+    flags: u16
+}
+
+pub struct Cands {
+    list: Vec<Cand>
+    text: Vec<u8>
+}
+
+pub fn Cands.new() -> Cands {
+    Cands { list: Vec.with_capacity(64), text: Vec.with_capacity(2048) }
+}
+
+pub fn Cands.text_of(c: view Cands, i: u64) -> [u8] from { c } {
+    let v = c.list[i]
+    c.text.view_of()[v.at..v.at + v.len]
+}
+
+/// Puts `c`, whose text is the last one in `text`, at `place` in the list.
+/// If another candidate has the same text, drops it and returns false.
+pub fn Cands.keep(mut c: Cands, x: Cand, place: u64) -> bool {
+    for i in 0..c.list.len() {
+        if c.text_of(i) == c.text.view_of()[x.at..x.at + x.len] {
+            c.text.truncate(x.at)
+            return false
+        }
+    }
+    let _ = c.list.insert(place, x) catch { _ => c.list.push(x) }
+    true
+}
+
+/// A word on the way, and the step that leads from it to the end of the phrase.
+@derive(Copy)
+struct Step {
+    node: u32
+    next: u32
+    cost: i32
+    joints: i32
+}
+
+/// Adds up to `limit` candidates for the phrase `p` to `out`, starting with the cheapest cut.
+pub fn list(
+    x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], path: [u32],
+    p: conv.phrase.Phrase, limit: u64, mut out: Cands,
+) {
+    let f = conv.filter.Filter.new(p, key.len())
+    let words: Vec<u32> = []
+    let cost: i32 = 0
+    let joints: i32 = 0
+    for id in path {
+        let v = l.nodes[id.to_u64()]
+        if v.start.to_u64() < p.start || id >= p.to { continue }
+        if !words.is_empty() { joints += v.cost - v.word - l.nodes[v.prev.to_u64()].cost }
+        words.push(id)
+    }
+    let last = l.nodes[p.to.to_u64()]
+    cost = last.cost - last.word - l.nodes[p.from.to_u64()].cost
+    let go = f.offer(x, d, l, key, words, cost, joints, mut out)
+    if go is .Stop || out.list.len() >= limit { return }
+
+    let from = l.nodes[p.from.to_u64()]
+    let steps: Vec<Step> = Vec.with_capacity(256)
+    let queue: std.BinaryHeap<u64> = std.BinaryHeap.with_capacity(256)
+    for id in l.first[p.end]..l.first[p.end + 1] {
+        let v = l.nodes[id.to_u64()]
+        let near = v.lid != last.lid && v.prev != last.prev && (v.cost - last.cost).abs() <= conv.lattice.UNLIKELY
+        if id == p.to || near {
+            steps.push(Step { node: id, next: conv.lattice.NONE, cost: 0, joints: 0 })
+            queue.push(rank(v.cost, steps.len() - 1))
+        }
+    }
+    let tries: u64 = 0
+    while queue.pop() is .Some(top) {
+        let at = top & 0xFFFFFFFF
+        let id = 0xFFFFFFFF - at
+        let step = steps[id]
+        let r = l.nodes[step.node.to_u64()]
+        tries += 1
+        if tries > MAX_STEPS { return }
+        if r.end.to_u64() <= p.start {
+            words.clear()
+            let i = step.next
+            while steps[i.to_u64()].next != conv.lattice.NONE {
+                words.push(steps[i.to_u64()].node)
+                i = steps[i.to_u64()].next
+            }
+            let verdict = f.offer(x, d, l, key, words, step.cost, step.joints, mut out)
+            if verdict is .Stop || out.list.len() >= limit { return }
+            continue
+        }
+        let right_edge = step.next == conv.lattice.NONE
+        let left_edge = r.start.to_u64() == p.start && !right_edge
+        let edge = left_edge || right_edge
+        // Two runs of Latin letters never join: "eupho" is not "EU" + "pho".
+        let latin = !edge && base.kana.is_alpha(key[r.start.to_u64() - 1]) && base.kana.is_alpha(key[r.start.to_u64()])
+        let own = if right_edge { r.cost - last.cost } else { r.word }
+        let best = Step { node: conv.lattice.NONE, next: 0, cost: FAR, joints: 0 }
+        let j = l.ends[r.start.to_u64()]
+        while j != conv.lattice.NONE {
+            let v = l.nodes[j.to_u64()]
+            let here = j
+            j = v.next_end
+            let extra: i32 = 0
+            if left_edge {
+                // The words in front of the phrase are not shown, so one way to reach it is enough.
+                extra = v.cost - from.cost
+                if extra > conv.lattice.UNLIKELY || (v.rid == from.rid && here != p.from) { continue }
+            } else if v.start.to_u64() < p.start {
+                continue
+            }
+            let cut = conv.phrase.breaks(x, d, l, here, step.node)
+            if !edge && (cut || latin) { continue }
+            if edge && !cut {
+                if !p.fixed { continue }
+                extra += conv.lattice.UNLIKELY
+            }
+            let link = x.link(d, v.rid, r.lid)
+            let to = Step {
+                node: here, next: id.to_u32(), cost: step.cost + own + link + extra,
+                joints: step.joints + if edge { 0 } else { link },
+            }
+            if left_edge {
+                if v.cost + to.cost < best.cost + best_cost(l, best) { best = to }
+            } else {
+                steps.push(to)
+                queue.push(rank(v.cost + to.cost, steps.len() - 1))
+            }
+        }
+        if best.node != conv.lattice.NONE {
+            steps.push(best)
+            queue.push(rank(l.nodes[best.node.to_u64()].cost + best.cost, steps.len() - 1))
+        }
+    }
+}
+
+@inline
+fn best_cost(l: conv.lattice.Lattice, s: Step) -> i32 {
+    if s.node == conv.lattice.NONE { 0 } else { l.nodes[s.node.to_u64()].cost }
+}
+
+/// Orders the queue by cost, then by age. The queue gives the largest first.
+@inline
+fn rank(cost: i32, id: u64) -> u64 {
+    ((0x7FFFFFFF - cost.to_i64()).to_u64() << 32) | (0xFFFFFFFF - id)
+}

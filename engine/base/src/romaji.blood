@@ -11,7 +11,13 @@ namespace base.romaji
 pub const KEY_FIRST: u8 = 0x20
 pub const KEYS: u64 = 95
 pub const STATE_BYTES: u64 = 48
-const STATES_AT: u64 = 8
+pub const STATES_AT: u64 = 8
+pub const STATES_MAX: u64 = 255
+/// Codes of output for one key, keys that are still pending, and keys that spell one character.
+pub const OUTPUT_MAX: u64 = 6
+pub const PENDING_MAX: u64 = 7
+pub const SPELL_MAX: u64 = 3
+pub const SPELL_BYTES: u64 = 4
 
 /// What one key does: the next state and the codes that come out.
 @derive(Copy)
@@ -54,4 +60,22 @@ pub fn pending(d: [u8], at: u64, state: u8) -> Step {
 pub fn may_start(d: [u8], at: u64, state: u8, code: u8) -> bool {
     let bits = at + STATES_AT + state.to_u64() * STATE_BYTES + 16
     (d[bits + (code >> 3).to_u64()].to_u64() >> (code & 7)) & 1 == 1
+}
+
+/// The usual keys that type the character `code`, which is at least `base.kana.KANA_FIRST`.
+/// The count is 0 when nothing types it.
+pub fn spelling(d: [u8], at: u64, code: u8) -> Step {
+    let table = at + STATES_AT + states(d, at) * (STATE_BYTES + KEYS * 8)
+    let w = std.bytes.load_u32_le(d, table + (code - base.kana.KANA_FIRST).to_u64() * SPELL_BYTES)
+    Step { next: 0, count: w.to_u8(), codes: (w >> 8).to_u64() }
+}
+
+/// A step as it lies in the file. `codes` holds at most `OUTPUT_MAX` bytes.
+pub fn step_bits(next: u8, count: u64, codes: u64) -> u64 {
+    next.to_u64() | (count << 8) | (codes << 16)
+}
+
+/// Pending keys or a flush as they lie in the file. `codes` holds at most `PENDING_MAX` bytes.
+pub fn text_bits(count: u64, codes: u64) -> u64 {
+    count | (codes << 8)
 }

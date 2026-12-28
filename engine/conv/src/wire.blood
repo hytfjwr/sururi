@@ -1,0 +1,74 @@
+/// How results are handed to the caller. All numbers are little-endian.
+///
+/// A candidate:
+/// ```
+///  0  u16  bytes of the whole candidate
+///  2  u8   flags
+///  3  u8   number of phrases
+///  4  u16  right id of its last word, 0 when unknown
+///  6  u16  zero
+///  8  6 bytes per phrase: reading length and length of the content word's reading (u8 each),
+///     text length and length of the content word's text (u16 each)
+///  .. readings, in the codes of `base.kana`
+///  .. texts, in UTF-8
+/// ```
+/// Bytes 2 and 4 to 7 aside, this is a record of the history, so the caller can store it as it is.
+namespace conv.wire
+
+/// The typed keys or the reading had a mistake that this candidate corrects.
+pub const CORRECTED: u8 = 1
+/// The person has used it before.
+pub const USED: u8 = 2
+
+@derive(Copy)
+pub struct Part {
+    key: u8
+    key_head: u8
+    text: u16
+    head: u16
+}
+
+pub fn push(mut out: Vec<u8>, flags: u8, rid: u16, parts: [Part], key: [u8], text: [u8]) {
+    out.push_u16_le((8 + parts.len() * 6 + key.len() + text.len()).to_u16())
+    out.push(flags)
+    out.push(parts.len().to_u8())
+    out.push_u16_le(rid)
+    out.push_u16_le(0)
+    for p in parts {
+        out.push(p.key)
+        out.push(p.key_head)
+        out.push_u16_le(p.text)
+        out.push_u16_le(p.head)
+    }
+    out.push_bytes(key)
+    out.push_bytes(text)
+}
+
+/// A candidate inside a buffer.
+@derive(Copy)
+pub struct Item {
+    flags: u8
+    parts: u64
+    rid: u16
+    key: u64
+    key_len: u64
+    text: u64
+    text_len: u64
+    /// Where the next one starts.
+    end: u64
+}
+
+pub fn read(d: [u8], at: u64) -> Item {
+    let parts = d[at + 3].to_u64()
+    let key_len: u64 = 0
+    let text_len: u64 = 0
+    for i in 0..parts {
+        key_len += d[at + 8 + i * 6].to_u64()
+        text_len += std.bytes.load_u16_le(d, at + 10 + i * 6).to_u64()
+    }
+    let key = at + 8 + parts * 6
+    Item {
+        flags: d[at + 2], parts, rid: std.bytes.load_u16_le(d, at + 4),
+        key, key_len, text: key + key_len, text_len, end: at + std.bytes.load_u16_le(d, at).to_u64(),
+    }
+}

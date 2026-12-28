@@ -1,0 +1,297 @@
+/// `mkdic <data dir> <out file>`: turns mozc's open data into the dictionary file.
+namespace tools.mkdic
+
+/// The text of every input.
+pub struct Inputs {
+    id_def: str
+    special_pos: str
+    pos_matcher: str
+    boundary: str
+    segmenter: str
+    connection: str
+    romaji: str
+    words: tools.words.Texts
+}
+
+/// What the file was made from, for checking it.
+pub struct Model {
+    lexicon: tools.words.Lexicon
+    book: tools.book.Book
+    links: tools.links.Links
+    segmenter: tools.rules.Segmenter
+    flags: Vec<u32>
+    boundary: tools.rules.Boundary
+}
+
+pub struct Composed {
+    file: Vec<u8>
+    model: Model
+    tally: tools.words.Tally
+    /// The size of each section, in the order of the `S_*` constants.
+    sizes: Vec<u64>
+    /// Names and numbers for the report.
+    counts: Vec<str>
+}
+
+/// What the part-of-speech files give.
+priv struct Grammar {
+    flags: Vec<u32>
+    boundary: tools.rules.Boundary
+    segmenter: tools.rules.Segmenter
+    breaks: tools.rules.BreakTable
+    ids: tools.words.Ids
+    /// In the order of `META_UNKNOWN_ID` onwards.
+    special: Vec<u16>
+}
+
+priv fn find_id(features: Vec<str>, want: str, exact: bool) -> u16 fails { tools.source.Bad } {
+    for i in 0..features.len() {
+        let found = if exact { features[i] == want } else { features[i].starts_with(want) }
+        if found {
+            return i.to_u16()
+        }
+    }
+    fail tools.source.Bad { what: "id.def has no id for $want" }
+}
+
+priv fn grammar(t: Inputs, features: Vec<str>, file_ids: u64) -> Grammar fails { tools.source.Bad } {
+    let pos = tools.rules.parse_pos_rules(t.pos_matcher)?
+    let special: Vec<u16> = []
+    for name in ["Unknown", "Number", "LastName", "FirstName"] {
+        special.push(tools.rules.first_id(pos, name, features)?)
+    }
+    let segmenter = tools.rules.parse_segmenter(t.segmenter, features)?
+    Grammar {
+        flags: tools.rules.pos_flags(pos, features)?,
+        boundary: tools.rules.boundary_costs(t.boundary, features, file_ids)?,
+        breaks: tools.rules.break_table(segmenter, features.len())?,
+        segmenter,
+        ids: tools.words.Ids {
+            count: features.len(),
+            noun: find_id(features, "名詞,一般,*,*,*,*,*", true)?,
+            symbol: find_id(features, "記号,一般", false)?,
+        },
+        special,
+    }
+}
+
+priv fn le32(values: Vec<u32>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(values.len() * 4)
+    for v in values {
+        out.push_u32_le(v)
+    }
+    out
+}
+
+priv fn labels8(labels: Vec<u16>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(labels.len() + 8)
+    for l in labels {
+        out.push(l.to_u64().to_u8())
+    }
+    // A reader compares eight labels at a time.
+    for _ in 0..8 {
+        out.push(0)
+    }
+    out
+}
+
+priv fn labels16(labels: Vec<u16>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(labels.len() * 2)
+    for l in labels {
+        out.push_u16_le(l)
+    }
+    out
+}
+
+priv fn pos_section(g: Grammar) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(g.flags.len() * 8)
+    for i in 0..g.flags.len() {
+        out.push_u32_le(g.flags[i])
+        out.push_u16_le(g.boundary.start[i])
+        out.push_u16_le(g.boundary.end[i])
+    }
+    out
+}
+
+pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
+    let features = tools.source.parse_ids(t.id_def, t.special_pos)?
+    let id_def: [u8] = t.id_def
+    let file_ids = tools.source.lines(id_def).len()
+    let g = grammar(t, features, file_ids)?
+    let links = tools.links.parse_links(t.connection, file_ids, features.len())?
+    let costs = tools.links.pack(links)
+    let romaji = tools.romaji.section(tools.romaji.parse_rules(t.romaji)?)?
+
+    let gathered = tools.words.gather(t.words, g.ids)?
+    let book = tools.book.arrange(gathered.lexicon)
+    let keys = tools.book.key_trie(gathered.lexicon, book)
+    let surfaces = tools.book.surfaces(gathered.lexicon, book)?
+    let words = tools.book.words(gathered.lexicon, book, keys, surfaces)?
+
+    let meta: Vec<u32> = Vec.filled(base.dic.META_COUNT, 0)
+    meta[base.dic.META_KEY_NODES] = keys.labels.len().to_u32()
+    meta[base.dic.META_KEYS] = keys.order.len().to_u32()
+    meta[base.dic.META_WORDS] = book.order.len().to_u32()
+    meta[base.dic.META_PAIRS] = words.pair_count.to_u32()
+    meta[base.dic.META_VALUE_NODES] = surfaces.trie.labels.len().to_u32()
+    meta[base.dic.META_VALUES] = surfaces.trie.order.len().to_u32()
+    meta[base.dic.META_IDS] = features.len().to_u32()
+    meta[base.dic.META_BREAK_ROW] = g.breaks.left_classes.to_u32()
+    meta[base.dic.META_UNKNOWN_ID] = g.special[0].to_u32()
+    meta[base.dic.META_NUMBER_ID] = g.special[1].to_u32()
+    meta[base.dic.META_LAST_NAME_ID] = g.special[2].to_u32()
+    meta[base.dic.META_FIRST_NAME_ID] = g.special[3].to_u32()
+
+    let parts: Vec<Vec<u8>> = []
+    for _ in 0..base.dic.SECTIONS {
+        parts.push([])
+    }
+    parts[base.dic.S_META] = le32(meta)
+    parts[base.dic.S_KEY_SHAPE] = keys.shape.words_le()
+    parts[base.dic.S_KEY_HEADS] = keys.heads_le()
+    parts[base.dic.S_KEY_ZEROS] = keys.zeros_le()
+    parts[base.dic.S_KEY_LABELS] = labels8(keys.labels)
+    parts[base.dic.S_KEY_ENDS] = keys.ends.words_le()
+    parts[base.dic.S_KEY_END_RANKS] = keys.ends.ranks_le()
+    parts[base.dic.S_KEY_BEST] = tools.book.best(gathered.lexicon, book, keys)
+    parts[base.dic.S_WORD_FIRST] = words.first.words_le()
+    parts[base.dic.S_WORD_FIRST_ONES] = words.first.samples_le(true)
+    parts[base.dic.S_WORDS] = words.words.clone()
+    parts[base.dic.S_PAIRS] = words.pairs.clone()
+    parts[base.dic.S_VALUE_SHAPE] = surfaces.trie.shape.words_le()
+    parts[base.dic.S_VALUE_ONES] = surfaces.trie.shape.samples_le(true)
+    parts[base.dic.S_VALUE_LABELS] = labels16(surfaces.trie.labels)
+    parts[base.dic.S_VALUE_ENDS] = surfaces.trie.ends.words_le()
+    parts[base.dic.S_VALUE_END_ONES] = surfaces.trie.ends.samples_le(true)
+    parts[base.dic.S_COST_ROWS] = costs.rows.clone()
+    parts[base.dic.S_COST_BITS] = costs.bits.clone()
+    parts[base.dic.S_COSTS] = costs.costs.clone()
+    parts[base.dic.S_BREAK_RIGHT] = g.breaks.right_class.clone()
+    parts[base.dic.S_BREAK_LEFT] = g.breaks.left_class.clone()
+    parts[base.dic.S_BREAK_BITS] = g.breaks.bits.words_le()
+    parts[base.dic.S_POS] = pos_section(g)
+    parts[base.dic.S_ROMAJI] = romaji
+
+    let sizes: Vec<u64> = []
+    for p in parts {
+        sizes.push(p.len())
+    }
+    let counts: Vec<str> = [
+        "ids ${features.len()}",
+        "readings ${keys.order.len()}",
+        "words ${book.order.len()}",
+        "key nodes ${keys.labels.len()}",
+        "stored surfaces ${surfaces.trie.order.len()}",
+        "value nodes ${surfaces.trie.labels.len()}",
+        "pairs ${words.pair_count}",
+        "cost exceptions ${costs.costs.len() / 2}",
+        "break classes ${g.breaks.right_classes} right, ${g.breaks.left_classes} left",
+        "romaji states ${std.bytes.load_u32_le(parts[base.dic.S_ROMAJI], 0)}",
+    ]
+    Composed {
+        file: tools.file.assemble(parts)?,
+        model: Model {
+            lexicon: gathered.lexicon,
+            book,
+            links,
+            segmenter: g.segmenter,
+            flags: g.flags,
+            boundary: g.boundary,
+        },
+        tally: gathered.tally,
+        sizes,
+        counts,
+    }
+}
+
+priv fn read(dir: str, name: str) -> str needs { std.sys.Fs } fails { tools.source.Bad } {
+    let path = std.path.join(dir, name)
+    std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => fail tools.source.Bad { what: "cannot read $path" },
+        std.Malformed { .. } => fail tools.source.Bad { what: "$path is not UTF-8" },
+    }
+}
+
+priv fn read_inputs(dir: str) -> Inputs needs { std.sys.Fs } fails { tools.source.Bad } {
+    let dictionaries: Vec<str> = []
+    for i in 0..10 {
+        dictionaries.push(read(dir, "dictionary_oss/dictionary0$i.txt")?)
+    }
+    Inputs {
+        id_def: read(dir, "dictionary_oss/id.def")?,
+        special_pos: read(dir, "rules/special_pos.def")?,
+        pos_matcher: read(dir, "rules/pos_matcher_rule.def")?,
+        boundary: read(dir, "rules/boundary.def")?,
+        segmenter: read(dir, "rules/segmenter.def")?,
+        connection: read(dir, "dictionary_oss/connection_single_column.txt")?,
+        romaji: read(dir, "preedit/romanji-hiragana.tsv")?,
+        words: tools.words.Texts {
+            dictionaries,
+            filter: read(dir, "dictionary_oss/dictionary_filter.tsv")?,
+            aux: read(dir, "dictionary_oss/aux_dictionary.tsv")?,
+            correction: read(dir, "dictionary_oss/reading_correction.tsv")?,
+            suggestion: read(dir, "dictionary_oss/suggestion_filter.txt")?,
+            single_kanji: read(dir, "single_kanji/single_kanji.tsv")?,
+            symbol: read(dir, "symbol/symbol.tsv")?,
+        },
+    }
+}
+
+priv fn report(c: Composed) -> str {
+    let out = ""
+    for line in c.counts {
+        out.push("$line\n")
+    }
+    let t = c.tally
+    out.push("skipped for a reading without codes ${t.skipped}\n")
+    out.push("filtered ${t.filtered}\n")
+    out.push("aux added ${t.aux_added}\n")
+    out.push("corrections added ${t.corrections}, already known ${t.corrections_known}, without a word ${t.corrections_orphan}\n")
+    out.push("single kanji added ${t.kanji}\n")
+    out.push("symbols added ${t.symbols}\n")
+    for i in 0..c.sizes.len() {
+        out.push("section ${tools.file.NAMES[i]}: ${c.sizes[i]}\n")
+    }
+    out.push("file ${c.file.len()} bytes\n")
+    out
+}
+
+priv fn build(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { tools.source.Bad, std.sys.IoError } {
+    let timer = std.time.Timer.start()
+    let composed = compose(read_inputs(dir)?)?
+    for w in composed.tally.warnings {
+        std.sys.Stdio.eprintln("mkdic: warning: $w")
+    }
+    std.sys.Fs.write(out, composed.file)?
+    std.sys.Stdio.write_out(report(composed))?
+    std.sys.Stdio.write_out("built in ${timer.elapsed_ms()} ms\n")?
+
+    let checking = std.time.Timer.start()
+    let back = std.sys.Fs.read(out)?
+    if back != composed.file {
+        fail tools.source.Bad { what: "self-check: the file read back is not the one written" }
+    }
+    tools.check.verify(back, composed.model)?
+    std.sys.Stdio.write_out("self-check passed in ${checking.elapsed_ms()} ms\n")?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 {
+            std.sys.Stdio.eprintln("usage: mkdic <data dir> <out file>")
+            return 2
+        }
+        build(args[0], args[1]) catch {
+            tools.source.Bad { what } => {
+                std.sys.Stdio.eprintln("mkdic: $what")
+                return 1
+            }
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("mkdic: input or output failed: $path")
+                return 1
+            }
+        }
+        0
+    }
+}

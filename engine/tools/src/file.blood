@@ -1,0 +1,45 @@
+/// Lays the sections out as `base.dic` describes the file.
+namespace tools.file
+
+/// What each section is called in a report, in the order of the `S_*` constants.
+pub const NAMES: [str; 25] = [
+    "meta", "key shape", "key heads", "key zeros", "key labels", "key ends", "key end ranks",
+    "key best", "word first", "word first ones", "words", "pairs", "value shape", "value ones",
+    "value labels", "value ends", "value end ones", "cost rows", "cost bits", "costs",
+    "break right", "break left", "break bits", "pos", "romaji",
+]
+
+priv fn aligned(n: u64) -> u64 {
+    (n + 7) / 8 * 8
+}
+
+/// Puts the header in front of the sections, each starting at a multiple of 8.
+pub fn assemble(parts: Vec<Vec<u8>>) -> Vec<u8> fails { tools.source.Bad } {
+    let head = base.dic.HEADER + base.dic.SECTIONS * 8
+    let total = head
+    for p in parts {
+        total += aligned(p.len())
+    }
+    if parts.len() != base.dic.SECTIONS || total > 0x7FFFFFFF {
+        fail tools.source.Bad { what: "the file would be $total bytes in ${parts.len()} sections" }
+    }
+    let out: Vec<u8> = Vec.with_capacity(total)
+    for c in base.dic.MAGIC {
+        out.push(c)
+    }
+    out.push_u32_le(total.to_u32())
+    out.push_u32_le(base.dic.SECTIONS.to_u32())
+    let at = head
+    for p in parts {
+        out.push_u32_le(at.to_u32())
+        out.push_u32_le(p.len().to_u32())
+        at += aligned(p.len())
+    }
+    for p in parts {
+        out.append_copy(p)
+        while out.len() % 8 != 0 {
+            out.push(0)
+        }
+    }
+    out
+}

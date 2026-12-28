@@ -1,0 +1,51 @@
+/// Kana to kanji conversion.
+namespace conv.convert
+
+/// `focus` for a list of every phrase.
+pub const ALL: u64 = 0xFFFFFFFF
+
+/// Converts `key` and appends the result to `out`:
+/// the number of phrases (`u32`), and for each phrase where it starts and how long it is in codes
+/// (`u16` each), the number of its candidates and their size in bytes (`u32` each), and the
+/// candidates as in `conv.wire`.
+///
+/// `fixed` holds the lengths of the first phrases if the person has set them. The phrase number
+/// `focus` gets up to `limit` candidates and the others get one. `before` is the right id of the
+/// word that was committed just before, or 0.
+pub fn run(
+    x: base.dic.Dic, d: [u8], key: [u8], fixed: [u8], before: u16, focus: u64, limit: u64, mut out: Vec<u8>,
+) {
+    if key.is_empty() || key.len() > conv.lattice.MAX_KEY {
+        out.push_u32_le(0)
+        return
+    }
+    let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), fixed), before)
+    let path = l.best_path()
+    let phrases = conv.phrase.split(x, d, l, path, fixed)
+    out.push_u32_le(phrases.len().to_u32())
+    for i in 0..phrases.len() {
+        let p = phrases[i]
+        let here = key[p.start..p.end]
+        let cands = conv.nbest.Cands.new()
+        let most = if focus == ALL || focus == i { limit } else { 1 }
+        conv.nbest.list(x, d, l, key, path, p, most, mut cands)
+        if most > 1 {
+            conv.extra.add(x, d, here, most, mut cands)
+        }
+        out.push_u16_le(p.start.to_u16())
+        out.push_u16_le(here.len().to_u16())
+        out.push_u32_le(cands.list.len().to_u32())
+        let at = out.len()
+        out.push_u32_le(0)
+        for j in 0..cands.list.len() {
+            let c = cands.list[j]
+            let flags = if c.flags & base.dic.CORRECTED != 0 { conv.wire.CORRECTED } else { 0 }
+            let part = conv.wire.Part {
+                key: here.len().to_u8(), key_head: c.key_head.to_u8(), text: c.len.to_u16(), head: c.head.to_u16(),
+            }
+            conv.wire.push(mut out, flags, c.rid, [part], here, cands.text_of(j))
+        }
+        let size = out.len() - at - 4
+        out.put_u32_le(at, size.to_u32())
+    }
+}

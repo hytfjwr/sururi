@@ -1,0 +1,243 @@
+/// Decides which ways to write a phrase are worth showing.
+///
+/// The thresholds are differences of cost, so 6907 means a million times less likely.
+namespace conv.filter
+
+const MAX_LIST: u64 = 200
+/// From this many candidates on, one that is too costly ends the list.
+const ENOUGH: u64 = 30
+/// From this rank on, a prefix joined to a matching word is dropped as well.
+const COMPOUND_RANK: u64 = 10
+const COST_GAP: i32 = 6907
+const JOINT_GAP: i32 = 3453
+const SMALL_JOINT_GAP: i32 = 1151
+const MIN_COST: i32 = 100
+
+pub enum Verdict {
+    Keep
+    Drop
+    Stop
+}
+
+pub struct Filter {
+    /// Hashes of the texts kept so far.
+    seen: Vec<u64>
+    /// The first candidate: the others are measured against it.
+    top: conv.nbest.Cand
+    /// The first candidate is one dictionary entry that holds several words.
+    top_entry: bool
+    /// The phrase is the whole input.
+    whole: bool
+    /// Where the text of each word starts.
+    spans: Vec<u64>
+}
+
+pub fn Filter.new(p: conv.phrase.Phrase, n: u64) -> Filter {
+    Filter {
+        seen: Vec.with_capacity(64),
+        top: conv.nbest.Cand { at: 0, len: 0, key_head: 0, head: 0, lid: 0, rid: 0, cost: 0, joints: 0, flags: 0 },
+        top_entry: false,
+        whole: p.start == 0 && p.end == n,
+        spans: Vec.with_capacity(16),
+    }
+}
+
+/// Writes out the text of `words` and keeps it in `out` if it is worth showing.
+pub fn Filter.offer(
+    mut f: Filter, x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8],
+    words: [u32], cost: i32, joints: i32, mut out: conv.nbest.Cands,
+) -> Verdict {
+    let at = out.text.len()
+    f.spans.clear()
+    let flags: u16 = 0
+    let key_head: u64 = 0
+    let head: u64 = 0
+    let content = true
+    for id in words {
+        let v = l.nodes[id.to_u64()]
+        f.spans.push(out.text.len())
+        let k = key[v.start.to_u64()..v.end.to_u64()]
+        conv.text.push_surface(x, d, v.value, k, mut out.text)
+        flags |= v.flags
+        content = content && x.pos(d, v.lid) & base.dic.POS_FUNCTIONAL == 0
+        if content {
+            key_head += k.len()
+            head = out.text.len() - at
+        }
+    }
+    let len = out.text.len() - at
+    if key_head == 0 {
+        head = len
+        for id in words { key_head += (l.nodes[id.to_u64()].end - l.nodes[id.to_u64()].start).to_u64() }
+    }
+    let c = conv.nbest.Cand {
+        at, len, key_head, head,
+        lid: l.nodes[words[0].to_u64()].lid, rid: l.nodes[words[words.len() - 1].to_u64()].rid,
+        cost, joints, flags,
+    }
+    let hash = conv.text.hash(out.text.view_of()[at..at + len])
+    let verdict = f.judge(x, d, l, key, words, out.text, c, hash)
+    if verdict is .Keep {
+        f.seen.push(hash)
+        out.list.push(c)
+    } else {
+        out.text.truncate(at)
+    }
+    verdict
+}
+
+fn Filter.judge(
+    mut f: Filter, x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8],
+    words: [u32], text: [u8], c: conv.nbest.Cand, hash: u64,
+) -> Verdict {
+    if stray_number(x, d, l, key, words) { return .Drop }
+    let count = f.seen.len()
+    let one = words.len() == 1
+    if count == 0 {
+        f.top = c
+        f.top_entry = one && c.lid != c.rid
+    }
+    // Symbols and abbreviations stand alone.
+    if !one || !f.whole {
+        for id in words {
+            if x.pos(d, l.nodes[id.to_u64()].lid) & (base.dic.POS_ISOLATED | base.dic.POS_GENERAL_SYMBOL) != 0 {
+                return .Drop
+            }
+        }
+    }
+    if count + 1 >= MAX_LIST { return .Stop }
+    if f.seen.contains(hash) { return .Drop }
+    if bad_verb_form(x, d, l, words, text[c.at..]) { return .Drop }
+    if one || conv.text.first_len(text[c.at]) == c.len { return .Keep }
+
+    let odd = odd_compound(x, d, l, words)
+    if odd && count >= 1 { return .Drop }
+    if count >= COMPOUND_RANK && prefixed(x, d, l, words) { return .Drop }
+    if !odd {
+        if f.top.joints == 0 && c.lid == f.top.lid && c.rid == f.top.rid { return .Keep }
+        // The same particles after another content word, as in 好かっ|たり and 良かっ|たり.
+        if count >= 1 && f.top.head < f.top.len {
+            let tail = text[f.top.at + f.top.head..f.top.at + f.top.len]
+            if tail == text[c.at + c.head..c.at + c.len] && conv.text.is_hiragana(tail) { return .Keep }
+        }
+    }
+    // An English spelling can only be followed by particles.
+    let english = f.is_english(l, key, words, text, c, 0)
+    for i in 1..words.len() {
+        if f.is_english(l, key, words, text, c, i) { return .Drop }
+        if english && x.pos(d, l.nodes[words[i].to_u64()].lid) & base.dic.POS_FUNCTIONAL == 0 { return .Drop }
+    }
+
+    let top_cost = max(MIN_COST, f.top.cost)
+    let top_joints = max(MIN_COST, f.top.joints)
+    if f.top_entry && count < 3 && c.cost < top_cost + 2302 && c.joints < COST_GAP { return .Keep }
+    // Personal names are shown however rare they are.
+    let name = c.lid == x.last_name_id || c.lid == x.first_name_id
+    if !name && c.cost > top_cost + COST_GAP && c.joints > top_joints + SMALL_JOINT_GAP {
+        return if count < ENOUGH { .Drop } else { .Stop }
+    }
+    if c.joints > max(top_joints, SMALL_JOINT_GAP) + JOINT_GAP { return .Drop }
+    if f.numbers(l, key, words, text) >= 2 { return .Drop }
+    .Keep
+}
+
+@inline
+fn max(a: i32, b: i32) -> i32 {
+    if a > b { a } else { b }
+}
+
+/// Whether a word read in kana became a number: に → 2.
+fn is_number_word(x: base.dic.Dic, d: [u8], key: [u8], v: conv.lattice.Node) -> bool {
+    v.lid == v.rid
+        && x.pos(d, v.lid) & (base.dic.POS_NUMBER | base.dic.POS_KANJI_NUMBER) != 0
+        && is_kana(key[v.start.to_u64()..v.end.to_u64()])
+}
+
+fn is_kana(key: [u8]) -> bool {
+    for k in key {
+        if !base.kana.is_kana(k) { return false }
+    }
+    true
+}
+
+/// Numbers where nothing is counted: 2行く for にいく, 新宿2 for しんじゅくに.
+fn stray_number(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], words: [u32]) -> bool {
+    for i in 0..words.len() {
+        if !is_number_word(x, d, key, l.nodes[words[i].to_u64()]) { continue }
+        if i + 1 < words.len() {
+            let next = l.nodes[words[i + 1].to_u64()]
+            if !is_number_word(x, d, key, next) && x.pos(d, next.lid) & base.dic.POS_COUNTER == 0 { return true }
+        }
+        if i > 0 && x.pos(d, l.nodes[words[i - 1].to_u64()].rid) & base.dic.POS_UNIQUE_NOUN != 0 { return true }
+    }
+    false
+}
+
+/// Verb forms that do not go with what follows: 書い|ます, 買い|て.
+fn bad_verb_form(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, words: [u32], text: [u8]) -> bool {
+    if conv.text.starts_with_hiragana(text) { return false }
+    let a = l.nodes[words[0].to_u64()]
+    let clash = if a.lid != a.rid {
+        clashes(x.pos(d, a.lid), x.pos(d, a.rid))
+    } else {
+        false
+    }
+    clash || (words.len() >= 2 && clashes(x.pos(d, a.rid), x.pos(d, l.nodes[words[1].to_u64()].lid)))
+}
+
+fn clashes(verb: u32, suffix: u32) -> bool {
+    let te = suffix & base.dic.POS_TE_SUFFIX != 0
+    if verb & base.dic.POS_KA_TA_VERB != 0 { return suffix & base.dic.POS_VERB_SUFFIX != 0 && !te }
+    verb & base.dic.POS_WA_RENYO_VERB != 0 && te
+}
+
+/// A prefix in front of a word it does not fit, such as お危機 for おきき.
+fn odd_compound(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, words: [u32]) -> bool {
+    let a = l.nodes[words[0].to_u64()]
+    let b = l.nodes[words[1].to_u64()]
+    if a.lid != a.rid { return false }
+    let first = x.pos(d, a.lid)
+    let next = x.pos(d, b.lid)
+    if first & base.dic.POS_WEAK_FILLER != 0 { return true }
+    if b.lid != b.rid && (first & base.dic.POS_CONTENT_NOUN == 0 || next & base.dic.POS_PARTICLE_HEAD == 0) { return true }
+    (first & base.dic.POS_WEAK_NOUN_PREFIX != 0 && next & base.dic.POS_WEAK_NOUN_SUFFIX == 0)
+        || (first & base.dic.POS_WEAK_VERB_PREFIX != 0 && next & base.dic.POS_WEAK_VERB_SUFFIX == 0)
+}
+
+/// A prefix in front of a word it fits.
+fn prefixed(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, words: [u32]) -> bool {
+    let a = l.nodes[words[0].to_u64()]
+    let b = l.nodes[words[1].to_u64()]
+    if a.lid != a.rid || b.lid != b.rid { return false }
+    let first = x.pos(d, a.lid)
+    let next = x.pos(d, b.lid)
+    (first & base.dic.POS_WEAK_NOUN_PREFIX != 0 && next & base.dic.POS_WEAK_NOUN_SUFFIX != 0)
+        || (first & base.dic.POS_WEAK_VERB_PREFIX != 0 && next & base.dic.POS_WEAK_VERB_SUFFIX != 0)
+}
+
+/// The text of word `i`.
+fn Filter.word(f: Filter, text: [u8], i: u64) -> [u8] from { text } {
+    let end = if i + 1 < f.spans.len() { f.spans[i + 1] } else { text.len() }
+    text[f.spans[i]..end]
+}
+
+/// Whether word `i` is an English spelling for a reading in kana.
+fn Filter.is_english(
+    f: Filter, l: conv.lattice.Lattice, key: [u8], words: [u32], text: [u8], c: conv.nbest.Cand, i: u64,
+) -> bool {
+    let v = l.nodes[words[i].to_u64()]
+    base.kana.is_kana(key[v.start.to_u64()]) && conv.text.is_english(f.word(text, i))
+}
+
+/// How many separate numbers there are, counting a run of the same kind as one: 4|重|5|号室 has 2.
+fn Filter.numbers(f: Filter, l: conv.lattice.Lattice, key: [u8], words: [u32], text: [u8]) -> u64 {
+    let n: u64 = 0
+    let before: u16 = 0
+    for i in 0..words.len() {
+        let v = l.nodes[words[i].to_u64()]
+        if base.kana.is_digit(key[v.start.to_u64()]) { continue }
+        if conv.text.starts_with_number(f.word(text, i)) && v.lid != before { n += 1 }
+        before = v.lid
+    }
+    n
+}

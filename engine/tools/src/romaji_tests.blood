@@ -1,0 +1,122 @@
+namespace tools.romaji
+
+const RULES: str = "a\tあ\nka\tか\nki\tき\nku\tく\nke\tけ\nko\tこ\nkk\tっ\tk\nkya\tきゃ\nna\tな\nni\tに\nnu\tぬ\nne\tね\nno\tの\nnya\tにゃ\nn\tん\nnn\tん\nn'\tん\ntt\tっ\tt\ntch\tっ\tch\ncha\tちゃ\nww\tっ\tw\nwww\tw\tww\nwa\tわ\nxa\tぁ\nla\tぁ\nsi\tし\nci\tし\nshi\tし\nhu\tふ\nfu\tふ\nfu\tふ\n"
+
+priv fn automaton() -> Vec<u8> fails { tools.source.Bad } {
+    section(parse_rules(RULES)?)?
+}
+
+priv fn text_of(codes: u64, count: u64, mut out: str) {
+    let buf: [u8; 4] = [0; 4]
+    for i in 0..count {
+        let n = base.kana.put_char(mut buf, 0, base.kana.to_char((codes >> (i * 8)).to_u8()))
+        out.push(tools.source.owned(buf[0..n]))
+    }
+}
+
+/// What has come out after the keys, and the keys still pending.
+priv struct Typed {
+    out: str
+    state: u8
+}
+
+priv fn typed(d: [u8], keys: str) -> Typed {
+    let out = ""
+    let state: u8 = 0
+    let b: [u8] = keys
+    for k in b {
+        let s = base.romaji.step(d, 0, state, k)
+        text_of(s.codes, s.count.to_u64(), mut out)
+        state = s.next
+    }
+    Typed { out, state }
+}
+
+/// The keys pending after `keys`, as text.
+priv fn waiting(d: [u8], keys: str) -> str {
+    let p = base.romaji.pending(d, 0, typed(d, keys).state)
+    let out = ""
+    text_of(p.codes, p.count.to_u64(), mut out)
+    out
+}
+
+/// What the keys give when the input ends after them.
+priv fn ended(d: [u8], keys: str) -> str {
+    let t = typed(d, keys)
+    let f = base.romaji.flush(d, 0, t.state)
+    let out = t.out.clone()
+    text_of(f.codes, f.count.to_u64(), mut out)
+    out
+}
+
+test "keys become kana" {
+    let d = automaton()?
+    assert typed(d, "kya").out == "きゃ" && typed(d, "kya").state == 0
+    assert typed(d, "kk").out == "っ" && waiting(d, "kk") == "k"
+    assert typed(d, "kka").out == "っか"
+    assert typed(d, "nk").out == "ん" && waiting(d, "nk") == "k"
+    assert typed(d, "n").out == "" && waiting(d, "n") == "n"
+    assert ended(d, "n") == "ん"
+    assert typed(d, "nn").out == "ん" && typed(d, "nn").state == 0
+    assert typed(d, "tcha").out == "っちゃ"
+    assert typed(d, "1").out == "1" && typed(d, "1").state == 0
+    assert typed(d, "n1").out == "ん1"
+    assert typed(d, "www").out == "w" && waiting(d, "www") == "ww"
+    // ww is also the start of www: the next key settles it, and the pending w goes on.
+    assert typed(d, "ww").out == "" && waiting(d, "ww") == "ww"
+    assert typed(d, "wwa").out == "っわ" && typed(d, "wwa").state == 0
+    assert typed(d, "wwwa").out == "wっわ"
+    assert ended(d, "ww") == "っw"
+    assert typed(d, "/").out == "・"
+}
+
+test "abandoned keys come out as they are" {
+    let d = automaton()?
+    assert ended(d, "k") == "k"
+    assert ended(d, "ny") == "んy"
+    assert typed(d, "ky1").out == "ky1"
+}
+
+priv fn starts(d: [u8], keys: str, c: u32) -> bool {
+    base.romaji.may_start(d, 0, typed(d, keys).state, base.kana.from_char(c))
+}
+
+test "the codes the next output may start with" {
+    let d = automaton()?
+    for c in "んなにぬねの".chars() {
+        assert starts(d, "n", c)
+    }
+    assert !starts(d, "n", 'k') && !starts(d, "n", 0x304B)
+    for c in "かきくけこっ".chars() {
+        assert starts(d, "k", c)
+    }
+    assert !starts(d, "k", 'k') && !starts(d, "k", 0x3042)
+    assert starts(d, "", 0x3042) && starts(d, "", 0x3093) && starts(d, "", 0x30FB)
+    assert starts(d, "", 'q') && starts(d, "", '~') && starts(d, "", ' ')
+    assert !starts(d, "", 0x3092)
+}
+
+priv fn spelled(d: [u8], c: u32) -> str {
+    let s = base.romaji.spelling(d, 0, base.kana.from_char(c))
+    let out = ""
+    text_of(s.codes, s.count.to_u64(), mut out)
+    out
+}
+
+test "the usual keys of a character" {
+    let d = automaton()?
+    // し from si, ci and shi; ふ from hu and fu; ぁ from xa and la; ん only from nn.
+    assert spelled(d, 0x3057) == "si"
+    assert spelled(d, 0x3075) == "hu"
+    assert spelled(d, 0x3041) == "xa"
+    assert spelled(d, 0x3093) == "nn"
+    // っ has no rule without pending keys here.
+    assert spelled(d, 0x3063) == ""
+}
+
+test "rules that cannot be laid out are refused" {
+    assert (try parse_rules("a\t字\n")).is_err()
+    assert (try section(parse_rules("a\tあ\na\tい\n")?)).is_err()
+    assert (try section(parse_rules("abcdefghi\tあ\n")?)).is_err()
+    assert (try section(parse_rules("a\tあいうえおかき\n")?)).is_err()
+}

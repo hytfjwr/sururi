@@ -1,0 +1,121 @@
+/// The connection costs: reading the full matrix and packing each row around its common cost.
+namespace tools.links
+
+/// The cost to and from a special id, except next to id 0.
+pub const SPECIAL_COST: u16 = 30000
+
+pub struct Links {
+    ids: u64
+    /// Indexed by `rid * ids + lid`.
+    costs: Vec<u16>
+}
+
+/// The cost of a word with left id `lid` after one with right id `rid`.
+pub fn Links.cost(l: Links, rid: u64, lid: u64) -> u16 {
+    l.costs[rid * l.ids + lid]
+}
+
+priv fn refuse(line: u64, what: str) -> tools.source.Bad {
+    tools.source.Bad { what: "connection_single_column.txt line $line: $what" }
+}
+
+/// One number on a line of its own.
+@inline
+priv fn read_number(d: [u8], mut at: u64) -> Option<u64> {
+    let from = at
+    let v: u64 = 0
+    while at < d.len() && d[at] >= '0' && d[at] <= '9' && v <= 0xFFFF {
+        v = v * 10 + (d[at] - '0').to_u64()
+        at += 1
+    }
+    if at == from || (at < d.len() && d[at] != '\n') {
+        return .None
+    }
+    at += 1
+    .Some(v)
+}
+
+/// The first line is `file_ids`, then a cost per line, ordered by right id and then left id.
+/// The ids from `file_ids` up to `ids` are the special ones.
+pub fn parse_links(text: str, file_ids: u64, ids: u64) -> Links fails { tools.source.Bad } {
+    let d: [u8] = text
+    let at: u64 = 0
+    let .Some(n) = read_number(d, mut at) else { fail refuse(1, "expected the number of ids") }
+    if n != file_ids {
+        fail refuse(1, "has $n ids, and id.def has $file_ids")
+    }
+    let costs: Vec<u16> = Vec.filled(ids * ids, SPECIAL_COST)
+    for rid in 0..n {
+        for lid in 0..n {
+            let .Some(v) = read_number(d, mut at) else { fail refuse(rid * n + lid + 2, "expected a cost") }
+            if v > 0xFFFF {
+                fail refuse(rid * n + lid + 2, "the cost does not fit 16 bits")
+            }
+            costs[rid * ids + lid] = v.to_u16()
+        }
+    }
+    if at < d.len() {
+        fail refuse(n * n + 2, "there are more costs than ids allow")
+    }
+    for special in n..ids {
+        costs[special * ids] = 0
+        costs[special] = 0
+    }
+    costs[0] = 0
+    Links { ids, costs }
+}
+
+/// The three cost sections of the file.
+pub struct Packed {
+    rows: Vec<u8>
+    bits: Vec<u8>
+    costs: Vec<u8>
+}
+
+/// The most frequent cost of a row, the lowest of equals. `count` must be all zero and is left so.
+priv fn common_cost(row: [u16], mut count: Vec<u32>) -> u16 {
+    for c in row {
+        count[c.to_u64()] = count[c.to_u64()] + 1
+    }
+    let best: u16 = 0
+    let most: u32 = 0
+    for c in row {
+        let n = count[c.to_u64()]
+        if n > most || (n == most && c < best) {
+            best = c
+            most = n
+        }
+    }
+    for c in row {
+        count[c.to_u64()] = 0
+    }
+    best
+}
+
+pub fn pack(l: Links) -> Packed {
+    let out = Packed { rows: [], bits: [], costs: [] }
+    let count: Vec<u32> = Vec.filled(0x10000, 0)
+    let per = base.dic.COSTS_PER_WORD
+    for rid in 0..l.ids {
+        let row = l.costs.view_of()[(rid * l.ids)..((rid + 1) * l.ids)]
+        let common = common_cost(row, mut count)
+        out.rows.push_u32_le((out.costs.len() / 2).to_u32())
+        out.rows.push_u16_le(common)
+        out.rows.push_u16_le(0)
+        let before: u64 = 0
+        for w in 0..((l.ids + per - 1) / per) {
+            let bits: u64 = 0
+            let here = before
+            for i in 0..per {
+                let lid = w * per + i
+                if lid < l.ids && row[lid] != common {
+                    bits |= 1u64 << i
+                    out.costs.push_u16_le(row[lid])
+                    before += 1
+                }
+            }
+            out.bits.push_u64_le(bits | (here << per))
+        }
+    }
+    out
+}

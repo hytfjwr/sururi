@@ -1,0 +1,26 @@
+/// `show <dictionary> <reading>...` prints the candidates of each phrase.
+namespace bench.show
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    for i in 1..args.len() {
+        let .Some(key) = base.kana.encode(args[i]) else { continue }
+        let out: Vec<u8> = []
+        conv.convert.run(x, d, key, [], 0, conv.convert.ALL, 200, mut out)
+        std.sys.Stdio.write_out("${args[i]}\n")?
+        for h in bench.eval.heads_of(out) {
+            let count = std.bytes.load_u32_le(out, h + 4)
+            let line: Vec<u8> = []
+            let at = h + 12
+            for _ in 0..(if count < 24 { count } else { 24 }) {
+                let c = conv.wire.read(out, at)
+                at = c.end
+                line.push_str(if c.flags & conv.wire.CORRECTED != 0 { " ?" } else { " " })
+                line.push_bytes(out.view_of()[c.text..c.text + c.text_len])
+            }
+            std.sys.Stdio.write_out("  [$count]${line.into_str() ?? ""}\n")?
+        }
+    }
+}

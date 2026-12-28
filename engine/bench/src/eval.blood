@@ -1,0 +1,136 @@
+/// Measures the quality of conversion against the examples that come with mozc's dictionary.
+///
+/// `eval <dictionary> <evaluation.tsv> [-v]` counts an example as right by mozc's own rule:
+/// adding up the place of each phrase in its list, starting from 0, must not exceed the number
+/// that the example allows.
+namespace bench.eval
+
+const NOWHERE: u64 = 0xFFFFFFFF
+
+struct Tally {
+    right: u64
+    all: u64
+}
+
+fn take(d: [u8], line_end: u64, mut at: u64) -> str {
+    let to = std.bytes.find_byte(d, at, line_end, '\t')
+    let s = std.bytes.to_str(d[at..to]) ?? ""
+    at = if to < line_end { to + 1 } else { line_end }
+    s
+}
+
+/// Digits are always half-width here. The width that is shown is a setting of the app.
+fn half_width(s: str) -> str {
+    let v: Vec<u8> = []
+    for c in s.chars() {
+        let _ = v.push_scalar(if c >= 0xFF10 && c <= 0xFF19 { c - 0xFF10 + '0' } else { c })
+    }
+    v.into_str() ?? ""
+}
+
+/// The lowest sum of places that spells `want[from..]` with phrase `i` and those behind it.
+fn place(d: [u8], heads: [u64], i: u64, want: [u8], from: u64) -> u64 {
+    if i == heads.len() { return if from == want.len() { 0 } else { NOWHERE } }
+    let count = std.bytes.load_u32_le(d, heads[i] + 4).to_u64()
+    let at = heads[i] + 12
+    for j in 0..count {
+        let c = conv.wire.read(d, at)
+        at = c.end
+        if from + c.text_len > want.len() { continue }
+        if d[c.text..c.text + c.text_len] == want[from..from + c.text_len] {
+            let rest = place(d, heads, i + 1, want, from + c.text_len)
+            if rest != NOWHERE { return j + rest }
+        }
+    }
+    NOWHERE
+}
+
+/// The first candidate of every phrase, joined.
+fn top(d: [u8], heads: [u64], bar: str) -> str {
+    let s: Vec<u8> = []
+    for h in heads {
+        if !s.is_empty() { s.push_str(bar) }
+        let c = conv.wire.read(d, h + 12)
+        s.push_bytes(d[c.text..c.text + c.text_len])
+    }
+    s.into_str() ?? ""
+}
+
+/// Where the header of each phrase is.
+fn heads_of(d: [u8]) -> Vec<u64> {
+    let v: Vec<u64> = []
+    let at: u64 = 4
+    for _ in 0..std.bytes.load_u32_le(d, 0) {
+        v.push(at)
+        at += 12 + std.bytes.load_u32_le(d, at + 8).to_u64()
+    }
+    v
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, tools.source.Bad } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let text = std.sys.Fs.read(args[1])?
+    let verbose = args.len() > 2
+    if !base.dic.check(d) {
+        std.sys.Stdio.write_out("the dictionary is damaged\n")?
+        return
+    }
+    let x = base.dic.open(d)
+    let ok = Tally { right: 0, all: 0 }
+    let failed = Tally { right: 0, all: 0 }
+    let times: Vec<u64> = []
+    let at: u64 = 0
+    let v = text.view_of()
+    while at < v.len() {
+        let from = at
+        let end = std.bytes.next_line(v, mut at)
+        if from == end || v[from] == '#' { continue }
+        let p = from
+        let status = take(v, end, mut p)
+        let input = take(v, end, mut p)
+        // What mozc gives for it. The answer it should give comes after the command.
+        let _ = take(v, end, mut p)
+        let command = take(v, end, mut p)
+        let want = half_width(take(v, end, mut p))
+        if !command.starts_with("Conversion") { continue }
+        let .Some(key) = base.kana.encode(input) else {
+            std.sys.Stdio.write_out("no code for $input\n")?
+            continue
+        }
+        let out: Vec<u8> = []
+        let t = std.perf.now_ns()
+        conv.convert.run(x, d, key, [], 0, conv.convert.ALL, 200, mut out)
+        times.push(std.perf.now_ns() - t)
+        let heads = heads_of(out)
+        let first = top(out, heads, "")
+        let shown = top(out, heads, "|")
+        let right = false
+        let note = ""
+        if command == "Conversion Match" || command == "Conversion Not Match" {
+            let hit = tools.pattern.compile(want)?.matches_whole(std.bytes.of_str(first))
+            right = hit == (command == "Conversion Match")
+            note = ""
+        } else {
+            let limit: u64 = if command.len() > 20 { std.text.parse_u64(command[20..]) ?? 0 } else { 0 }
+            let n = place(out, heads, 0, std.bytes.of_str(want), 0)
+            right = n != NOWHERE && n <= limit
+            note = if n == NOWHERE { "nowhere, allowed $limit" } else { "at $n, allowed $limit" }
+        }
+        let good = status.starts_with("OK")
+        if good {
+            ok.all += 1
+            if right { ok.right += 1 }
+        } else {
+            failed.all += 1
+            if right { failed.right += 1 }
+        }
+        if verbose && good && !right {
+            std.sys.Stdio.write_out("$input\t$want\t$shown\t$command\t$note\n")?
+        }
+    }
+    times.sort()
+    let mid = times[times.len() / 2] / 1000
+    let most = times[times.len() * 99 / 100] / 1000
+    std.sys.Stdio.write_out("mozc gets right: ${ok.right}/${ok.all}  mozc gets wrong: ${failed.right}/${failed.all}  time with full lists: median $mid us, 99% $most us\n")?
+}

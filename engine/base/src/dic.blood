@@ -8,7 +8,7 @@
 namespace base.dic
 
 pub const MAGIC: [u8; 8] = b"SRRDIC01"
-const HEADER: u64 = 16
+pub const HEADER: u64 = 16
 
 /// Counts and special ids, one `u32` each, in the order of the `META_*` constants.
 pub const S_META: u64 = 0
@@ -34,10 +34,10 @@ pub const S_VALUE_ONES: u64 = 13
 pub const S_VALUE_LABELS: u64 = 14
 pub const S_VALUE_ENDS: u64 = 15
 pub const S_VALUE_END_ONES: u64 = 16
-/// The connection costs. A row belongs to the left id of the word on the right: the place of its
+/// The connection costs. A row belongs to the right id of the word on the left: the place of its
 /// first cost in `S_COSTS` as `u32`, its most common cost as `u16`, and zero as `u16`.
 pub const S_COST_ROWS: u64 = 17
-/// A bit per right id of the word on the left, set where the cost is not the row's common one.
+/// A bit per left id of the word on the right, set where the cost is not the row's common one.
 /// Each word has 48 of those bits and, above them, how many are set before it in the row.
 pub const S_COST_BITS: u64 = 18
 pub const S_COSTS: u64 = 19
@@ -100,6 +100,17 @@ pub const POS_VERB_SUFFIX: u32 = 0x20000
 pub const POS_KA_TA_VERB: u32 = 0x40000
 pub const POS_WA_RENYO_VERB: u32 = 0x80000
 pub const POS_PRONOUN: u32 = 0x100000
+
+/// Limits of the parts of `S_WORDS`, `S_COSTS` and `S_KEY_BEST`, for whoever writes a file.
+pub const WORD_COST_MAX: i32 = 32766
+pub const PAIRS_MAX: u64 = 0x4000
+pub const SURFACE_UNITS_MAX: u64 = 255
+/// Left ids per word of `S_COST_BITS`.
+pub const COSTS_PER_WORD: u64 = 48
+pub const BEST_UNIT: i32 = 128
+pub const BEST_MAX: u8 = 254
+/// `S_KEY_BEST` of a node with nothing to predict below it.
+pub const NO_BEST: u8 = 255
 
 /// Byte offsets of the parts that lookups touch.
 pub struct Dic {
@@ -293,6 +304,16 @@ fn min(a: u64, b: u64) -> u64 {
     if a < b { a } else { b }
 }
 
+/// The six bytes of a word of `S_WORDS`, as the low bits.
+pub fn word_bits(value: u32, pair: u32, cost: i32) -> u64 {
+    value.to_u64() | (pair.to_u64() << 20) | ((cost / 2).to_u64() << 34)
+}
+
+/// A pair of `S_PAIRS`.
+pub fn pair_bits(p: Pair) -> u64 {
+    p.lid.to_u64() | (p.rid.to_u64() << 16) | (p.flags.to_u64() << 32)
+}
+
 @inline
 pub fn Dic.word(x: Dic, d: [u8], i: u64) -> Word {
     let w = std.bytes.load_u64_le(d, x.words + i * 6)
@@ -312,11 +333,10 @@ pub fn Dic.pair(x: Dic, d: [u8], i: u32) -> Pair {
 /// The cost of putting a word with left id `lid` after one with right id `rid`.
 @inline
 pub fn Dic.link(x: Dic, d: [u8], rid: u16, lid: u16) -> i32 {
-    let row = x.row(d, lid)
-    row.cost(d, rid)
+    x.row(d, rid).cost(d, lid)
 }
 
-/// The costs in front of one left id, for looking up many right ids.
+/// The costs behind one right id, for looking up many left ids.
 @derive(Copy)
 pub struct Row {
     bits: u64
@@ -325,18 +345,18 @@ pub struct Row {
 }
 
 @inline
-pub fn Dic.row(x: Dic, d: [u8], lid: u16) -> Row {
-    let w = std.bytes.load_u64_le(d, x.cost_rows + lid.to_u64() * 8)
+pub fn Dic.row(x: Dic, d: [u8], rid: u16) -> Row {
+    let w = std.bytes.load_u64_le(d, x.cost_rows + rid.to_u64() * 8)
     Row {
-        bits: x.cost_bits + lid.to_u64() * x.cost_row,
+        bits: x.cost_bits + rid.to_u64() * x.cost_row,
         costs: x.costs + (w & 0xFFFFFFFF) * 2,
         common: ((w >> 32) & 0xFFFF).to_i32(),
     }
 }
 
 @inline
-pub fn Row.cost(r: Row, d: [u8], rid: u16) -> i32 {
-    let i = rid.to_u64()
+pub fn Row.cost(r: Row, d: [u8], lid: u16) -> i32 {
+    let i = lid.to_u64()
     let w = std.bytes.load_u64_le(d, r.bits + i / 48 * 8)
     let bit = 1u64 << (i % 48)
     if w & bit == 0 {

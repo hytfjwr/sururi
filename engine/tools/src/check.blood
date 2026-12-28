@@ -1,0 +1,118 @@
+/// Reads a written file back through `base` alone and compares it with what it was made from.
+namespace tools.check
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: "self-check: $what" }
+}
+
+/// Every reading leads to its words, in order, and no node promises more than it has.
+priv fn check_words(d: [u8], x: base.dic.Dic, m: tools.mkdic.Model) fails { tools.source.Bad } {
+    if x.keys.keys != m.book.readings() || x.word_count != m.book.order.len() {
+        fail refuse("the number of readings or words differs")
+    }
+    let longest = tools.book.longest_key(m.lexicon)
+    let scratch: Vec<u8> = Vec.filled(std.num.max(1024, longest * 4 + 4), 0)
+    for g in 0..m.book.readings() {
+        let from = m.book.starts[g].to_u64()
+        let count = m.book.starts[g + 1].to_u64() - from
+        let key = m.lexicon.key(m.book.order[from].to_u64())
+        let path: Vec<u64> = [0]
+        let node: u64 = 0
+        for c in key {
+            node = x.keys.child8(d, node, c)
+            if node == 0 {
+                fail refuse("reading $g is not in the trie")
+            }
+            path.push(node)
+        }
+        if !x.keys.is_end(d, node) {
+            fail refuse("reading $g does not end a key")
+        }
+        let (first, end) = x.words_of(d, x.keys.key_of(d, node))
+        if end - first != count {
+            fail refuse("reading $g has ${end - first} words instead of $count")
+        }
+        let low: u8 = base.dic.NO_BEST
+        let extra_before: u16 = 0
+        let cost_before: i32 = 0
+        for j in 0..count {
+            let w = x.word(d, first + j)
+            let p = x.pair(d, w.pair)
+            let i = m.book.order[from + j].to_u64()
+            let e = m.lexicon.list[i]
+            let n = x.put_surface(d, w.value, key, mut scratch, 0)
+            if scratch.view_of()[0..n] != m.lexicon.surface(i) {
+                fail refuse("word $j of reading $g has the wrong surface")
+            }
+            if p.lid != e.lid || p.rid != e.rid || p.flags != e.flags {
+                fail refuse("word $j of reading $g has the wrong ids or flags")
+            }
+            if w.cost != tools.book.cost_of(e) / 2 * 2 {
+                fail refuse("word $j of reading $g has the wrong cost")
+            }
+            let extra = p.flags & base.dic.EXTRA
+            if extra < extra_before || (extra == extra_before && w.cost < cost_before) {
+                fail refuse("the words of reading $g are out of order")
+            }
+            extra_before = extra
+            cost_before = w.cost
+            if p.flags & (base.dic.EXTRA | base.dic.NO_PREDICT) == 0 {
+                let v = std.num.min(w.cost / base.dic.BEST_UNIT, base.dic.BEST_MAX.to_u64().to_i32()).to_u8()
+                if v < low {
+                    low = v
+                }
+            }
+        }
+        for n in path {
+            if d[x.best + n] > low {
+                fail refuse("the best cost above reading $g is too high")
+            }
+        }
+    }
+}
+
+priv fn check_links(d: [u8], x: base.dic.Dic, m: tools.mkdic.Model) fails { tools.source.Bad } {
+    for rid in 0..m.links.ids {
+        for lid in 0..m.links.ids {
+            if x.link(d, rid.to_u16(), lid.to_u16()) != m.links.cost(rid, lid).to_i32() {
+                fail refuse("the cost from right id $rid to left id $lid differs")
+            }
+        }
+    }
+}
+
+priv fn check_breaks(d: [u8], x: base.dic.Dic, m: tools.mkdic.Model) fails { tools.source.Bad } {
+    for rid in 0..x.ids {
+        for lid in 0..x.ids {
+            if x.breaks(d, rid.to_u16(), lid.to_u16()) != m.segmenter.breaks(rid, lid) {
+                fail refuse("the phrase break between right id $rid and left id $lid differs")
+            }
+        }
+    }
+}
+
+priv fn check_pos(d: [u8], x: base.dic.Dic, m: tools.mkdic.Model) fails { tools.source.Bad } {
+    if x.ids != m.flags.len() {
+        fail refuse("the number of ids differs")
+    }
+    for i in 0..x.ids {
+        let id = i.to_u16()
+        if x.pos(d, id) != m.flags[i] {
+            fail refuse("the flags of id $i differ")
+        }
+        if x.start_cost(d, id) != m.boundary.start[i].to_i32() || x.end_cost(d, id) != m.boundary.end[i].to_i32() {
+            fail refuse("the boundary costs of id $i differ")
+        }
+    }
+}
+
+pub fn verify(d: [u8], m: tools.mkdic.Model) fails { tools.source.Bad } {
+    if !base.dic.check(d) {
+        fail refuse("base.dic.check refuses the file")
+    }
+    let x = base.dic.open(d)
+    check_pos(d, x, m)?
+    check_words(d, x, m)?
+    check_links(d, x, m)?
+    check_breaks(d, x, m)?
+}

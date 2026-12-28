@@ -1,0 +1,424 @@
+/// Gathers the words from mozc's tables: the dictionary, then what the other files add to it.
+namespace tools.words
+
+/// Added to the cost of a word offered for a wrong reading.
+pub const CORRECTION_COST: i32 = 2302
+/// Symbols start here, above any single kanji of the same reading.
+pub const SYMBOL_COST: i32 = 16384
+/// The only label a line of the dictionary may carry.
+const LABEL: [u8; 19] = b"SPELLING_CORRECTION"
+
+/// The texts that words come from.
+pub struct Texts {
+    dictionaries: Vec<str>
+    filter: str
+    aux: str
+    correction: str
+    suggestion: str
+    single_kanji: str
+    symbol: str
+}
+
+/// The ids that words added here need.
+@derive(Copy)
+pub struct Ids {
+    count: u64
+    noun: u16
+    symbol: u16
+}
+
+/// A word. Its reading (in codes) and surface (in UTF-8) lie in the lexicon.
+@derive(Copy)
+pub struct Entry {
+    key_at: u32
+    text_at: u32
+    key_len: u16
+    text_len: u16
+    lid: u16
+    rid: u16
+    flags: u16
+    cost: i32
+}
+
+/// The words in the order they were read.
+pub struct Lexicon {
+    keys: Vec<u8>
+    text: Vec<u8>
+    list: Vec<Entry>
+}
+
+/// What happened while gathering.
+pub struct Tally {
+    /// Words whose reading has a character without a code.
+    skipped: u64
+    filtered: u64
+    aux_added: u64
+    corrections: u64
+    /// Corrections whose wrong reading already gives the surface.
+    corrections_known: u64
+    /// Corrections of a surface that no word has.
+    corrections_orphan: u64
+    kanji: u64
+    symbols: u64
+    warnings: Vec<str>
+}
+
+pub struct Gathered {
+    lexicon: Lexicon
+    tally: Tally
+}
+
+priv struct Filter {
+    reading: tools.pattern.Pattern
+    surface: tools.pattern.Pattern
+}
+
+/// The words that have each of a set of surfaces, so that the few lookups need no full index.
+priv struct Found {
+    slots: Map<str, u64>
+    lists: Vec<Vec<u32>>
+}
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: what.clone() }
+}
+
+pub fn Lexicon.key(x: Lexicon, i: u64) -> [u8] {
+    let from = x.list[i].key_at.to_u64()
+    let to = from + x.list[i].key_len.to_u64()
+    x.keys.view_of()[from..to]
+}
+
+pub fn Lexicon.surface(x: Lexicon, i: u64) -> [u8] {
+    let from = x.list[i].text_at.to_u64()
+    let to = from + x.list[i].text_len.to_u64()
+    x.text.view_of()[from..to]
+}
+
+priv fn Lexicon.add(mut x: Lexicon, key: [u8], surface: [u8], lid: u16, rid: u16, cost: i32, flags: u16) fails { tools.source.Bad } {
+    if key.len() == 0 || surface.len() == 0 || key.len() > 0xFFFF || surface.len() > 0xFFFF {
+        fail refuse("a word has an empty or endless reading or surface")
+    }
+    x.list.push(Entry {
+        key_at: x.keys.len().to_u32(),
+        text_at: x.text.len().to_u32(),
+        key_len: key.len().to_u16(),
+        text_len: surface.len().to_u16(),
+        lid,
+        rid,
+        flags,
+        cost,
+    })
+    for c in key {
+        x.keys.push(c)
+    }
+    for c in surface {
+        x.text.push(c)
+    }
+}
+
+/// Replaces `out` with the codes of a reading. False when a character has none.
+priv fn encode(reading: [u8], mut out: Vec<u8>) -> bool {
+    out.clear()
+    let i: u64 = 0
+    while i < reading.len() {
+        let (c, next) = tools.source.char_at(reading, i)
+        let k = base.kana.from_char(c)
+        if k == base.kana.NONE {
+            return false
+        }
+        out.push(k)
+        i = next
+    }
+    true
+}
+
+priv fn Found.want(mut f: Found, surface: str) {
+    if !f.slots.contains_str(surface) {
+        f.slots.insert(surface.clone(), f.lists.len())
+        f.lists.push([])
+    }
+}
+
+priv fn Found.note(mut f: Found, x: Lexicon, i: u64) {
+    if f.slots.lookup_bytes(x.surface(i)) is .Some(s) {
+        f.lists[s].push(i.to_u32())
+    }
+}
+
+/// The words with this surface, oldest first.
+priv fn Found.of(f: Found, surface: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if f.slots.lookup_bytes(surface) is .Some(s) {
+        for i in f.lists[s] {
+            out.push(i.to_u64())
+        }
+    }
+    out
+}
+
+priv fn Found.has(f: Found, x: Lexicon, key: [u8], surface: [u8]) -> bool {
+    for i in f.of(surface) {
+        if x.key(i) == key {
+            return true
+        }
+    }
+    false
+}
+
+/// Adds a word and lets the index know about it.
+priv fn put(mut x: Lexicon, mut f: Found, key: [u8], surface: [u8], lid: u16, rid: u16, cost: i32, flags: u16) fails { tools.source.Bad } {
+    x.add(key, surface, lid, rid, cost, flags)?
+    f.note(x, x.list.len() - 1)
+}
+
+priv fn compile_filters(text: str) -> Vec<Filter> fails { tools.source.Bad } {
+    let out: Vec<Filter> = []
+    for r in tools.source.parse_filter(text)? {
+        out.push(Filter {
+            reading: tools.pattern.compile(r.reading)?,
+            surface: tools.pattern.compile(r.surface)?,
+        })
+    }
+    out
+}
+
+priv fn filtered(filters: Vec<Filter>, reading: [u8], surface: [u8]) -> bool {
+    for f in filters {
+        if f.reading.matches_whole(reading) && f.surface.matches_whole(surface) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn add_dictionary(mut x: Lexicon, mut tally: Tally, text: str, file: u64, filters: Vec<Filter>, ids: u64) fails { tools.source.Bad } {
+    let d: [u8] = text
+    let key: Vec<u8> = []
+    let at: u64 = 0
+    let number: u64 = 0
+    let max_id = ids.to_i64() - 1
+    while at < d.len() {
+        let from = at
+        let to = std.bytes.next_line(d, mut at)
+        number += 1
+        let line = d[from..to]
+        let f = tools.source.tab_fields(line)
+        if f.len() < 5 || f.len() > 6 {
+            fail refuse("dictionary file $file line $number: expected 5 or 6 fields")
+        }
+        let flags: u16 = 0
+        if f.len() == 6 {
+            if line[f[5].from..f[5].to] != LABEL[..] {
+                fail refuse("dictionary file $file line $number: unknown label")
+            }
+            flags = base.dic.CORRECTED
+        }
+        let numbers: [i64; 3] = [0; 3]
+        for i in 0..3 {
+            let part = line[f[i + 1].from..f[i + 1].to]
+            let lo: i64 = if i == 2 { -1000000 } else { 0 }
+            let hi: i64 = if i == 2 { 1000000 } else { max_id }
+            let .Some(v) = tools.source.number(part) else {
+                fail refuse("dictionary file $file line $number: not a number")
+            }
+            if v < lo || v > hi {
+                fail refuse("dictionary file $file line $number: $v is outside $lo..=$hi")
+            }
+            numbers[i] = v
+        }
+        let reading = line[f[0].from..f[0].to]
+        let surface = line[f[4].from..f[4].to]
+        if filtered(filters, reading, surface) {
+            tally.filtered += 1
+            continue
+        }
+        if !encode(reading, mut key) {
+            tally.skipped += 1
+            continue
+        }
+        x.add(key, surface, numbers[0].to_u64().to_u16(), numbers[1].to_u64().to_u16(), numbers[2].to_i32(), flags)?
+    }
+}
+
+@derive(Copy)
+priv struct Source {
+    lid: u16
+    rid: u16
+    cost: i32
+}
+
+/// Spelling variants that borrow the ids and cost of another word.
+priv fn add_aux(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Vec<tools.source.AuxRow>) fails { tools.source.Bad } {
+    let key: Vec<u8> = []
+    let base_key: Vec<u8> = []
+    for r in rows {
+        let bases: Vec<Source> = []
+        if encode(r.base_reading, mut base_key) {
+            for i in f.of(r.base_surface) {
+                if x.key(i) == base_key.view_of() {
+                    bases.push(Source { lid: x.list[i].lid, rid: x.list[i].rid, cost: x.list[i].cost })
+                }
+            }
+        }
+        if bases.is_empty() {
+            tally.warnings.push("aux_dictionary.tsv: there is no word ${r.base_reading} / ${r.base_surface}")
+            continue
+        }
+        if !encode(r.reading, mut key) {
+            tally.skipped += 1
+            continue
+        }
+        for b in bases {
+            let known = false
+            for i in f.of(r.surface) {
+                if x.key(i) == key.view_of() && x.list[i].lid == b.lid && x.list[i].rid == b.rid {
+                    known = true
+                }
+            }
+            if !known {
+                put(mut x, mut f, key, r.surface, b.lid, b.rid, b.cost + r.offset, 0)?
+                tally.aux_added += 1
+            }
+        }
+    }
+}
+
+/// Known mistakes in reading, offered with the right surface at a higher cost.
+priv fn add_corrections(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Vec<tools.source.CorrectionRow>) fails { tools.source.Bad } {
+    let key: Vec<u8> = []
+    // Words added here are not a source for further ones, so the extra cost is paid once.
+    let before = x.list.len()
+    for r in rows {
+        if !encode(r.wrong, mut key) {
+            tally.skipped += 1
+            continue
+        }
+        if f.has(x, key, r.surface) {
+            tally.corrections_known += 1
+            continue
+        }
+        let best: Option<u64> = .None
+        for i in f.of(r.surface) {
+            if i >= before {
+                continue
+            }
+            if best is .Some(b) && x.list[i].cost <= x.list[b].cost {
+                continue
+            }
+            best = .Some(i)
+        }
+        if best is .Some(b) {
+            let e = x.list[b]
+            put(mut x, mut f, key, r.surface, e.lid, e.rid, e.cost + CORRECTION_COST, base.dic.CORRECTED)?
+            tally.corrections += 1
+        } else {
+            tally.corrections_orphan += 1
+        }
+    }
+}
+
+priv fn add_kanji(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Vec<tools.source.KanjiRow>, noun: u16) fails { tools.source.Bad } {
+    let key: Vec<u8> = []
+    for r in rows {
+        if !encode(r.reading, mut key) {
+            tally.skipped += r.characters.len()
+            continue
+        }
+        for place in 0..r.characters.len() {
+            let surface: [u8] = r.characters[place]
+            if f.has(x, key, surface) {
+                continue
+            }
+            if place >= SYMBOL_COST.to_u64() / 2 {
+                fail refuse("single_kanji.tsv: the line for ${r.reading} is too long")
+            }
+            put(mut x, mut f, key, surface, noun, noun, place.to_i32() * 2, base.dic.EXTRA)?
+            tally.kanji += 1
+        }
+    }
+}
+
+priv fn add_symbols(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Vec<tools.source.SymbolRow>, id: u16) fails { tools.source.Bad } {
+    let key: Vec<u8> = []
+    for order in 0..rows.len() {
+        let cost = SYMBOL_COST + order.to_i32() * 2
+        if cost > base.dic.WORD_COST_MAX {
+            fail refuse("symbol.tsv: there are too many rows to keep their order")
+        }
+        let surface: [u8] = rows[order].surface
+        for reading in rows[order].readings {
+            if !encode(reading, mut key) {
+                tally.skipped += 1
+                continue
+            }
+            if !f.has(x, key, surface) {
+                put(mut x, mut f, key, surface, id, id, cost, base.dic.EXTRA)?
+                tally.symbols += 1
+            }
+        }
+    }
+}
+
+priv fn mark_no_predict(mut x: Lexicon, f: Found, surfaces: Vec<str>) {
+    for s in surfaces {
+        for i in f.of(s) {
+            x.list[i].flags = x.list[i].flags | base.dic.NO_PREDICT
+        }
+    }
+}
+
+pub fn gather(t: Texts, ids: Ids) -> Gathered fails { tools.source.Bad } {
+    let filters = compile_filters(t.filter)?
+    let aux = tools.source.parse_aux(t.aux)?
+    let corrections = tools.source.parse_corrections(t.correction)?
+    let suggestions = tools.source.parse_suggestion_filter(t.suggestion)
+    let kanji = tools.source.parse_single_kanji(t.single_kanji)?
+    let symbols = tools.source.parse_symbols(t.symbol)?
+
+    let x = Lexicon { keys: [], text: [], list: [] }
+    let tally = Tally {
+        skipped: 0,
+        filtered: 0,
+        aux_added: 0,
+        corrections: 0,
+        corrections_known: 0,
+        corrections_orphan: 0,
+        kanji: 0,
+        symbols: 0,
+        warnings: [],
+    }
+    for i in 0..t.dictionaries.len() {
+        add_dictionary(mut x, mut tally, t.dictionaries[i], i, filters, ids.count)?
+    }
+
+    let f = Found { slots: Map.new(), lists: [] }
+    for r in aux {
+        f.want(r.surface)
+        f.want(r.base_surface)
+    }
+    for r in corrections {
+        f.want(r.surface)
+    }
+    for s in suggestions {
+        f.want(s)
+    }
+    for r in kanji {
+        for c in r.characters {
+            f.want(c)
+        }
+    }
+    for r in symbols {
+        f.want(r.surface)
+    }
+    for i in 0..x.list.len() {
+        f.note(x, i)
+    }
+
+    add_aux(mut x, mut f, mut tally, aux)?
+    add_corrections(mut x, mut f, mut tally, corrections)?
+    add_kanji(mut x, mut f, mut tally, kanji, ids.noun)?
+    add_symbols(mut x, mut f, mut tally, symbols, ids.symbol)?
+    mark_no_predict(mut x, f, suggestions)
+    Gathered { lexicon: x, tally }
+}

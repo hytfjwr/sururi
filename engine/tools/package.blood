@@ -1,0 +1,1 @@
+Package { name: "tools", caps: [.Clock, .Env, .Fs, .Stdio], deps: [Dep { name: "base" }] }

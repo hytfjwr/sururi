@@ -1,0 +1,98 @@
+/// Candidates that do not come from cutting the reading into words.
+namespace conv.extra
+
+/// How many candidates are looked at for a number, and how many of them get other forms.
+const NUMBER_RANK: u64 = 30
+const NUMBERS: u64 = 3
+
+/// Adds other ways to write a number, the reading itself, and single kanji and symbols.
+pub fn add(x: base.dic.Dic, d: [u8], key: [u8], limit: u64, mut out: conv.nbest.Cands) {
+    add_numbers(x, d, key, mut out)
+    add_word(x, d, key, base.dic.SAME_AS_READING, x.unknown_id, x.unknown_id, 0, mut out)
+    add_word(x, d, key, base.dic.KATAKANA, x.unknown_id, x.unknown_id, 0, mut out)
+    let .Some(words) = words_for(x, d, key) else { return }
+    for i in words.0..words.1 {
+        if out.list.len() >= limit { return }
+        let w = x.word(d, i)
+        let p = x.pair(d, w.pair)
+        if p.flags & base.dic.EXTRA != 0 {
+            add_word(x, d, key, w.value, p.lid, p.rid, p.flags, mut out)
+        }
+    }
+}
+
+/// Adds one word for the whole reading unless its text is there already.
+fn add_word(
+    x: base.dic.Dic, d: [u8], key: [u8], value: u32, lid: u16, rid: u16, flags: u16, mut out: conv.nbest.Cands,
+) {
+    let at = out.text.len()
+    conv.text.push_surface(x, d, value, key, mut out.text)
+    let len = out.text.len() - at
+    let c = conv.nbest.Cand {
+        at, len, key_head: key.len(), head: len, lid, rid, cost: conv.lattice.UNKNOWN_COST, joints: 0, flags,
+    }
+    let _ = out.keep(c, out.list.len())
+}
+
+/// Adds other forms of the first few numbers, each right behind its number.
+fn add_numbers(x: base.dic.Dic, d: [u8], key: [u8], mut out: conv.nbest.Cands) {
+    let i: u64 = 0
+    let done: u64 = 0
+    while i < out.list.len() && i < NUMBER_RANK && done < NUMBERS {
+        let c = out.list[i]
+        i += 1
+        let text = out.text_of(i - 1).to_vec()
+        let .Some(n) = conv.number.read(text) else { continue }
+        let number = x.pos(d, c.lid) & (base.dic.POS_NUMBER | base.dic.POS_KANJI_NUMBER) != 0
+        if !number && !is_counted(x, d, key, text[n.len..]) { continue }
+        let at = i
+        if n.style != .Digits {
+            if n.value >= 10000 && add_form(n, text, c, conv.number.push_mixed, i, mut out) { i += 1 }
+            if add_form(n, text, c, conv.number.push_digits, i, mut out) { i += 1 }
+        }
+        if number {
+            if n.value >= 1000 && add_form(n, text, c, conv.number.push_commas, i, mut out) { i += 1 }
+            if n.style != .Units && add_form(n, text, c, conv.number.push_units, i, mut out) { i += 1 }
+            if n.value >= 10 && n.style != .KanjiDigits && add_form(n, text, c, conv.number.push_kanji_digits, i, mut out) { i += 1 }
+        }
+        if i > at { done += 1 }
+    }
+}
+
+/// Whether `unit` is something that is counted and `key` ends in its reading: 一本 read いっぽん.
+fn is_counted(x: base.dic.Dic, d: [u8], key: [u8], unit: [u8]) -> bool {
+    if unit.is_empty() { return false }
+    for from in 1..key.len() {
+        let .Some(words) = words_for(x, d, key[from..]) else { continue }
+        for i in words.0..words.1 {
+            let w = x.word(d, i)
+            if x.pos(d, x.pair(d, w.pair).lid) & base.dic.POS_COUNTER == 0 { continue }
+            let text: Vec<u8> = []
+            conv.text.push_surface(x, d, w.value, key[from..], mut text)
+            if text.view_of() == unit { return true }
+        }
+    }
+    false
+}
+
+/// The words with exactly this reading.
+fn words_for(x: base.dic.Dic, d: [u8], key: [u8]) -> Option<(u64, u64)> {
+    let node: u64 = 0
+    for k in key {
+        node = x.keys.child8(d, node, k)
+        if node == 0 { return .None }
+    }
+    if x.keys.is_end(d, node) { .Some(x.words_of(d, x.keys.key_of(d, node))) } else { .None }
+}
+
+fn add_form(
+    n: conv.number.Number, text: [u8], c: conv.nbest.Cand, write: fn(u64, mut Vec<u8>) -> (),
+    place: u64, mut out: conv.nbest.Cands,
+) -> bool {
+    let at = out.text.len()
+    write(n.value, mut out.text)
+    let size = out.text.len() - at
+    out.text.push_bytes(text[n.len..])
+    let head = if c.head > n.len { c.head - n.len + size } else { size }
+    out.keep(conv.nbest.Cand { at, len: out.text.len() - at, head, ..c }, place)
+}

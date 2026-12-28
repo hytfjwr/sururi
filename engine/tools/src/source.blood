@@ -1,0 +1,313 @@
+/// Reading the text files: lines, fields, numbers and the rows of each table.
+namespace tools.source
+
+/// Why the input, or the file made from it, was refused.
+pub struct Bad {
+    what: str
+}
+
+/// `d[from..to]`.
+@derive(Copy)
+pub struct Span {
+    from: u64
+    to: u64
+}
+
+/// The lines of a text, without their newlines. A line's number is its place plus one.
+pub fn lines(d: [u8]) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let at: u64 = 0
+    while at < d.len() {
+        let from = at
+        let to = std.bytes.next_line(d, mut at)
+        out.push(Span { from, to })
+    }
+    out
+}
+
+/// Empty, or a `#` comment.
+pub fn is_comment(line: [u8]) -> bool {
+    line.len() == 0 || line[0] == '#'
+}
+
+/// The fields between tabs, empty ones included.
+pub fn tab_fields(line: [u8]) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let from: u64 = 0
+    loop {
+        let to = std.bytes.find_byte(line, from, line.len(), '\t')
+        out.push(Span { from, to })
+        if to == line.len() {
+            break
+        }
+        from = to + 1
+    }
+    out
+}
+
+/// The runs between spaces, tabs and ideographic spaces.
+pub fn tokens(line: [u8]) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < line.len() {
+        let (c, next) = char_at(line, i)
+        if c == ' ' || c == '\t' || c == 0x3000 {
+            if i > from {
+                out.push(Span { from, to: i })
+            }
+            from = next
+        }
+        i = next
+    }
+    if i > from {
+        out.push(Span { from, to: i })
+    }
+    out
+}
+
+/// The scalar at `i` of valid UTF-8, and where the next one starts.
+@inline
+pub fn char_at(s: [u8], i: u64) -> (u32, u64) {
+    let b = s[i].to_u32()
+    if b < 0x80 {
+        return (b, i + 1)
+    }
+    if b < 0xE0 {
+        return (((b & 0x1F) << 6) | (s[i + 1].to_u32() & 63), i + 2)
+    }
+    if b < 0xF0 {
+        return (((b & 0x0F) << 12) | ((s[i + 1].to_u32() & 63) << 6) | (s[i + 2].to_u32() & 63), i + 3)
+    }
+    let high = ((b & 0x07) << 18) | ((s[i + 1].to_u32() & 63) << 12)
+    (high | ((s[i + 2].to_u32() & 63) << 6) | (s[i + 3].to_u32() & 63), i + 4)
+}
+
+/// An owned copy of a part of a text.
+pub fn owned(b: [u8]) -> str {
+    std.bytes.to_str(b) ?? ""
+}
+
+/// A whole decimal number of up to twelve digits, with an optional `-`.
+pub fn number(t: [u8]) -> Option<i64> {
+    let negative = t.len() > 0 && t[0] == '-'
+    let from: u64 = if negative { 1 } else { 0 }
+    if from == t.len() || t.len() - from > 12 {
+        return .None
+    }
+    let v: i64 = 0
+    for i in from..t.len() {
+        if t[i] < '0' || t[i] > '9' {
+            return .None
+        }
+        v = v * 10 + (t[i] - '0').to_i64()
+    }
+    .Some(if negative { -v } else { v })
+}
+
+/// The number in `t`, which must be in `lo..=hi`. `place` says where it stands.
+pub fn number_in(t: [u8], lo: i64, hi: i64, place: str) -> i64 fails { Bad } {
+    let .Some(v) = number(t) else { fail Bad { what: "$place: \"${owned(t)}\" is not a number" } }
+    if v < lo || v > hi {
+        fail Bad { what: "$place: $v is outside $lo..=$hi" }
+    }
+    v
+}
+
+/// The features of every part-of-speech id: the ids of `id.def`, then the special names.
+pub fn parse_ids(id_def: str, special_pos: str) -> Vec<str> fails { Bad } {
+    let out: Vec<str> = []
+    let d: [u8] = id_def
+    for s in lines(d) {
+        let line = d[s.from..s.to]
+        let space = std.bytes.find_byte(line, 0, line.len(), ' ')
+        let place = "id.def line ${out.len() + 1}"
+        if space == line.len() || space + 1 == line.len() {
+            fail Bad { what: "$place: expected a number and features" }
+        }
+        let n = number_in(line[0..space], 0, 0xFFFF, place)?
+        if n.to_u64() != out.len() {
+            fail Bad { what: "$place: ids must count up from 0 without gaps" }
+        }
+        out.push(owned(line[(space + 1)..line.len()]))
+    }
+    let special: [u8] = special_pos
+    for s in lines(special) {
+        let line = special[s.from..s.to]
+        if is_comment(line) {
+            continue
+        }
+        let words = tokens(line)
+        if words.len() == 1 {
+            out.push(owned(line[words[0].from..words[0].to]))
+        } else if words.len() > 1 {
+            fail Bad { what: "special_pos.def: \"${owned(line)}\" is more than one name" }
+        }
+    }
+    if out.len() == 0 || out.len() > 0xFFFF {
+        fail Bad { what: "there are ${out.len()} ids" }
+    }
+    out
+}
+
+/// The non-comment lines of a table whose rows have `count` fields, none empty.
+fn table(text: str, name: str, count: u64) -> Vec<Vec<str>> fails { Bad } {
+    let out: Vec<Vec<str>> = []
+    let d: [u8] = text
+    let all = lines(d)
+    for i in 0..all.len() {
+        let line = d[all[i].from..all[i].to]
+        if is_comment(line) {
+            continue
+        }
+        let fields = tab_fields(line)
+        let row: Vec<str> = []
+        for f in fields {
+            if f.from < f.to {
+                row.push(owned(line[f.from..f.to]))
+            }
+        }
+        if fields.len() != count || row.len() != count {
+            fail Bad { what: "$name line ${i + 1}: expected $count fields" }
+        }
+        out.push(row)
+    }
+    out
+}
+
+pub struct FilterRow {
+    reading: str
+    surface: str
+}
+
+pub fn parse_filter(text: str) -> Vec<FilterRow> fails { Bad } {
+    let out: Vec<FilterRow> = []
+    for r in table(text, "dictionary_filter.tsv", 2)? {
+        out.push(FilterRow { reading: r[0].clone(), surface: r[1].clone() })
+    }
+    out
+}
+
+pub struct AuxRow {
+    reading: str
+    surface: str
+    base_reading: str
+    base_surface: str
+    offset: i32
+}
+
+pub fn parse_aux(text: str) -> Vec<AuxRow> fails { Bad } {
+    let out: Vec<AuxRow> = []
+    for r in table(text, "aux_dictionary.tsv", 5)? {
+        let offset = number_in(r[4], -32766, 32766, "aux_dictionary.tsv")?
+        out.push(AuxRow {
+            reading: r[0].clone(),
+            surface: r[1].clone(),
+            base_reading: r[2].clone(),
+            base_surface: r[3].clone(),
+            offset: offset.to_i32(),
+        })
+    }
+    out
+}
+
+pub struct CorrectionRow {
+    surface: str
+    wrong: str
+    right: str
+}
+
+pub fn parse_corrections(text: str) -> Vec<CorrectionRow> fails { Bad } {
+    let out: Vec<CorrectionRow> = []
+    for r in table(text, "reading_correction.tsv", 3)? {
+        out.push(CorrectionRow { surface: r[0].clone(), wrong: r[1].clone(), right: r[2].clone() })
+    }
+    out
+}
+
+pub fn parse_suggestion_filter(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let d: [u8] = text
+    for s in lines(d) {
+        let line = d[s.from..s.to]
+        if !is_comment(line) {
+            out.push(owned(line))
+        }
+    }
+    out
+}
+
+/// A variation selector or a combining mark, which belongs to the character before it.
+pub fn is_mark(c: u32) -> bool {
+    (c >= 0x0300 && c <= 0x036F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x1DC0 && c <= 0x1DFF)
+        || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0x3099 && c <= 0x309A) || (c >= 0xFE00 && c <= 0xFE0F)
+        || (c >= 0xFE20 && c <= 0xFE2F) || (c >= 0xE0100 && c <= 0xE01EF)
+}
+
+/// Splits a text into characters, each with the marks that follow it.
+pub fn characters(text: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    while from < text.len() {
+        let (_, to) = char_at(text, from)
+        while to < text.len() {
+            let (c, next) = char_at(text, to)
+            if !is_mark(c) {
+                break
+            }
+            to = next
+        }
+        out.push(owned(text[from..to]))
+        from = to
+    }
+    out
+}
+
+pub struct KanjiRow {
+    reading: str
+    characters: Vec<str>
+}
+
+pub fn parse_single_kanji(text: str) -> Vec<KanjiRow> fails { Bad } {
+    let out: Vec<KanjiRow> = []
+    for r in table(text, "single_kanji.tsv", 2)? {
+        let all: [u8] = r[1]
+        out.push(KanjiRow { reading: r[0].clone(), characters: characters(all) })
+    }
+    out
+}
+
+pub struct SymbolRow {
+    surface: str
+    readings: Vec<str>
+}
+
+/// `symbol.tsv`: a header, then the surface in column 2 and its readings in column 3.
+/// Rows with neither are blank or comments.
+pub fn parse_symbols(text: str) -> Vec<SymbolRow> fails { Bad } {
+    let out: Vec<SymbolRow> = []
+    let d: [u8] = text
+    let all = lines(d)
+    for i in 1..all.len() {
+        let line = d[all[i].from..all[i].to]
+        if is_comment(line) {
+            continue
+        }
+        let fields = tab_fields(line)
+        let surface = if fields.len() > 1 { fields[1] } else { Span { from: 0, to: 0 } }
+        let readings = if fields.len() > 2 { fields[2] } else { Span { from: 0, to: 0 } }
+        if surface.from == surface.to && readings.from == readings.to {
+            continue
+        }
+        if surface.from == surface.to || readings.from == readings.to {
+            fail Bad { what: "symbol.tsv line ${i + 1}: a surface or its readings are missing" }
+        }
+        let list = line[readings.from..readings.to]
+        let words: Vec<str> = []
+        for w in tokens(list) {
+            words.push(owned(list[w.from..w.to]))
+        }
+        out.push(SymbolRow { surface: owned(line[surface.from..surface.to]), readings: words })
+    }
+    out
+}

@@ -1,0 +1,302 @@
+/// Builds the automaton that `base.romaji` reads from the rules of `romanji-hiragana.tsv`.
+namespace tools.romaji
+
+/// `keys` typed become `codes`, leaving `pending` as if it had been typed.
+pub struct Rule {
+    keys: str
+    codes: Vec<u8>
+    pending: str
+}
+
+priv struct Table {
+    rules: Vec<Rule>
+    by_keys: Map<str, u64>
+    /// Every proper prefix of the keys of a rule, except the empty one.
+    prefixes: Set<str>
+}
+
+/// The state after a key, and what comes out.
+priv struct Move {
+    next: str
+    codes: Vec<u8>
+}
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: "romaji: $what" }
+}
+
+priv fn printable(keys: str) -> bool {
+    let b: [u8] = keys
+    for c in b {
+        if c < base.romaji.KEY_FIRST || c.to_u64() >= base.romaji.KEY_FIRST.to_u64() + base.romaji.KEYS {
+            return false
+        }
+    }
+    true
+}
+
+priv fn rule(keys: str, out: str, pending: str) -> Rule fails { tools.source.Bad } {
+    if keys.is_empty() || !printable(keys) || !printable(pending) {
+        fail refuse("\"$keys\": keys must be printable ASCII")
+    }
+    let codes: Vec<u8> = []
+    for c in out.chars() {
+        let k = base.kana.from_char(c)
+        if k == base.kana.NONE {
+            fail refuse("\"$keys\": the output has a character without a code")
+        }
+        codes.push(k)
+    }
+    if codes.is_empty() {
+        fail refuse("\"$keys\": there is no output")
+    }
+    Rule { keys: keys.clone(), codes, pending: pending.clone() }
+}
+
+/// The rules of the file in its order, then `/` for the middle dot.
+pub fn parse_rules(text: str) -> Vec<Rule> fails { tools.source.Bad } {
+    let out: Vec<Rule> = []
+    let d: [u8] = text
+    let all = tools.source.lines(d)
+    for i in 0..all.len() {
+        let line = d[all[i].from..all[i].to]
+        if line.len() == 0 {
+            continue
+        }
+        let f = tools.source.tab_fields(line)
+        if f.len() < 2 || f.len() > 3 {
+            fail refuse("line ${i + 1}: expected keys, output and perhaps pending keys")
+        }
+        let keys = tools.source.owned(line[f[0].from..f[0].to])
+        let output = tools.source.owned(line[f[1].from..f[1].to])
+        let pending = if f.len() == 3 { tools.source.owned(line[f[2].from..f[2].to]) } else { "" }
+        out.push(rule(keys, output, pending)?)
+    }
+    out.push(rule("/", "・", "")?)
+    out
+}
+
+priv fn table(move all: Vec<Rule>) -> Table fails { tools.source.Bad } {
+    let t = Table { rules: [], by_keys: Map.new(), prefixes: Set.new() }
+    for r in move all {
+        if t.by_keys.lookup(r.keys) is .Some(i) {
+            // The same rule twice is harmless; two meanings for one run of keys are not.
+            if t.rules[i].codes != r.codes || t.rules[i].pending != r.pending {
+                fail refuse("\"${r.keys}\" has two rules")
+            }
+            continue
+        }
+        for n in 1..r.keys.len() {
+            let prefix: str = r.keys[0..n].clone()
+            t.prefixes.insert(prefix)
+        }
+        t.by_keys.insert(r.keys.clone(), t.rules.len())
+        t.rules.push(r)
+    }
+    t
+}
+
+priv fn raw(keys: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let b: [u8] = keys
+    for c in b {
+        out.push(c)
+    }
+    out
+}
+
+priv fn extend(mut to: Vec<u8>, more: Vec<u8>) {
+    for c in more {
+        to.push(c)
+    }
+}
+
+/// What the pending keys become when nothing more is typed.
+priv fn flush(t: Table, keys: str, depth: u64) -> Vec<u8> fails { tools.source.Bad } {
+    if depth > 16 {
+        fail refuse("\"$keys\": the pending keys of the rules never run out")
+    }
+    if keys.is_empty() {
+        return []
+    }
+    let used = keys.len()
+    while used > 0 {
+        let head: str = keys[0..used]
+        if t.by_keys.lookup(head) is .Some(i) {
+            let out: Vec<u8> = []
+            extend(mut out, t.rules[i].codes)
+            let rest = t.rules[i].pending.clone()
+            let tail: str = keys[used..keys.len()]
+            rest.push(tail)
+            let more = flush(t, rest, depth + 1)?
+            extend(mut out, more)
+            return out
+        }
+        used -= 1
+    }
+    raw(keys)
+}
+
+priv fn step(t: Table, state: str, key: u8, depth: u64) -> Move fails { tools.source.Bad } {
+    if depth > 16 {
+        fail refuse("\"$state\": the pending keys of the rules never run out")
+    }
+    let typed = state.clone()
+    typed.push(tools.source.owned([key]))
+    if t.prefixes.contains(typed) {
+        return Move { next: typed, codes: [] }
+    }
+    if t.by_keys.lookup(typed) is .Some(i) {
+        let codes: Vec<u8> = []
+        extend(mut codes, t.rules[i].codes)
+        return Move { next: t.rules[i].pending.clone(), codes }
+    }
+    if state.is_empty() {
+        return Move { next: "", codes: [key] }
+    }
+    // A rule that was waiting for a longer one takes effect, and the key follows its pending keys.
+    // Keys that make no rule come out as far as they can, and the key starts over.
+    let codes: Vec<u8> = []
+    let from = ""
+    if t.by_keys.lookup(state) is .Some(i) {
+        extend(mut codes, t.rules[i].codes)
+        from = t.rules[i].pending.clone()
+    } else {
+        codes = flush(t, state, 0)?
+    }
+    let then = step(t, from, key, depth + 1)?
+    extend(mut codes, then.codes)
+    Move { next: then.next.clone(), codes }
+}
+
+/// The empty state, then every other one in byte order.
+priv fn state_names(t: Table) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    for p in t.prefixes.items_view() {
+        seen.insert(p.clone())
+    }
+    for r in t.rules {
+        if !r.pending.is_empty() {
+            seen.insert(r.pending.clone())
+        }
+    }
+    let names: Vec<str> = [""]
+    for s in seen.items_view() {
+        names.push(s.clone())
+    }
+    names.sort()
+    names
+}
+
+/// The bytes of `codes`, the first in the lowest one.
+priv fn packed(codes: Vec<u8>, limit: u64, what: str) -> u64 fails { tools.source.Bad } {
+    if codes.len() > limit {
+        fail refuse("$what: more than $limit codes")
+    }
+    let v: u64 = 0
+    for i in 0..codes.len() {
+        v |= codes[i].to_u64() << (i * 8)
+    }
+    v
+}
+
+priv fn put_state(mut out: Vec<u8>, t: Table, state: str) fails { tools.source.Bad } {
+    let pending = raw(state)
+    let keys = packed(pending, base.romaji.PENDING_MAX, "pending keys \"$state\"")?
+    out.push_u64_le(base.romaji.text_bits(pending.len(), keys))
+    let last = flush(t, state, 0)?
+    let codes = packed(last, base.romaji.PENDING_MAX, "the flush of \"$state\"")?
+    out.push_u64_le(base.romaji.text_bits(last.len(), codes))
+    let may: [u64; 4] = [0; 4]
+    for r in t.rules {
+        if r.keys.starts_with(state) {
+            let c = r.codes[0].to_u64()
+            may[c / 64] = may[c / 64] | (1u64 << (c % 64))
+        }
+    }
+    if state.is_empty() {
+        for c in 0x20..0x7F {
+            may[c / 64] = may[c / 64] | (1u64 << (c % 64))
+        }
+    }
+    for w in may {
+        out.push_u64_le(w)
+    }
+}
+
+priv fn put_steps(mut out: Vec<u8>, t: Table, state: str, index: Map<str, u64>) fails { tools.source.Bad } {
+    for i in 0..base.romaji.KEYS {
+        let key = base.romaji.KEY_FIRST + i.to_u8()
+        let m = step(t, state, key, 0)?
+        let .Some(next) = index.lookup(m.next) else { fail refuse("\"${m.next}\" is not a state") }
+        let codes = packed(m.codes, base.romaji.OUTPUT_MAX, "a key after \"$state\"")?
+        out.push_u64_le(base.romaji.step_bits(next.to_u8(), m.codes.len(), codes))
+    }
+}
+
+/// 0 for the usual way to type a character among keys of the same length, 1 for the others.
+priv fn rank(keys: str) -> u64 {
+    let usual = keys == "si" || keys == "ti" || keys == "tu" || keys == "hu" || keys == "zi"
+    if usual || keys.starts_with("x") { 0 } else { 1 }
+}
+
+/// The rule that spells the single character `code`, if any.
+priv fn speller(t: Table, code: u8) -> Option<u64> {
+    let n = code == base.kana.from_char(0x3093)
+    let best: Option<u64> = .None
+    let best_len: u64 = 0
+    let best_rank: u64 = 0
+    for i in 0..t.rules.len() {
+        if t.rules[i].codes.len() != 1 || t.rules[i].codes[0] != code || !t.rules[i].pending.is_empty() {
+            continue
+        }
+        // ん is typed twice; a single n stays pending.
+        if n && t.rules[i].keys != "nn" {
+            continue
+        }
+        let len = t.rules[i].keys.len()
+        let r = rank(t.rules[i].keys)
+        if best is .None || len < best_len || (len == best_len && r < best_rank) {
+            best = .Some(i)
+            best_len = len
+            best_rank = r
+        }
+    }
+    best
+}
+
+priv fn put_spelling(mut out: Vec<u8>, t: Table) fails { tools.source.Bad } {
+    for c in base.kana.KANA_FIRST.to_u64()..base.kana.CODE_END {
+        if speller(t, c.to_u8()) is .Some(i) {
+            let keys = raw(t.rules[i].keys)
+            let v = packed(keys, base.romaji.SPELL_MAX, "the spelling \"${t.rules[i].keys}\"")?
+            out.push_u32_le((keys.len() | (v << 8)).to_u32())
+        } else {
+            out.push_u32_le(0)
+        }
+    }
+}
+
+/// The `S_ROMAJI` section.
+pub fn section(move rules: Vec<Rule>) -> Vec<u8> fails { tools.source.Bad } {
+    let t = table(move rules)?
+    let names = state_names(t)
+    if names.len() > base.romaji.STATES_MAX {
+        fail refuse("${names.len()} states are more than ${base.romaji.STATES_MAX}")
+    }
+    let index: Map<str, u64> = Map.new()
+    for i in 0..names.len() {
+        index.insert(names[i].clone(), i)
+    }
+    let out: Vec<u8> = []
+    out.push_u32_le(names.len().to_u32())
+    out.push_u32_le(0)
+    for s in names {
+        put_state(mut out, t, s)?
+    }
+    for s in names {
+        put_steps(mut out, t, s, index)?
+    }
+    put_spelling(mut out, t)?
+    out
+}

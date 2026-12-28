@@ -1,0 +1,140 @@
+namespace tools.words
+
+priv fn no_texts() -> Texts {
+    Texts { dictionaries: [], filter: "", aux: "", correction: "", suggestion: "", single_kanji: "", symbol: "" }
+}
+
+priv fn ids() -> Ids {
+    Ids { count: 10, noun: 1, symbol: 2 }
+}
+
+/// The places of the words with this reading and surface.
+priv fn find(x: Lexicon, reading: str, surface: str) -> Vec<u64> {
+    let key = base.kana.encode(reading) ?? []
+    let want: [u8] = surface
+    let out: Vec<u64> = []
+    for i in 0..x.list.len() {
+        if x.key(i) == key.view_of() && x.surface(i) == want {
+            out.push(i)
+        }
+    }
+    out
+}
+
+/// The same among the words the file keeps, in its order.
+priv fn kept(x: Lexicon, b: tools.book.Book, reading: str) -> Vec<u64> {
+    let key = base.kana.encode(reading) ?? []
+    let out: Vec<u64> = []
+    for i in b.order {
+        if x.key(i.to_u64()) == key.view_of() {
+            out.push(i.to_u64())
+        }
+    }
+    out
+}
+
+test "a repeated word keeps the lowest cost" {
+    let t = no_texts()
+    t.dictionaries.push("あか\t3\t4\t900\t赤\nあか\t3\t4\t700\t赤\nあか\t3\t5\t950\t赤\n")
+    let g = gather(t, ids())?
+    let b = tools.book.arrange(g.lexicon)
+    let words = kept(g.lexicon, b, "あか")
+    assert words.len() == 2
+    assert g.lexicon.list[words[0]].cost == 700 && g.lexicon.list[words[0]].rid == 4
+    assert g.lexicon.list[words[1]].cost == 950
+}
+
+test "aux adds a variant and leaves an existing word alone" {
+    let t = no_texts()
+    t.dictionaries.push("かく\t3\t4\t500\t書く\nかく\t5\t5\t600\t書く\nかく\t3\t4\t800\t描く\n")
+    t.aux = "# comment\nかく\t描く\tかく\t書く\t-1\nかく\tカク\tかく\t無い\t0\n"
+    let g = gather(t, ids())?
+    let drawn = find(g.lexicon, "かく", "描く")
+    assert drawn.len() == 2 && g.tally.aux_added == 1
+    assert g.lexicon.list[drawn[0]].cost == 800
+    assert g.lexicon.list[drawn[1]].cost == 599 && g.lexicon.list[drawn[1]].lid == 5
+    assert g.tally.warnings.len() == 1 && find(g.lexicon, "かく", "カク").is_empty()
+}
+
+test "a correction takes the most expensive word and is skipped when the pair exists" {
+    let t = no_texts()
+    t.dictionaries.push("おみやげ\t3\t4\t500\t土産\nみやげ\t5\t6\t900\t土産\nどさん\t3\t4\t100\t土産\n")
+    t.correction = "土産\tおどさん\tおみやげ\n土産\tおみやげん\tおみやげ\n土産\tどさん\tみやげ\n他\tほか\tた\n"
+    let g = gather(t, ids())?
+    let first = find(g.lexicon, "おどさん", "土産")
+    let second = find(g.lexicon, "おみやげん", "土産")
+    assert first.len() == 1 && second.len() == 1
+    let e = g.lexicon.list[first[0]]
+    assert e.cost == 900 + 2302 && e.lid == 5 && e.rid == 6 && e.flags == base.dic.CORRECTED
+    // The second one does not build on the first.
+    assert g.lexicon.list[second[0]].cost == 900 + 2302
+    assert find(g.lexicon, "どさん", "土産").len() == 1
+    assert g.tally.corrections == 2 && g.tally.corrections_known == 1 && g.tally.corrections_orphan == 1
+}
+
+test "filtered words and unreadable readings are left out" {
+    let t = no_texts()
+    t.dictionaries.push("みいだし\t3\t4\t1\t見い出し\nみいだし\t3\t4\t2\t見出し\n漢\t3\t4\t3\t漢\nあ\t3\t4\t4\tア\tSPELLING_CORRECTION\n")
+    t.filter = "# key value\nみいだ[さ-そ].*\t見い出[さ-そ].*\n"
+    let g = gather(t, ids())?
+    assert find(g.lexicon, "みいだし", "見い出し").is_empty()
+    assert find(g.lexicon, "みいだし", "見出し").len() == 1
+    assert g.tally.filtered == 1 && g.tally.skipped == 1 && g.lexicon.list.len() == 2
+    assert g.lexicon.list[find(g.lexicon, "あ", "ア")[0]].flags == base.dic.CORRECTED
+}
+
+test "single kanji and symbols come last and skip what is there" {
+    let t = no_texts()
+    t.dictionaries.push("あい\t3\t4\t30000\t愛\nあい\t3\t4\t200\t藍\n")
+    t.single_kanji = "あい\t合愛哀葛\u{E0100}\n"
+    t.symbol = "POS\tCHAR\tReading\n記号\t♡\tあい はーと　らぶ\n記号\t合\tあい\n\t\t\t\n# comment\n記号\t♪\tあい ♪\n"
+    let g = gather(t, ids())?
+    let b = tools.book.arrange(g.lexicon)
+    let words = kept(g.lexicon, b, "あい")
+    let order = ""
+    for i in words {
+        order.push(tools.source.owned(g.lexicon.surface(i)))
+        order.push(" ")
+    }
+    assert order == "藍 愛 合 哀 葛\u{E0100} ♡ ♪ "
+    assert g.tally.kanji == 3 && g.tally.symbols == 4 && g.tally.skipped == 1
+    let kanji = g.lexicon.list[words[2]]
+    assert kanji.lid == 1 && kanji.rid == 1 && kanji.flags == base.dic.EXTRA && kanji.cost == 0
+    assert g.lexicon.list[words[3]].cost == 4
+    assert g.lexicon.list[words[5]].lid == 2
+    assert find(g.lexicon, "はーと", "♡").len() == 1 && find(g.lexicon, "らぶ", "♡").len() == 1
+}
+
+test "the suggestion filter marks every word of a surface" {
+    let t = no_texts()
+    t.dictionaries.push("だめ\t3\t4\t1\t駄目\nだみ\t3\t4\t1\t駄目\nだめ\t3\t4\t1\t堕目\n")
+    t.suggestion = "# comment\n駄目\n"
+    let g = gather(t, ids())?
+    assert g.lexicon.list[0].flags == base.dic.NO_PREDICT
+    assert g.lexicon.list[1].flags == base.dic.NO_PREDICT
+    assert g.lexicon.list[2].flags == 0
+}
+
+test "kana surfaces need no stored surface" {
+    let t = no_texts()
+    t.dictionaries.push("かな\t3\t4\t1\tかな\nかな\t3\t4\t2\tカナ\nかな\t3\t4\t3\t仮名\nかな\t3\t4\t4\t𠮟な\n")
+    let g = gather(t, ids())?
+    let b = tools.book.arrange(g.lexicon)
+    let s = tools.book.surfaces(g.lexicon, b)?
+    assert s.number[0] == base.dic.SAME_AS_READING
+    assert s.number[1] == base.dic.KATAKANA
+    assert s.trie.order.len() == 2
+    assert s.number[2] < 2 && s.number[3] < 2 && s.number[2] != s.number[3]
+}
+
+test "broken lines are refused" {
+    let short = no_texts()
+    short.dictionaries.push("あ\t1\t1\t1\n")
+    assert (try gather(short, ids())).is_err()
+    let label = no_texts()
+    label.dictionaries.push("あ\t1\t1\t1\t亜\tOTHER\n")
+    assert (try gather(label, ids())).is_err()
+    let id = no_texts()
+    id.dictionaries.push("あ\t1\t10\t1\t亜\n")
+    assert (try gather(id, ids())).is_err()
+}

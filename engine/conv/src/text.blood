@@ -1,0 +1,83 @@
+/// Small questions about UTF-8 text.
+namespace conv.text
+
+/// 〇 一 to 九 十 百 千 万 億 兆 零 壱 弐 参 拾
+const KANJI_NUMBERS: [u32; 21] = [
+    0x3007, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341,
+    0x767E, 0x5343, 0x4E07, 0x5104, 0x5146, 0x96F6, 0x58F1, 0x5F10, 0x53C2, 0x62FE,
+]
+
+/// Appends the surface of a word read as `key`.
+pub fn push_surface(x: base.dic.Dic, d: [u8], value: u32, key: [u8], mut out: Vec<u8>) {
+    // A surface has at most 255 UTF-16 units, and a reading at most 250 codes.
+    let _ = out.write_zeroed_u8(768, { b => x.put_surface(d, value, key, mut b, 0) })
+}
+
+/// A hash for telling texts apart, not for storage.
+@overflow(wrap)
+pub fn hash(s: [u8]) -> u64 {
+    let h: u64 = 0xCBF29CE484222325
+    for b in s {
+        h = (h ^ b.to_u64()) * 0x100000001B3
+    }
+    h
+}
+
+/// Length in bytes of the character that starts with `b`.
+@inline
+pub fn first_len(b: u8) -> u64 {
+    if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 }
+}
+
+/// The character at the start of `s`, or 0.
+pub fn first(s: [u8]) -> u32 {
+    if s.is_empty() { return 0 }
+    let n = first_len(s[0])
+    if n > s.len() { return 0 }
+    if n == 1 { return s[0].to_u32() }
+    let c = s[0].to_u32() & (0xFFu32 >> (n + 1).to_u32())
+    for i in 1..n {
+        c = (c << 6) | (s[i].to_u32() & 63)
+    }
+    c
+}
+
+fn is_hiragana_char(c: u32) -> bool {
+    (c >= 0x3041 && c <= 0x309F) || c == 0x30FC
+}
+
+pub fn starts_with_hiragana(s: [u8]) -> bool {
+    is_hiragana_char(first(s))
+}
+
+pub fn is_hiragana(s: [u8]) -> bool {
+    let i: u64 = 0
+    while i < s.len() {
+        if !is_hiragana_char(first(s[i..])) { return false }
+        i += first_len(s[i])
+    }
+    true
+}
+
+/// Latin letters with the marks that English words use, and at least one letter.
+pub fn is_english(s: [u8]) -> bool {
+    let letters = false
+    for b in s {
+        if base.kana.is_alpha(b) {
+            letters = true
+        } else if b != ' ' && b != '!' && b != '\'' && b != '-' {
+            return false
+        }
+    }
+    letters
+}
+
+/// Whether the first character is a digit of some kind, including 一, 十 and 百.
+pub fn starts_with_number(s: [u8]) -> bool {
+    let c = first(s)
+    if (c >= '0' && c <= '9') || (c >= 0xFF10 && c <= 0xFF19) { return true }
+    for k in KANJI_NUMBERS {
+        if c == k { return true }
+    }
+    false
+}

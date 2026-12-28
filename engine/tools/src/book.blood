@@ -1,0 +1,334 @@
+/// Puts the words in the order of the file and builds the two tries and the word sections.
+namespace tools.book
+
+/// The words that go into the file, those of one reading together and readings in code order.
+pub struct Book {
+    /// Places in the lexicon.
+    order: Vec<u32>
+    /// Reading `g` has the words `order[starts[g]..starts[g + 1]]`.
+    starts: Vec<u32>
+}
+
+pub fn Book.readings(b: Book) -> u64 {
+    b.starts.len() - 1
+}
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: what.clone() }
+}
+
+/// The cost as far as the file can hold it.
+pub fn cost_of(e: tools.words.Entry) -> i32 {
+    std.num.clamp(e.cost, 0, base.dic.WORD_COST_MAX)
+}
+
+/// By reading, surface, ids and flags, then by cost and age.
+priv fn by_word(x: tools.words.Lexicon, a: u64, b: u64) -> Ordering {
+    let key = std.bytes.cmp(x.key(a), x.key(b))
+    if !(key is .Equal) {
+        return key
+    }
+    let surface = std.bytes.cmp(x.surface(a), x.surface(b))
+    if !(surface is .Equal) {
+        return surface
+    }
+    let p = x.list[a]
+    let q = x.list[b]
+    let lid = p.lid.cmp(q.lid)
+    if !(lid is .Equal) {
+        return lid
+    }
+    let rid = p.rid.cmp(q.rid)
+    if !(rid is .Equal) {
+        return rid
+    }
+    let flags = p.flags.cmp(q.flags)
+    if !(flags is .Equal) {
+        return flags
+    }
+    let cost = p.cost.cmp(q.cost)
+    if !(cost is .Equal) {
+        return cost
+    }
+    a.cmp(b)
+}
+
+priv fn same_word(x: tools.words.Lexicon, a: u64, b: u64) -> bool {
+    let p = x.list[a]
+    let q = x.list[b]
+    p.lid == q.lid && p.rid == q.rid && p.flags == q.flags && x.key(a) == x.key(b) && x.surface(a) == x.surface(b)
+}
+
+/// The order of the words of one reading: `EXTRA` last, then by cost, then by age.
+priv fn by_rank(x: tools.words.Lexicon, a: u64, b: u64) -> Ordering {
+    let p = x.list[a]
+    let q = x.list[b]
+    let extra = (p.flags & base.dic.EXTRA).cmp(q.flags & base.dic.EXTRA)
+    if !(extra is .Equal) {
+        return extra
+    }
+    let cost = cost_of(p).cmp(cost_of(q))
+    if !(cost is .Equal) {
+        return cost
+    }
+    a.cmp(b)
+}
+
+priv fn close(mut b: Book, mut group: Vec<u32>, x: tools.words.Lexicon) {
+    if group.is_empty() {
+        return
+    }
+    group.sort_unstable_by { p, q => by_rank(x, p.to_u64(), q.to_u64()) }
+    b.starts.push(b.order.len().to_u32())
+    for i in group {
+        b.order.push(i)
+    }
+    group.clear()
+}
+
+/// Drops the words that repeat a cheaper one and orders the rest.
+pub fn arrange(x: tools.words.Lexicon) -> Book {
+    let all: Vec<u32> = Vec.with_capacity(x.list.len())
+    for i in 0..x.list.len() {
+        all.push(i.to_u32())
+    }
+    all.sort_unstable_by { p, q => by_word(x, p.to_u64(), q.to_u64()) }
+    let b = Book { order: Vec.with_capacity(all.len()), starts: [] }
+    let group: Vec<u32> = []
+    let kept: Option<u64> = .None
+    for i in all {
+        let here = i.to_u64()
+        if kept is .Some(k) {
+            if same_word(x, k, here) {
+                continue
+            }
+            if x.key(k) != x.key(here) {
+                close(mut b, mut group, x)
+            }
+        }
+        group.push(i)
+        kept = .Some(here)
+    }
+    close(mut b, mut group, x)
+    b.starts.push(b.order.len().to_u32())
+    b
+}
+
+/// The trie of readings. Its key numbers are those of the file.
+pub fn key_trie(x: tools.words.Lexicon, b: Book) -> base.trie.Built {
+    let units: Vec<u16> = []
+    let starts: Vec<u32> = [0]
+    for g in 0..b.readings() {
+        for c in x.key(b.order[b.starts[g].to_u64()].to_u64()) {
+            units.push(c.to_u16())
+        }
+        starts.push(units.len().to_u32())
+    }
+    base.trie.build(units, starts)
+}
+
+priv fn bit(b: base.bits.Builder, i: u64) -> bool {
+    (b.words[i / 64] >> (i % 64)) & 1 == 1
+}
+
+/// The parent of every node but the root, read from the shape.
+priv fn parents(t: base.trie.Built) -> Vec<u32> {
+    let nodes = t.labels.len()
+    let out: Vec<u32> = Vec.filled(nodes, 0)
+    let child: u64 = 1
+    let at: u64 = 2
+    for node in 0..nodes {
+        while bit(t.shape, at) {
+            out[child] = node.to_u32()
+            child += 1
+            at += 1
+        }
+        at += 1
+    }
+    out
+}
+
+priv fn lower(a: u8, b: u8) -> u8 {
+    if a < b { a } else { b }
+}
+
+/// `S_KEY_BEST`: per node, the lowest cost of a word at or below it that may be predicted.
+pub fn best(x: tools.words.Lexicon, b: Book, keys: base.trie.Built) -> Vec<u8> {
+    let nodes = keys.labels.len()
+    let out: Vec<u8> = Vec.filled(nodes, base.dic.NO_BEST)
+    let hidden = base.dic.EXTRA | base.dic.NO_PREDICT
+    let key: u64 = 0
+    for node in 0..nodes {
+        if !bit(keys.ends, node) {
+            continue
+        }
+        let g = keys.order[key].to_u64()
+        key += 1
+        for at in b.starts[g].to_u64()..b.starts[g + 1].to_u64() {
+            let e = x.list[b.order[at].to_u64()]
+            if e.flags & hidden == 0 {
+                let v = std.num.min(cost_of(e) / base.dic.BEST_UNIT, base.dic.BEST_MAX.to_u64().to_i32())
+                out[node] = lower(out[node], v.to_u8())
+            }
+        }
+    }
+    // Children have higher numbers than their parents.
+    let up = parents(keys)
+    let node = nodes
+    while node > 1 {
+        node -= 1
+        let p = up[node].to_u64()
+        out[p] = lower(out[p], out[node])
+    }
+    out
+}
+
+/// The surface number of every word of a book, and the trie of the surfaces that are stored.
+pub struct Surfaces {
+    number: Vec<u32>
+    trie: base.trie.Built
+}
+
+/// Surfaces back to back as UTF-16 units.
+priv struct Units {
+    units: Vec<u16>
+    starts: Vec<u32>
+}
+
+priv fn Units.get(u: Units, i: u64) -> [u16] {
+    let from = u.starts[i].to_u64()
+    let to = u.starts[i + 1].to_u64()
+    u.units.view_of()[from..to]
+}
+
+priv fn Units.add(mut u: Units, units: [u16]) {
+    for c in units {
+        u.units.push(c)
+    }
+    u.starts.push(u.units.len().to_u32())
+}
+
+priv fn Units.add_utf8(mut u: Units, text: [u8]) fails { tools.source.Bad } {
+    let before = u.units.len()
+    let i: u64 = 0
+    while i < text.len() {
+        let (c, next) = tools.source.char_at(text, i)
+        if c < 0x10000 {
+            u.units.push(c.to_u16())
+        } else {
+            u.units.push((0xD800 + ((c - 0x10000) >> 10)).to_u16())
+            u.units.push((0xDC00 + ((c - 0x10000) & 0x3FF)).to_u16())
+        }
+        i = next
+    }
+    if u.units.len() - before > base.dic.SURFACE_UNITS_MAX {
+        fail refuse("a surface is longer than ${base.dic.SURFACE_UNITS_MAX} UTF-16 units")
+    }
+    u.starts.push(u.units.len().to_u32())
+}
+
+/// The length of the longest reading.
+pub fn longest_key(x: tools.words.Lexicon) -> u64 {
+    let most: u64 = 0
+    for e in x.list {
+        most = std.num.max(most, e.key_len.to_u64())
+    }
+    most
+}
+
+pub fn surfaces(x: tools.words.Lexicon, b: Book) -> Surfaces fails { tools.source.Bad } {
+    let number: Vec<u32> = Vec.filled(b.order.len(), 0)
+    let scratch: Vec<u8> = Vec.filled(longest_key(x) * 4 + 4, 0)
+    let stored = Units { units: [], starts: [0] }
+    // Where in the book each stored surface belongs.
+    let places: Vec<u32> = []
+    for at in 0..b.order.len() {
+        let i = b.order[at].to_u64()
+        let surface = x.surface(i)
+        let n = base.kana.put_hiragana(mut scratch, 0, x.key(i))
+        if scratch.view_of()[0..n] == surface {
+            number[at] = base.dic.SAME_AS_READING
+            continue
+        }
+        let m = base.kana.put_katakana(mut scratch, 0, x.key(i))
+        if scratch.view_of()[0..m] == surface {
+            number[at] = base.dic.KATAKANA
+            continue
+        }
+        places.push(at.to_u32())
+        stored.add_utf8(surface)?
+    }
+
+    let sorted: Vec<u32> = Vec.with_capacity(places.len())
+    for i in 0..places.len() {
+        sorted.push(i.to_u32())
+    }
+    sorted.sort_unstable_by { p, q => std.slice.cmp(stored.get(p.to_u64()), stored.get(q.to_u64())) }
+    let unique = Units { units: [], starts: [0] }
+    let count: u64 = 0
+    // For each stored surface, its place among the distinct ones.
+    let place: Vec<u32> = Vec.filled(places.len(), 0)
+    for i in sorted {
+        let here = stored.get(i.to_u64())
+        if count == 0 || unique.get(count - 1) != here {
+            unique.add(here)
+            count += 1
+        }
+        place[i.to_u64()] = (count - 1).to_u32()
+    }
+    if count > base.dic.KATAKANA.to_u64() {
+        fail refuse("$count surfaces do not fit")
+    }
+
+    let trie = base.trie.build(unique.units, unique.starts)
+    let id: Vec<u32> = Vec.filled(count, 0)
+    for k in 0..trie.order.len() {
+        id[trie.order[k].to_u64()] = k.to_u32()
+    }
+    for i in 0..places.len() {
+        number[places[i].to_u64()] = id[place[i].to_u64()]
+    }
+    Surfaces { number, trie }
+}
+
+/// `S_WORDS`, the bits of `S_WORD_FIRST` and `S_PAIRS`.
+pub struct Words {
+    words: Vec<u8>
+    first: base.bits.Builder
+    pairs: Vec<u8>
+    pair_count: u64
+}
+
+pub fn words(x: tools.words.Lexicon, b: Book, keys: base.trie.Built, s: Surfaces) -> Words fails { tools.source.Bad } {
+    let out = Words {
+        words: Vec.with_capacity(b.order.len() * 6 + 2),
+        first: base.bits.Builder.new(),
+        pairs: [],
+        pair_count: 0,
+    }
+    let slots: Map<u64, u64> = Map.new()
+    for k in 0..keys.order.len() {
+        let g = keys.order[k].to_u64()
+        let from = b.starts[g].to_u64()
+        for at in from..b.starts[g + 1].to_u64() {
+            let e = x.list[b.order[at].to_u64()]
+            let pair = base.dic.pair_bits(base.dic.Pair { lid: e.lid, rid: e.rid, flags: e.flags })
+            let slot = slots.index_of_opt(pair) ?? slots.len()
+            if slot == slots.len() {
+                if slot >= base.dic.PAIRS_MAX {
+                    fail refuse("there are more than ${base.dic.PAIRS_MAX} pairs")
+                }
+                slots.insert(pair, slot)
+                out.pairs.push_u64_le(pair)
+            }
+            let w = base.dic.word_bits(s.number[at], slot.to_u32(), cost_of(e))
+            out.words.push_u32_le(w.to_u32())
+            out.words.push_u16_le((w >> 32).to_u16())
+            out.first.push(at == from)
+        }
+    }
+    // A reader loads eight bytes at the last word.
+    out.words.push_u16_le(0)
+    out.pair_count = slots.len()
+    out
+}

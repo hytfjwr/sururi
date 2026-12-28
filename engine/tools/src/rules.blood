@@ -1,0 +1,294 @@
+/// What the rule files say about part-of-speech ids: flags, the cost of starting and ending the
+/// input, and where a phrase may break.
+namespace tools.rules
+
+const FLAG_NAMES: [str; 21] = [
+    "Functional", "Number", "KanjiNumber", "FirstName", "LastName", "WeakCompoundNounPrefix",
+    "WeakCompoundVerbPrefix", "WeakCompoundFillerPrefix", "WeakCompoundNounSuffix",
+    "WeakCompoundVerbSuffix", "AcceptableParticleAtBeginOfSegment", "GeneralSymbol",
+    "IsolatedWord", "CounterSuffixWord", "UniqueNoun", "ContentNoun", "TeSuffix", "VerbSuffix",
+    "KagyoTaConnectionVerb", "WagyoRenyoConnectionVerb", "Pronoun",
+]
+
+/// The flag of each name in `FLAG_NAMES`.
+const FLAG_BITS: [u32; 21] = [
+    base.dic.POS_FUNCTIONAL, base.dic.POS_NUMBER, base.dic.POS_KANJI_NUMBER,
+    base.dic.POS_FIRST_NAME, base.dic.POS_LAST_NAME, base.dic.POS_WEAK_NOUN_PREFIX,
+    base.dic.POS_WEAK_VERB_PREFIX, base.dic.POS_WEAK_FILLER, base.dic.POS_WEAK_NOUN_SUFFIX,
+    base.dic.POS_WEAK_VERB_SUFFIX, base.dic.POS_PARTICLE_HEAD, base.dic.POS_GENERAL_SYMBOL,
+    base.dic.POS_ISOLATED, base.dic.POS_COUNTER, base.dic.POS_UNIQUE_NOUN,
+    base.dic.POS_CONTENT_NOUN, base.dic.POS_TE_SUFFIX, base.dic.POS_VERB_SUFFIX,
+    base.dic.POS_KA_TA_VERB, base.dic.POS_WA_RENYO_VERB, base.dic.POS_PRONOUN,
+]
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: what.clone() }
+}
+
+/// A part-of-speech pattern, where `*` stands for one whole feature.
+pub fn pos_pattern(text: str) -> tools.pattern.Pattern fails { tools.source.Bad } {
+    tools.pattern.compile(text.replace("*", "[^,]+"))?
+}
+
+/// The fields of the non-comment lines of a rule file, each with `count` of them.
+priv fn rows(text: str, name: str, count: u64) -> Vec<Vec<str>> fails { tools.source.Bad } {
+    let out: Vec<Vec<str>> = []
+    let d: [u8] = text
+    let all = tools.source.lines(d)
+    for i in 0..all.len() {
+        let line = d[all[i].from..all[i].to]
+        if tools.source.is_comment(line) {
+            continue
+        }
+        let words = tools.source.tokens(line)
+        if words.len() == 0 {
+            continue
+        }
+        if words.len() != count {
+            fail refuse("$name line ${i + 1}: expected $count fields")
+        }
+        let row: Vec<str> = []
+        for w in words {
+            row.push(tools.source.owned(line[w.from..w.to]))
+        }
+        out.push(row)
+    }
+    out
+}
+
+/// `pos_matcher_rule.def`: named patterns over features.
+pub struct PosRules {
+    names: Vec<str>
+    patterns: Vec<tools.pattern.Pattern>
+}
+
+pub fn parse_pos_rules(text: str) -> PosRules fails { tools.source.Bad } {
+    let r = PosRules { names: [], patterns: [] }
+    for row in rows(text, "pos_matcher_rule.def", 2)? {
+        r.names.push(row[0].clone())
+        r.patterns.push(pos_pattern(row[1])?)
+    }
+    r
+}
+
+priv fn PosRules.index(r: PosRules, name: str) -> u64 fails { tools.source.Bad } {
+    for i in 0..r.names.len() {
+        if r.names[i] == name {
+            return i
+        }
+    }
+    fail refuse("pos_matcher_rule.def has no rule $name")
+}
+
+priv fn PosRules.is_at(r: PosRules, i: u64, features: str) -> bool {
+    let text: [u8] = features
+    r.patterns[i].matches_start(text)
+}
+
+/// The `POS_*` flags of every id.
+pub fn pos_flags(r: PosRules, features: Vec<str>) -> Vec<u32> fails { tools.source.Bad } {
+    let flags: Vec<u32> = Vec.filled(features.len(), 0)
+    for f in 0..FLAG_NAMES.len() {
+        let rule = r.index(FLAG_NAMES[f])?
+        for id in 0..features.len() {
+            if r.is_at(rule, features[id]) {
+                flags[id] = flags[id] | FLAG_BITS[f]
+            }
+        }
+    }
+    flags
+}
+
+/// The lowest id that the named rule matches.
+pub fn first_id(r: PosRules, name: str, features: Vec<str>) -> u16 fails { tools.source.Bad } {
+    let rule = r.index(name)?
+    for id in 0..features.len() {
+        if r.is_at(rule, features[id]) {
+            return id.to_u16()
+        }
+    }
+    fail refuse("no id matches the rule $name")
+}
+
+/// The extra cost of starting the input, by left id, and of ending it, by right id.
+pub struct Boundary {
+    start: Vec<u16>
+    end: Vec<u16>
+}
+
+priv struct BoundaryRule {
+    pattern: tools.pattern.Pattern
+    cost: u16
+}
+
+priv fn first_cost(rules: Vec<BoundaryRule>, features: str) -> u16 {
+    let text: [u8] = features
+    for r in rules {
+        if r.pattern.matches_start(text) {
+            return r.cost
+        }
+    }
+    0
+}
+
+/// `boundary.def`. The first matching line of each kind wins. Ids from `specials` on cost 0.
+pub fn boundary_costs(text: str, features: Vec<str>, specials: u64) -> Boundary fails { tools.source.Bad } {
+    let prefixes: Vec<BoundaryRule> = []
+    let suffixes: Vec<BoundaryRule> = []
+    for row in rows(text, "boundary.def", 3)? {
+        let source = "^${row[1]}"
+        if !row[1].ends_with(",") {
+            source.push("(,|$$)")
+        }
+        let cost = tools.source.number_in(row[2], 0, 0xFFFF, "boundary.def")?
+        let rule = BoundaryRule { pattern: pos_pattern(source)?, cost: cost.to_u64().to_u16() }
+        if row[0] == "PREFIX" {
+            prefixes.push(rule)
+        } else if row[0] == "SUFFIX" {
+            suffixes.push(rule)
+        } else {
+            fail refuse("boundary.def: unknown kind ${row[0]}")
+        }
+    }
+    let out = Boundary { start: Vec.filled(features.len(), 0), end: Vec.filled(features.len(), 0) }
+    for id in 0..min(specials, features.len()) {
+        out.start[id] = first_cost(prefixes, features[id])
+        out.end[id] = first_cost(suffixes, features[id])
+    }
+    out
+}
+
+priv fn min(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+/// `segmenter.def`, matched against every id once: a bit per rule for each side of a word pair.
+pub struct Segmenter {
+    /// Words of 64 bits that hold one bit per rule.
+    words: u64
+    /// Which left patterns match each id, `words` words per id.
+    left: Vec<u64>
+    right: Vec<u64>
+    results: Vec<bool>
+}
+
+priv fn mark(mut bits: Vec<u64>, words: u64, rule: u64, pattern: str, features: Vec<str>) fails { tools.source.Bad } {
+    let everything = pattern == "*"
+    let compiled = pos_pattern(if everything { "" } else { pattern })?
+    for id in 0..features.len() {
+        let text: [u8] = features[id]
+        if everything || compiled.matches_start(text) {
+            let at = id * words + rule / 64
+            bits[at] = bits[at] | (1u64 << (rule % 64))
+        }
+    }
+}
+
+pub fn parse_segmenter(text: str, features: Vec<str>) -> Segmenter fails { tools.source.Bad } {
+    let table = rows(text, "segmenter.def", 3)?
+    let words = (table.len() + 63) / 64
+    let s = Segmenter {
+        words,
+        left: Vec.filled(features.len() * words, 0),
+        right: Vec.filled(features.len() * words, 0),
+        results: [],
+    }
+    for i in 0..table.len() {
+        mark(mut s.left, words, i, table[i][0], features)?
+        mark(mut s.right, words, i, table[i][1], features)?
+        let result = table[i][2].clone()
+        if result != "true" && result != "false" {
+            fail refuse("segmenter.def: \"$result\" is neither true nor false")
+        }
+        s.results.push(result == "true")
+    }
+    s
+}
+
+/// Whether a phrase ends between a word with right id `rid` and one with left id `lid`.
+pub fn Segmenter.breaks(s: Segmenter, rid: u64, lid: u64) -> bool {
+    if rid == 0 || lid == 0 {
+        return true
+    }
+    for w in 0..s.words {
+        let both = s.left[rid * s.words + w] & s.right[lid * s.words + w]
+        if both != 0 {
+            return s.results[w * 64 + both.trailing_zeros()]
+        }
+    }
+    true
+}
+
+/// The breaks in the file's form: a class per id on each side and a bit per pair of classes.
+pub struct BreakTable {
+    right_class: Vec<u8>
+    left_class: Vec<u8>
+    right_classes: u64
+    left_classes: u64
+    bits: base.bits.Builder
+}
+
+/// The class of every row of a square bit matrix, equal rows sharing one, and the first row of
+/// each class. `rows` holds `words` words per row.
+priv struct Classes {
+    of: Vec<u8>
+    first: Vec<u64>
+}
+
+priv fn classes(rows: Vec<u64>, words: u64, ids: u64) -> Classes fails { tools.source.Bad } {
+    let seen: Map<Vec<u64>, u64> = Map.new()
+    let out = Classes { of: Vec.with_capacity(ids), first: [] }
+    for id in 0..ids {
+        let row = rows.view_of()[(id * words)..((id + 1) * words)]
+        let found = seen.index_of_slice_opt(row)
+        if found is .Some(c) {
+            out.of.push(c.to_u8())
+        } else {
+            let c = seen.len()
+            if c >= 255 {
+                fail refuse("there are 256 or more classes of phrase breaks")
+            }
+            let key: Vec<u64> = []
+            for w in row {
+                key.push(w)
+            }
+            seen.insert(key, c)
+            out.of.push(c.to_u8())
+            out.first.push(id)
+        }
+    }
+    out
+}
+
+priv fn bit(rows: Vec<u64>, words: u64, row: u64, i: u64) -> bool {
+    (rows[row * words + i / 64] >> (i % 64)) & 1 == 1
+}
+
+pub fn break_table(s: Segmenter, ids: u64) -> BreakTable fails { tools.source.Bad } {
+    let words = (ids + 63) / 64
+    let rows: Vec<u64> = Vec.filled(ids * words, 0)
+    let columns: Vec<u64> = Vec.filled(ids * words, 0)
+    for rid in 0..ids {
+        for lid in 0..ids {
+            if s.breaks(rid, lid) {
+                rows[rid * words + lid / 64] = rows[rid * words + lid / 64] | (1u64 << (lid % 64))
+                columns[lid * words + rid / 64] = columns[lid * words + rid / 64] | (1u64 << (rid % 64))
+            }
+        }
+    }
+    let right = classes(rows, words, ids)?
+    let left = classes(columns, words, ids)?
+    let bits = base.bits.Builder.new()
+    for r in right.first {
+        for l in left.first {
+            bits.push(bit(rows, words, r, l))
+        }
+    }
+    BreakTable {
+        right_classes: right.first.len(),
+        left_classes: left.first.len(),
+        right_class: right.of.clone(),
+        left_class: left.of.clone(),
+        bits,
+    }
+}
