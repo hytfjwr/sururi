@@ -117,6 +117,7 @@ status)
     made=$(stat -f %Sm -t '%Y-%m-%d %H:%M' "$APP/Contents/MacOS/Sururi")
     case "$(codesign -dvv "$APP" 2>&1)" in
     *"Authority=Developer ID"*) signature="a certificate for distribution" ;;
+    *"Authority=Sururi Self-Signed"*) signature="the certificate of the releases" ;;
     *"Authority=Apple Development"*) signature="a certificate for development" ;;
     *Signature=adhoc*) signature="no certificate, ad hoc" ;;
     *) signature="an unknown certificate" ;;
