@@ -23,10 +23,13 @@ env:
   SURURI_DOWNLOADS: ${{ github.workspace }}/build/downloads
 
 jobs:
-  build:
-    name: Build and privacy
+  # Everything on one machine, although the parts do not need each other. GitHub has few of these machines: a job
+  # waits longer for one than it runs, and is cancelled when it gets none. A step runs also when one before it
+  # has failed, so that all that is wrong is known at once.
+  newest:
+    name: macOS 27
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read # to check out
     steps:
@@ -39,9 +42,21 @@ jobs:
           path: build/downloads
           key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
       - run: sw_vers && xcodebuild -version && swift --version
+      - run: make lint
+      - run: make test-engine
+        if: ${{ !cancelled() }}
+      - run: make quality
+        if: ${{ !cancelled() }}
       - run: make build
+        if: ${{ !cancelled() }}
       - run: make check-privacy
+        if: ${{ !cancelled() }}
       - run: make test-check-privacy
+        if: ${{ !cancelled() }}
+      - run: make test-app
+        if: ${{ !cancelled() }}
+      - run: make test-site
+        if: ${{ !cancelled() }}
       # Only main fills the cache. What a pull request stores, main would not see, but it would push out
       # what others need.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -50,42 +65,15 @@ jobs:
           path: build/downloads
           key: ${{ steps.downloads.outputs.cache-primary-key }}
 
-  engine:
-    name: Engine
-    runs-on: xcode-27
-    timeout-minutes: 30
-    permissions:
-      contents: read # to check out
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/downloads
-          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
-      - run: make lint
-      - run: make test-engine
-
-  app:
-    name: App (${{ matrix.os }})
-    runs-on: ${{ matrix.runner }}
+  # The oldest macOS that Sururi runs on, with the newest Xcode that there is for it.
+  oldest:
+    name: macOS 15
+    runs-on: macos-15
     timeout-minutes: 45
     permissions:
       contents: read # to check out
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macOS 27
-            runner: xcode-27
-            xcode: Xcode
-          # The oldest macOS that Sururi runs on, with the newest Xcode that there is for it.
-          - os: macOS 15
-            runner: macos-15
-            xcode: Xcode_26.3
     env:
-      DEVELOPER_DIR: /Applications/${{ matrix.xcode }}.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,39 +84,6 @@ jobs:
           key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
       - run: sw_vers && xcodebuild -version && swift --version
       - run: make test-app
-
-  quality:
-    name: Quality of conversion
-    runs-on: xcode-27
-    timeout-minutes: 45
-    permissions:
-      contents: read # to check out
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/downloads
-          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
-      - run: make quality
-
-  site:
-    name: Site
-    runs-on: xcode-27
-    timeout-minutes: 30
-    permissions:
-      contents: read # to check out
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/downloads
-          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
-      # Until the site is there, there is nothing to check.
-      - run: '[ ! -x tools/build-site.sh ] || make site test-site'
 
   repository:
     name: Workflows and secrets
@@ -147,7 +102,7 @@ jobs:
   all:
     name: All checks
     if: always()
-    needs: [build, engine, app, quality, site, repository]
+    needs: [newest, oldest, repository]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
