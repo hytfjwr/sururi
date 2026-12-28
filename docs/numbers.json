@@ -2,6 +2,10 @@
   "date": "2026-12-28",
   "commit": "1a6c758",
   "machine": { "ja": "MacBook Pro（M4 Pro、メモリ 48 GB）、macOS 27.3", "en": "MacBook Pro (M4 Pro, 48 GB of memory), macOS 27.3" },
+  "unbroken": {
+    "ja": "1 打鍵、確定せずに約 200 文字打ったあと", "en": "One key, after about 200 characters without a commit", "unit": "ms",
+    "median": { "result": 2.9 }, "p99": { "result": 5.4 }
+  },
   "groups": [
     {
       "id": "speed",
