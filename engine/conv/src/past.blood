@@ -1,0 +1,120 @@
+/// What the person has written before, as far as it matters for the order of candidates.
+///
+/// There are two indexes (see `hist.index`): `main` holds all but the newest records, and `recent`
+/// holds those. A strength is the log2 of a number of uses, where a use counts half after 30 days:
+/// 0 is one use just now.
+namespace conv.past
+
+/// The strength of what was never used, and an entry that is not there.
+pub const NEVER: f32 = -1000.0
+pub const NONE: u64 = 0xFFFFFFFFFFFFFFFF
+/// What it is worth to have been used behind the same phrase, and to have been used just now.
+const BEHIND: f32 = 4.0
+const FRESH: f32 = 4.0
+const FRESH_SECONDS: f32 = 86400.0
+
+@derive(Copy)
+pub struct Past {
+    /// Seconds since 1970.
+    now: u32
+    /// The entry of the phrase in front in each index, or `NONE`.
+    main_front: u64
+    recent_front: u64
+}
+
+/// Something written before: its number in each index, or `NONE`.
+@derive(Copy)
+pub struct Old {
+    main: u64
+    recent: u64
+    strength: f32
+}
+
+pub fn Past.new(now: u32) -> Past {
+    Past { now, main_front: NONE, recent_front: NONE }
+}
+
+/// Notes which phrase stands in front of the next one. An empty one means nothing does.
+pub fn Past.follow(mut p: Past, main: [u8], recent: [u8], key: [u8], text: [u8]) {
+    p.main_front = number(main, key, text)
+    p.recent_front = number(recent, key, text)
+}
+
+/// The number of an entry, or `NONE`.
+pub fn number(d: [u8], key: [u8], text: [u8]) -> u64 {
+    if d.is_empty() || text.is_empty() { return NONE }
+    hist.index.id_of(d, key, text) ?? NONE
+}
+
+/// The scores of an index are relative to 1970. This is what makes them relative to now.
+@inline
+pub fn Past.shift(p: Past) -> f32 {
+    (p.now.to_f64() / hist.index.HALF_LIFE).to_f32()
+}
+
+fn Past.own(p: Past, d: [u8], i: u64) -> f32 {
+    if i == NONE { NEVER } else { hist.index.score(d, i) - p.shift() }
+}
+
+fn Past.behind(p: Past, d: [u8], front: u64, i: u64) -> f32 {
+    if front == NONE || i == NONE { return NEVER }
+    let (from, to) = hist.index.followers(d, front, i, i + 1)
+    if from == to { NEVER } else { hist.index.follower(d, from).1 - p.shift() }
+}
+
+/// The strength of the uses in both indexes together.
+fn join(a: f32, b: f32) -> f32 {
+    let hi = std.f32.max(a, b)
+    let lo = std.f32.min(a, b)
+    if hi - lo > 16.0 { hi } else { hi + std.f32.log2(1.0 + std.f32.exp2(lo - hi)) }
+}
+
+/// Everything the two indexes say about one entry.
+pub fn Past.old(p: Past, main: [u8], recent: [u8], in_main: u64, in_recent: u64) -> Old {
+    let own = join(p.own(main, in_main), p.own(recent, in_recent))
+    let behind = join(p.behind(main, p.main_front, in_main), p.behind(recent, p.recent_front, in_recent))
+    let last: u32 = 0
+    if in_main != NONE { last = hist.index.last(main, in_main) }
+    if in_recent != NONE && hist.index.last(recent, in_recent) > last { last = hist.index.last(recent, in_recent) }
+    let ago: f32 = if p.now > last { (p.now - last).to_f32() } else { 0.0 }
+    Old {
+        main: in_main, recent: in_recent,
+        strength: std.f32.max(own, behind + BEHIND) + FRESH * std.f32.exp2(-ago / FRESH_SECONDS),
+    }
+}
+
+/// Adds the entries read exactly `key` that have one of `flags`.
+pub fn Past.exact(p: Past, main: [u8], recent: [u8], key: [u8], flags: u8, mut out: Vec<Old>) {
+    if !main.is_empty() {
+        let (from, to) = hist.index.exact(main, key)
+        for i in from..to {
+            if hist.index.entry(main, i).flags & flags == 0 { continue }
+            out.push(p.old(main, recent, i, number(recent, key, hist.index.surface(main, i))))
+        }
+    }
+    if !recent.is_empty() {
+        let (from, to) = hist.index.exact(recent, key)
+        for i in from..to {
+            if hist.index.entry(recent, i).flags & flags == 0 { continue }
+            // What both have was added above, unless only this index gives it the flag.
+            let same = number(main, key, hist.index.surface(recent, i))
+            if same != NONE && hist.index.entry(main, same).flags & flags != 0 { continue }
+            out.push(p.old(main, recent, same, i))
+        }
+    }
+}
+
+/// The text of an entry.
+pub fn Old.text(o: Old, main: [u8], recent: [u8]) -> [u8] from { main, recent } {
+    // The newest records say how an entry is cut, so they come first here and in `entry`.
+    if o.recent != NONE { hist.index.surface(recent, o.recent) } else { hist.index.surface(main, o.main) }
+}
+
+/// The index an entry is best read from.
+pub fn Old.home(o: Old, main: [u8], recent: [u8]) -> [u8] from { main, recent } {
+    if o.recent != NONE { recent } else { main }
+}
+
+pub fn Old.entry(o: Old, main: [u8], recent: [u8]) -> hist.index.Entry {
+    if o.recent != NONE { hist.index.entry(recent, o.recent) } else { hist.index.entry(main, o.main) }
+}

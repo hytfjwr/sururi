@@ -1,0 +1,134 @@
+/// Words of the dictionary that start with what has been typed, cheapest first.
+///
+/// Every node of the trie knows the lowest cost of a word below it, so the search always goes on
+/// where the cheapest word is, and it can stop as soon as it has enough words.
+namespace pred.complete
+
+const MAX_STEPS: u64 = 400
+/// Set in a queue entry that stands for a word, not for a node.
+const WORD: u32 = 0x80000000
+
+/// Where a search starts: a walk through the trie, and the cost of getting there.
+@derive(Copy)
+pub struct Seed {
+    node: u32
+    /// The state of the romaji automaton, which limits the next code.
+    state: u8
+    /// What it costs that codes are missing at the end: once, and for each of them.
+    unfinished: i32
+    per_code: i32
+    cost: i32
+}
+
+/// A word that was found.
+@derive(Copy)
+pub struct Hit {
+    seed: u32
+    word: u32
+    cost: i32
+    /// Its last codes, which have not been typed: `tail[at .. at + len]` of the `Hits`.
+    at: u32
+    len: u32
+}
+
+pub struct Hits {
+    list: Vec<Hit>
+    tail: Vec<u8>
+}
+
+/// A node on the way. `up` is the stop before it, or its own number at a seed.
+@derive(Copy)
+struct Stop {
+    node: u32
+    up: u32
+    seed: u32
+    depth: u32
+    label: u8
+}
+
+@derive(Copy)
+struct Found {
+    stop: u32
+    word: u32
+}
+
+/// Finds up to `k` words. Their costs hold the cost of the seed and of the word, not of joining it
+/// to what is in front.
+pub fn list(x: base.dic.Dic, d: [u8], seeds: [Seed], k: u64) -> Hits {
+    let out = Hits { list: [], tail: [] }
+    let stops: Vec<Stop> = Vec.with_capacity(512)
+    let found: Vec<Found> = Vec.with_capacity(128)
+    let queue: std.BinaryHeap<u64> = std.BinaryHeap.with_capacity(1024)
+    for i in 0..seeds.len() {
+        let s = seeds[i]
+        if s.node == pred.typo.DEAD { continue }
+        let at = stops.len().to_u32()
+        stops.push(Stop { node: s.node, up: at, seed: i.to_u32(), depth: 0, label: 0 })
+        queue.push(rank(s.cost + low(d[x.best + s.node.to_u64()]), at))
+    }
+    let steps: u64 = 0
+    while queue.pop() is .Some(top) {
+        let id = 0xFFFFFFFF - top.to_u32()
+        if id & WORD != 0 {
+            let f = found[(id ^ WORD).to_u64()]
+            let cost = 0x7FFFFFFF - (top >> 32).to_i32()
+            out.keep(stops, f, cost)
+            if out.list.len() >= k { break }
+            continue
+        }
+        steps += 1
+        if steps > MAX_STEPS { break }
+        let s = stops[id.to_u64()]
+        let seed = seeds[s.seed.to_u64()]
+        let node = s.node.to_u64()
+        if x.keys.is_end(d, node) && (s.depth > 0 || seed.state == 0) {
+            let (from, to) = x.words_of(d, x.keys.key_of(d, node))
+            for w in from..to {
+                let word = x.word(d, w)
+                let flags = x.pair(d, word.pair).flags
+                if flags & base.dic.EXTRA != 0 { break }
+                if flags & base.dic.NO_PREDICT != 0 && s.depth > 0 { continue }
+                queue.push(rank(seed.cost + word.cost + missing(seed, s.depth), found.len().to_u32() | WORD))
+                found.push(Found { stop: id, word: w.to_u32() })
+            }
+        }
+        let kids = x.keys.kids(d, node)
+        for c in kids.first..kids.first + kids.count {
+            let best = d[x.best + c]
+            if best == base.dic.NO_BEST { continue }
+            let label = d[x.keys.labels + c]
+            if s.depth == 0 && seed.state != 0 && !base.romaji.may_start(d, x.romaji, seed.state, label) { continue }
+            let depth = s.depth + 1
+            queue.push(rank(seed.cost + low(best) + missing(seed, depth), stops.len().to_u32()))
+            stops.push(Stop { node: c.to_u32(), up: id, seed: s.seed, depth, label })
+        }
+    }
+    out
+}
+
+@inline
+fn missing(s: Seed, codes: u32) -> i32 {
+    if codes == 0 { 0 } else { s.unfinished + s.per_code * codes.to_i32() }
+}
+
+@inline
+fn low(best: u8) -> i32 {
+    best.to_i32() * base.dic.BEST_UNIT
+}
+
+fn Hits.keep(mut h: Hits, stops: Vec<Stop>, f: Found, cost: i32) {
+    let at = h.tail.len()
+    let s = stops[f.stop.to_u64()]
+    h.list.push(Hit { seed: s.seed, word: f.word, cost, at: at.to_u32(), len: s.depth })
+    h.tail.resize_u8(at + s.depth.to_u64(), 0)
+    while s.depth > 0 {
+        h.tail[at + s.depth.to_u64() - 1] = s.label
+        s = stops[s.up.to_u64()]
+    }
+}
+
+/// Orders the queue by cost, then by age. The queue gives the largest first.
+@inline
+fn rank(cost: i32, id: u32) -> u64 {
+    ((0x7FFFFFFF - cost).to_u64() << 32) | (0xFFFFFFFF - id).to_u64()
+}

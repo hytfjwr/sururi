@@ -7,6 +7,9 @@ namespace conv.nbest
 const MAX_STEPS: u64 = 500
 const FAR: i32 = 0x3FFFFFFF
 
+/// A flag of a candidate besides those in `base.dic`: the person has used it before.
+pub const USED: u16 = 0x100
+
 /// One way to write a phrase.
 @derive(Copy)
 pub struct Cand {
@@ -54,6 +57,21 @@ pub fn Cands.keep(mut c: Cands, x: Cand, place: u64) -> bool {
     let at = if place < c.list.len() { place } else { c.list.len() }
     let _ = c.list.insert(at, x) catch { std.NotFound => c.list.push(x) }
     true
+}
+
+/// Words read in a way that is known to be wrong (`base.dic.CORRECTED`) are suggestions. They do
+/// not come before the best candidate that takes the reading as it is, if there is one.
+pub fn Cands.as_typed_first(mut c: Cands) {
+    for i in 0..c.list.len() {
+        if c.list[i].flags & base.dic.CORRECTED != 0 { continue }
+        let v = c.list[i]
+        while i > 0 {
+            c.list[i] = c.list[i - 1]
+            i -= 1
+        }
+        c.list[0] = v
+        return
+    }
 }
 
 /// A word on the way, and the step that leads from it to the end of the phrase.

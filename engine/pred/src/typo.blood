@@ -1,0 +1,210 @@
+/// Reads the typed keys as if one of them were a mistake.
+///
+/// Every correction is followed through the romaji automaton and, with the kana that come out, into
+/// the trie of readings and the two indexes of the past. Most of them lead nowhere after a key or
+/// two, so there is no need to write out all the corrected keys and look them up.
+namespace pred.typo
+
+/// Costs are on the scale of `conv.lattice`: -500 × ln(how often it happens per key).
+const SWAPPED: i32 = 2650
+const NEAR: i32 = 3200
+const MISSING: i32 = 3400
+const EXTRA: i32 = 2650
+/// A key too many that is not next to the one before or behind it.
+const FAR_EXTRA: i32 = 4500
+/// A letter typed twice instead of once, or once instead of twice.
+const DOUBLED: i32 = 2000
+/// ん left out: こにちは for こんにちは. It takes two keys, but it is one slip.
+const NO_N: i32 = 3000
+/// The last key is more likely the start of something new than one too many.
+const LAST: i32 = 1500
+/// People rarely miss the first key.
+const FIRST: i32 = 1000
+
+/// Fewer keys than this say too little, and more are never one word.
+const MIN_KEYS: u64 = 4
+const MAX_KEYS: u64 = 40
+const LETTERS: [u8; 27] = b"aiueokgsztdnhbpmyrwjfvclqx-"
+
+/// The dictionary has nothing here.
+pub const DEAD: u32 = base.dic.NO_NODE
+
+/// Where a run of keys leads.
+@derive(Copy)
+pub struct Walk {
+    /// The node in the trie of readings, or `DEAD`.
+    node: u32
+    /// What in each index starts with this reading.
+    main_from: u32
+    main_to: u32
+    recent_from: u32
+    recent_to: u32
+    /// The state of the romaji automaton.
+    state: u8
+    /// The number of codes so far.
+    depth: u8
+}
+
+/// Keys `at .. at + drop` were typed instead of the first `count` of `keys`.
+@derive(Copy)
+pub struct Fix {
+    at: u8
+    drop: u8
+    count: u8
+    keys: [u8; 2]
+}
+
+pub const NO_FIX: Fix = Fix { at: 0, drop: 0, count: 0, keys: [0, 0] }
+
+/// One way to read the keys.
+@derive(Copy)
+pub struct Guess {
+    walk: Walk
+    fix: Fix
+    cost: i32
+}
+
+/// The keys next to `key` on a QWERTY keyboard that can be part of a word.
+fn neighbours(key: u8) -> str {
+    match key {
+        'a' => "qwsz", 'b' => "vngh", 'c' => "xvdf", 'd' => "sferxc", 'e' => "wrsd",
+        'f' => "dgrtcv", 'g' => "fhtyvb", 'h' => "gjyubn", 'i' => "uojk", 'j' => "hkuinm",
+        'k' => "jliom", 'l' => "kop", 'm' => "njk", 'n' => "bmhj", 'o' => "ipkl",
+        'p' => "ol-", 'q' => "wa", 'r' => "etdf", 's' => "adwezx", 't' => "ryfg",
+        'u' => "yihj", 'v' => "cbfg", 'w' => "qeas", 'x' => "zcsd", 'y' => "tugh",
+        'z' => "xas", '-' => "p", ';' => "lp", ',' => "mkl", '.' => "l",
+        '[' => "p-", '@' => "p-", '0' => "op-", '9' => "io", '8' => "ui", '7' => "yu",
+        '6' => "ty", '5' => "rt", '4' => "er", '3' => "we", '2' => "qw", '1' => "q",
+        _ => "",
+    }
+}
+
+/// Whether the letter `b` is next to the key `a`.
+fn touches(a: u8, b: u8) -> bool {
+    std.bytes.of_str(neighbours(a)).contains(b)
+}
+
+/// The start of a walk: nothing typed yet.
+pub fn Walk.new(main: [u8], recent: [u8]) -> Walk {
+    Walk {
+        node: 0, main_from: 0, main_to: hist.index.count(main).to_u32(),
+        recent_from: 0, recent_to: hist.index.count(recent).to_u32(), state: 0, depth: 0,
+    }
+}
+
+/// Goes on with one code of a reading.
+@inline
+pub fn Walk.code(mut w: Walk, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], code: u8) {
+    if w.node != DEAD {
+        let next = x.keys.child8(d, w.node.to_u64(), code)
+        w.node = if next == 0 { DEAD } else { next.to_u32() }
+    }
+    if w.main_from < w.main_to {
+        let (from, to) = hist.index.narrow(main, w.main_from.to_u64(), w.main_to.to_u64(), w.depth.to_u64(), code)
+        w.main_from = from.to_u32()
+        w.main_to = to.to_u32()
+    }
+    if w.recent_from < w.recent_to {
+        let (from, to) = hist.index.narrow(recent, w.recent_from.to_u64(), w.recent_to.to_u64(), w.depth.to_u64(), code)
+        w.recent_from = from.to_u32()
+        w.recent_to = to.to_u32()
+    }
+    w.depth += 1
+}
+
+/// Goes on with one key.
+@inline
+fn Walk.key(mut w: Walk, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], key: u8) {
+    let s = base.romaji.step(d, x.romaji, w.state, key)
+    let codes = s.codes
+    for _ in 0..s.count {
+        w.code(x, d, main, recent, codes.to_u8())
+        codes >>= 8
+    }
+    w.state = s.next
+}
+
+@inline
+pub fn Walk.alive(w: Walk) -> bool {
+    w.node != DEAD || w.main_from < w.main_to || w.recent_from < w.recent_to
+}
+
+/// Adds every way to read `keys` with one correction that leads somewhere.
+pub fn guesses(x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], keys: [u8], mut out: Vec<Guess>) {
+    let n = keys.len()
+    if n < MIN_KEYS || n > MAX_KEYS { return }
+    let w = Walk.new(main, recent)
+    for i in 0..n {
+        if !w.alive() { return }
+        let first = if i == 0 { FIRST } else { 0 }
+        let key = keys[i]
+        let at = i.to_u8()
+        let after = if i > 0 { keys[i - 1] } else { 0 }
+        if i + 1 < n && keys[i + 1] != key {
+            follow(x, d, main, recent, keys, w, Fix { at, drop: 2, count: 2, keys: [keys[i + 1], key] }, SWAPPED + first, mut out)
+        }
+        for c in std.bytes.of_str(neighbours(key)) {
+            follow(x, d, main, recent, keys, w, Fix { at, drop: 1, count: 1, keys: [c, 0] }, NEAR + first, mut out)
+        }
+        for c in LETTERS {
+            // One of two equal keys is missing: the same whether it was the first or the second.
+            if c == after { continue }
+            follow(x, d, main, recent, keys, w, Fix { at, drop: 0, count: 1, keys: [c, 0] }, if c == key { DOUBLED } else { MISSING } + first, mut out)
+        }
+        // Before other keys one "n" is enough, and that is among the letters above.
+        if key == 'n' || key == 'y' || key == 'a' || key == 'i' || key == 'u' || key == 'e' || key == 'o' {
+            follow(x, d, main, recent, keys, w, Fix { at, drop: 0, count: 2, keys: ['n', 'n'] }, NO_N + first, mut out)
+        }
+        if key != after {
+            let next = if i + 1 < n { keys[i + 1] } else { 0 }
+            let cost = if key == next { DOUBLED } else if touches(key, after) || touches(key, next) { EXTRA } else { FAR_EXTRA }
+            let last = if i + 1 == n { LAST } else { 0 }
+            follow(x, d, main, recent, keys, w, Fix { at, drop: 1, count: 0, keys: [0, 0] }, cost + first + last, mut out)
+        }
+        w.key(x, d, main, recent, key)
+    }
+}
+
+/// Follows one correction to the last key, and adds it if it gets there.
+@inline
+fn follow(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], keys: [u8], start: Walk, fix: Fix, cost: i32,
+    mut out: Vec<Guess>,
+) {
+    let w = start
+    for i in 0..fix.count {
+        w.key(x, d, main, recent, fix.keys[i.to_u64()])
+        if !w.alive() { return }
+    }
+    for i in (fix.at + fix.drop).to_u64()..keys.len() {
+        w.key(x, d, main, recent, keys[i])
+        if !w.alive() { return }
+    }
+    // Different corrections can lead to the same reading.
+    for i in 0..out.len() {
+        let g = out[i]
+        if g.walk.node == w.node && g.walk.state == w.state && g.walk.depth == w.depth
+            && g.walk.main_from == w.main_from && g.walk.recent_from == w.recent_from {
+            if cost < g.cost { out[i] = Guess { walk: w, fix, cost } }
+            return
+        }
+    }
+    out.push(Guess { walk: w, fix, cost })
+}
+
+/// Appends the codes that come out of the corrected keys.
+pub fn reading(x: base.dic.Dic, d: [u8], keys: [u8], fix: Fix, mut out: Vec<u8>) {
+    let fixed = keys[0..fix.at.to_u64()].to_vec()
+    fixed.push_bytes(fix.keys[0..fix.count.to_u64()])
+    fixed.push_bytes(keys[(fix.at + fix.drop).to_u64()..])
+    let state: u8 = 0
+    for key in fixed {
+        let s = base.romaji.step(d, x.romaji, state, key)
+        let codes = s.codes
+        for _ in 0..s.count {
+            out.push(codes.to_u8())
+            codes >>= 8
+        }
+        state = s.next
+    }
+}

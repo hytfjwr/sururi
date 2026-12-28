@@ -104,6 +104,8 @@ pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) ->
     l.first.push(l.nodes.len().to_u32())
     k.enter(x, d, l, n)
     l.add(d, n, n, 0, 0, 0, 0, 0, mut k)
+    // The end is behind the words that end at `n`, not one of them.
+    l.ends[n] = l.nodes[l.nodes.len() - 1].next_end
     l.first.push(l.nodes.len().to_u32())
     l
 }
@@ -223,6 +225,18 @@ fn Lattice.add_unknown(
     if end > p + 1 {
         l.add(d, p, end, x.unknown_id, x.unknown_id, same, 0, UNKNOWN_COST / 2, mut k)
     }
+}
+
+/// The cost of the cheapest way to get to the place `p`.
+pub fn Lattice.cost_at(l: Lattice, p: u64) -> i32 {
+    let best = FAR
+    let i = l.ends[p]
+    while i != NONE {
+        let v = l.nodes[i.to_u64()]
+        if v.cost < best { best = v.cost }
+        i = v.next_end
+    }
+    best
 }
 
 /// The cheapest cut: node numbers from the first word to the end node.

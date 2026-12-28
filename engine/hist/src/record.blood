@@ -2,7 +2,8 @@
 ///
 /// ```
 ///  0  u16  length of the whole record in bytes
-///  2  u8   flags; CONTINUES = 1: same sentence as the record before it
+///  2  u8   flags; CONTINUES = 1: same sentence as the record before it;
+///          DIRECT = 2: committed as it was typed, without a conversion
 ///  3  u8   number of segments (bunsetsu), 1..=64
 ///  4  u32  time, seconds since 1970 UTC
 ///  8  6 bytes per segment: reading length in codes (u8), length of its content word's reading (u8),
@@ -17,6 +18,7 @@
 namespace hist.record
 
 pub const CONTINUES: u8 = 1
+pub const DIRECT: u8 = 2
 pub const HEADER: u64 = 8
 pub const SEG_BYTES: u64 = 6
 pub const MAX_SEGMENTS: u64 = 64

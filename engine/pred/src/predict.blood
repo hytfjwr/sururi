@@ -1,0 +1,405 @@
+/// What the person may be about to write, or meant to write.
+///
+/// The suggestions come from four places: the past, the conversion of what has been typed, the
+/// words of the dictionary that start with it, and the same again with one key corrected.
+namespace pred.predict
+
+/// How many words and past phrases are looked at for each place.
+const WORDS: u64 = 24
+const OLDS: u64 = 8
+/// Past phrases for the last phrase of a longer input.
+const LAST_OLDS: u64 = 3
+/// Shorter readings than this start too many words of the dictionary. Pending keys count as one.
+const MIN_CODES: u64 = 2
+/// A word that costs this much more than the best one is not worth a line.
+const WORD_GAP: i32 = 4000
+
+/// What a phrase from the past costs that was used once just now, and how much less for each
+/// doubling of its strength.
+const OLD_COST: i32 = 4500
+const OLD_STEP: f32 = 346.0
+/// Costs of a correction: codes missing at the end, once and for each of them, and how much more
+/// than the input as it is a corrected word may cost.
+const UNFINISHED: i32 = 1000
+const PER_CODE: i32 = 200
+const SLACK: i32 = 1000
+/// What a new word costs when only its first key is there.
+const NEW_WORD: i32 = 1500
+const CORRECTIONS: u64 = 2
+/// Where a correction may start: at one of the last words, not too far back.
+const STARTS: u64 = 5
+const START_KEYS: u64 = 24
+
+/// One suggestion.
+struct Line {
+    flags: u8
+    rid: u16
+    parts: Vec<conv.wire.Part>
+    key: Vec<u8>
+    text: Vec<u8>
+}
+
+struct Sheet {
+    lines: Vec<Line>
+    /// Hashes of the texts, and of the input itself.
+    seen: Vec<u64>
+}
+
+/// Something found with its whole cost, on the scale of `conv.lattice`.
+@derive(Copy)
+struct Rated {
+    cost: i32
+    /// Where the front ends, and which list and entry it is.
+    start: u32
+    guess: u32
+    word: bool
+    id: u32
+}
+
+fn Sheet.add(mut s: Sheet, move v: Line) -> bool {
+    let h = conv.text.hash(v.text)
+    if s.seen.contains(h) { return false }
+    s.seen.push(h)
+    s.lines.push(move v)
+    true
+}
+
+/// Puts the first line that takes the input as it is in front of all corrected ones.
+fn Sheet.as_typed_first(mut s: Sheet) {
+    for i in 0..s.lines.len() {
+        if s.lines[i].flags & conv.wire.CORRECTED != 0 { continue }
+        while i > 0 {
+            s.lines.swap(i, i - 1)
+            i -= 1
+        }
+        return
+    }
+}
+
+/// The input as far as it has been converted.
+struct Input {
+    cut: conv.convert.Cut
+    lists: Vec<conv.nbest.Cands>
+}
+
+/// A place where a word of the cheapest cut starts.
+@derive(Copy)
+struct Start {
+    at: u64
+    /// The cost of getting there, and the right id of the word in front.
+    cost: i32
+    rid: u16
+}
+
+/// The start of the input and those of its last words, the last one first.
+fn Input.starts(v: Input, codes: u64) -> Vec<Start> {
+    let out: Vec<Start> = []
+    let l = v.cut.lattice
+    let i = v.cut.path.len()
+    while i > 0 && out.len() < STARTS {
+        i -= 1
+        let node = l.nodes[v.cut.path[i].to_u64()]
+        if node.start.to_u64() >= codes { continue }
+        let front = l.nodes[node.prev.to_u64()]
+        out.push(Start { at: node.start.to_u64(), cost: front.cost, rid: front.rid })
+    }
+    if out.is_empty() || out[out.len() - 1].at > 0 {
+        out.push(Start { at: 0, cost: 0, rid: l.nodes[0].rid })
+    }
+    out
+}
+
+/// A line that starts with the first words of the input, up to the code `end`.
+fn Input.front(v: Input, x: base.dic.Dic, d: [u8], key: [u8], end: u64) -> Line {
+    let line = Line { flags: 0, rid: 0, parts: [], key: key[0..end].to_vec(), text: [] }
+    for i in 0..v.cut.phrases.len() {
+        let f = v.cut.phrases[i]
+        if f.start >= end { break }
+        if f.end <= end {
+            let c = v.lists[i].list[0]
+            line.parts.push(conv.convert.part_of(c, f.end - f.start))
+            line.flags |= conv.convert.flags_of(c) & conv.wire.CORRECTED
+            line.text.push_bytes(v.lists[i].text_of(0))
+            line.rid = c.rid
+            continue
+        }
+        // Only some words of this phrase.
+        let at = line.text.len()
+        let part = conv.wire.Part { key: (end - f.start).to_u8(), key_head: 0, text: 0, head: 0 }
+        let content = true
+        for id in v.cut.path {
+            let w = v.cut.lattice.nodes[id.to_u64()]
+            if w.start.to_u64() < f.start || w.end.to_u64() > end || id == f.to { continue }
+            conv.text.push_surface(x, d, w.value, key[w.start.to_u64()..w.end.to_u64()], mut line.text)
+            line.rid = w.rid
+            content = content && x.pos(d, w.lid) & base.dic.POS_FUNCTIONAL == 0
+            if content || part.key_head == 0 {
+                part.key_head = (w.end.to_u64() - f.start).to_u8()
+                part.head = (line.text.len() - at).to_u16()
+            }
+        }
+        part.text = (line.text.len() - at).to_u16()
+        line.parts.push(part)
+    }
+    line
+}
+
+fn Line.add_old(mut v: Line, main: [u8], recent: [u8], o: conv.past.Old) {
+    let d = o.home(main, recent)
+    let e = o.entry(main, recent)
+    for i in 0..e.segment_count {
+        let at = e.segments + i * 4
+        v.parts.push(conv.wire.Part { key: d[at], key_head: d[at + 1], text: d[at + 2].to_u16(), head: d[at + 3].to_u16() })
+    }
+    v.key.push_bytes(d[e.reading..e.reading + e.reading_len])
+    v.text.push_bytes(d[e.surface..e.surface + e.surface_len])
+    v.flags |= conv.wire.USED
+    v.rid = 0
+}
+
+fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]) {
+    let w = x.word(d, word)
+    let p = x.pair(d, w.pair)
+    let at = v.text.len()
+    conv.text.push_surface(x, d, w.value, reading, mut v.text)
+    let len = (v.text.len() - at).to_u16()
+    if !v.parts.is_empty() && v.rid != 0 && !x.breaks(d, v.rid, p.lid) {
+        let last = v.parts[v.parts.len() - 1]
+        v.parts[v.parts.len() - 1] = conv.wire.Part {
+            key: last.key + reading.len().to_u8(), key_head: last.key_head, text: last.text + len, head: last.head,
+        }
+    } else {
+        v.parts.push(conv.wire.Part { key: reading.len().to_u8(), key_head: reading.len().to_u8(), text: len, head: len })
+    }
+    v.key.push_bytes(reading)
+    v.rid = p.rid
+    if p.flags & base.dic.CORRECTED != 0 { v.flags |= conv.wire.CORRECTED }
+}
+
+/// Appends up to `limit` suggestions to `out`: their number as `u32`, then each as in `conv.wire`.
+///
+/// `key` is what has become kana, `state` the romaji state of the keys behind it, and `typed` all
+/// the keys, or nothing if they are not known. `p` knows the phrase in front of the input, and
+/// `before` is the right id of its last word.
+pub fn run(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past,
+    key: [u8], state: u8, typed: [u8], before: u16, limit: u64, mut out: Vec<u8>,
+) {
+    let at = out.len()
+    out.push_u32_le(0)
+    if key.is_empty() || key.len() > conv.lattice.MAX_KEY || limit == 0 { return }
+
+    // What the input would be if it ended here. Keys such as "k" have no kana yet.
+    let whole = key.to_vec()
+    let complete = true
+    if state != 0 {
+        let s = base.romaji.flush(d, x.romaji, state)
+        let codes = s.codes
+        for _ in 0..s.count {
+            if base.kana.is_kana(codes.to_u8()) { whole.push(codes.to_u8()) } else { complete = false }
+            codes >>= 8
+        }
+        if !complete { whole.truncate(key.len()) }
+    }
+    if whole.len() > conv.lattice.MAX_KEY { return }
+    let cut = conv.convert.cut(x, d, main, recent, p, whole, [], before)
+    let lists = conv.convert.write(cut, x, d, main, recent, p, whole, 10)
+    let v = Input { cut: move cut, lists: move lists }
+
+    let sheet = Sheet { lines: [], seen: [] }
+    let plain: Vec<u8> = []
+    let _ = plain.write_zeroed_u8(whole.len() * 3, { b => base.kana.put_hiragana(mut b, 0, whole) })
+    sheet.seen.push(conv.text.hash(plain))
+
+    let w = walk(x, d, main, recent, key, state)
+    let olds: Vec<conv.past.Old> = []
+    pred.recall.list(x, d, main, recent, p, w, OLDS, mut olds)
+    for o in olds {
+        let line = v.front(x, d, whole, 0)
+        line.add_old(main, recent, o)
+        let _ = sheet.add(move line)
+    }
+    if complete { let _ = sheet.add(v.front(x, d, whole, whole.len())) }
+
+    // The last phrase may go on as well.
+    let last = v.cut.phrases[v.cut.phrases.len() - 1]
+    if last.start > 0 && last.start < key.len() {
+        let w = walk(x, d, main, recent, key[last.start..], state)
+        let q = p
+        let before_last = v.cut.phrases[v.cut.phrases.len() - 2]
+        q.follow(main, recent, whole[before_last.start..before_last.end], v.lists[v.lists.len() - 2].text_of(0))
+        olds.clear()
+        pred.recall.list(x, d, main, recent, q, w, LAST_OLDS, mut olds)
+        for o in olds {
+            let line = v.front(x, d, whole, last.start)
+            line.add_old(main, recent, o)
+            let _ = sheet.add(move line)
+        }
+    }
+
+    let starts = v.starts(key.len())
+    let seeds: Vec<pred.complete.Seed> = []
+    let pending: u64 = if state == 0 { 0 } else { 1 }
+    for s in starts {
+        let node = if key.len() + pending - s.at < MIN_CODES { pred.typo.DEAD } else { x.node_for(d, key[s.at..]) }
+        seeds.push(pred.complete.Seed { node, state, unfinished: 0, per_code: 0, cost: s.cost })
+    }
+    // What the input costs as it is. Pending keys may be the start of a new word.
+    let cheapest = v.cut.lattice.cost_at(key.len()) + if state == 0 { 0 } else { NEW_WORD }
+    if complete {
+        let end = v.cut.lattice.nodes[v.cut.lattice.nodes.len() - 1].cost
+        if end < cheapest { cheapest = end }
+    }
+    let hits = pred.complete.list(x, d, seeds, WORDS)
+    let rated: Vec<Rated> = []
+    for i in 0..hits.list.len() {
+        let h = hits.list[i]
+        let start = starts[h.seed.to_u64()]
+        let cost = h.cost + join_cost(x, d, start, h.word.to_u64())
+        if cost < cheapest { cheapest = cost }
+        // Prefer what saves more keys.
+        let gain = (500.0 * std.f32.ln(1.0 + h.len.to_f32())).to_i32()
+        rated.push(Rated { cost: cost - gain, start: h.seed, guess: 0, word: true, id: i.to_u32() })
+    }
+    sort(mut rated)
+    for r in rated {
+        if r.cost > rated[0].cost + WORD_GAP { break }
+        let h = hits.list[r.id.to_u64()]
+        let from = starts[r.start.to_u64()].at
+        let line = v.front(x, d, whole, from)
+        let reading = key[from..].to_vec()
+        reading.push_bytes(hits.tail.view_of()[h.at.to_u64()..(h.at + h.len).to_u64()])
+        line.add_word(x, d, h.word.to_u64(), reading)
+        let _ = sheet.add(move line)
+    }
+
+    sheet.as_typed_first()
+    let fixed = correct(x, d, main, recent, p, v, starts, key, whole, typed, cheapest + SLACK, mut sheet)
+    write(sheet, fixed, limit, at, mut out)
+}
+
+/// Puts the corrections, which are the last `fixed` lines, behind the first of the others.
+fn write(s: Sheet, fixed: u64, limit: u64, at: u64, mut out: Vec<u8>) {
+    let n = s.lines.len()
+    let plain = n - fixed
+    let count = if n < limit { n } else { limit }
+    for i in 0..count {
+        let from = if i == 0 && plain > 0 { 0 }
+            else if plain == 0 { i }
+            else if i <= fixed { plain + i - 1 }
+            else { i - fixed }
+        let v = s.lines[from]
+        conv.wire.push(mut out, v.flags, v.rid, v.parts, v.key, v.text)
+    }
+    out.put_u32_le(at, count.to_u32())
+}
+
+/// The cost of putting a word at `s` and ending the input with it.
+fn join_cost(x: base.dic.Dic, d: [u8], s: Start, word: u64) -> i32 {
+    let p = x.pair(d, x.word(d, word).pair)
+    x.link(d, s.rid, p.lid) + x.end_cost(d, p.rid) + if s.at == 0 { x.start_cost(d, p.lid) } else { 0 }
+}
+
+fn walk(x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], key: [u8], state: u8) -> pred.typo.Walk {
+    let w = pred.typo.Walk.new(main, recent)
+    for c in key {
+        if !w.alive() { break }
+        w.code(x, d, main, recent, c)
+    }
+    w.state = state
+    w
+}
+
+fn sort(mut list: Vec<Rated>) {
+    list.sort_by { a, b => a.cost.cmp(b.cost) }
+}
+
+/// Adds the best corrections that cost less than `most`, and returns how many there are.
+fn correct(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, v: Input, starts: Vec<Start>,
+    key: [u8], whole: [u8], typed: [u8], most: i32, mut sheet: Sheet,
+) -> u64 {
+    let places = key_places(x, d, key, typed)
+    if places.is_empty() { return 0 }
+    let guesses: Vec<pred.typo.Guess> = []
+    let seeds: Vec<pred.complete.Seed> = []
+    let olds: Vec<conv.past.Old> = []
+    let rated: Vec<Rated> = []
+    // For each guess, its start and the place of its first key in `typed`.
+    let froms: Vec<(u32, u64)> = []
+    let here: Vec<pred.typo.Guess> = []
+    for i in 0..starts.len() {
+        let s = starts[i]
+        if places[s.at] == NOWHERE { continue }
+        let from = places[s.at].to_u64()
+        if typed.len() - from > START_KEYS && s.at > 0 { break }
+        here.clear()
+        pred.typo.guesses(x, d, main, recent, typed[from..], mut here)
+        for guess in here {
+            let g = guesses.len()
+            guesses.push(guess)
+            froms.push((i.to_u32(), from))
+            seeds.push(pred.complete.Seed {
+                node: guess.walk.node, state: guess.walk.state, unfinished: UNFINISHED, per_code: PER_CODE,
+                cost: s.cost + guess.cost,
+            })
+            let before = olds.len()
+            pred.recall.list(x, d, main, recent, p, guess.walk, 2, mut olds)
+            for k in before..olds.len() {
+                let more = olds[k].entry(main, recent).reading_len - guess.walk.depth.to_u64()
+                let missing = if more == 0 { 0 } else { UNFINISHED + PER_CODE * more.to_i32() }
+                let cost = s.cost + guess.cost + OLD_COST - (OLD_STEP * olds[k].strength).to_i32() + missing
+                rated.push(Rated { cost, start: i.to_u32(), guess: g.to_u32(), word: false, id: k.to_u32() })
+            }
+        }
+    }
+    let hits = pred.complete.list(x, d, seeds, WORDS)
+    for i in 0..hits.list.len() {
+        let h = hits.list[i]
+        let start = froms[h.seed.to_u64()].0
+        let cost = h.cost + join_cost(x, d, starts[start.to_u64()], h.word.to_u64())
+        rated.push(Rated { cost, start, guess: h.seed, word: true, id: i.to_u32() })
+    }
+    sort(mut rated)
+    let count: u64 = 0
+    for r in rated {
+        if r.cost > most || count >= CORRECTIONS { break }
+        let line = v.front(x, d, whole, starts[r.start.to_u64()].at)
+        if r.word {
+            let h = hits.list[r.id.to_u64()]
+            let g = guesses[r.guess.to_u64()]
+            let reading: Vec<u8> = []
+            pred.typo.reading(x, d, typed[froms[r.guess.to_u64()].1..], g.fix, mut reading)
+            reading.push_bytes(hits.tail.view_of()[h.at.to_u64()..(h.at + h.len).to_u64()])
+            line.add_word(x, d, h.word.to_u64(), reading)
+        } else {
+            line.add_old(main, recent, olds[r.id.to_u64()])
+        }
+        line.flags |= conv.wire.CORRECTED
+        if sheet.add(move line) { count += 1 }
+    }
+    count
+}
+
+const NOWHERE: u8 = 255
+
+/// For each code of `key`, which key in `typed` it starts with, or `NOWHERE` if it starts in the
+/// middle of one. Empty if the keys do not spell `key`.
+fn key_places(x: base.dic.Dic, d: [u8], key: [u8], typed: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(key.len() + 1, NOWHERE)
+    if typed.is_empty() || typed.len() >= 255 { return [] }
+    let n: u64 = 0
+    let state: u8 = 0
+    for i in 0..typed.len() {
+        if state == 0 { out[n] = i.to_u8() }
+        let s = base.romaji.step(d, x.romaji, state, typed[i])
+        let codes = s.codes
+        for _ in 0..s.count {
+            if n >= key.len() || key[n] != codes.to_u8() { return [] }
+            n += 1
+            codes >>= 8
+        }
+        state = s.next
+    }
+    if n == key.len() { out } else { [] }
+}

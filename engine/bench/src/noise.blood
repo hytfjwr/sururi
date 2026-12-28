@@ -1,0 +1,43 @@
+/// `noise <dictionary> <evaluation.tsv> [-v]` types the readings of the examples that come with
+/// mozc's dictionary without a mistake, and counts how often a correction is suggested all the same.
+namespace bench.noise
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    let v = std.sys.Fs.read(args[1])?
+    let verbose = args.len() > 2
+    let keys_typed: u64 = 0
+    let noisy: u64 = 0
+    let times: Vec<u64> = []
+    let at: u64 = 0
+    while at < v.len() {
+        let from = at
+        let end = std.bytes.next_line(v, mut at)
+        if from == end || v[from] == '#' { continue }
+        let p = from
+        let _ = bench.typo.field(v, end, mut p)
+        let reading = bench.typo.field(v, end, mut p)
+        let .Some(key) = base.kana.encode(tools.source.owned(reading)) else { continue }
+        let keys = bench.typo.spell(x, d, key, false)
+        if bench.guess.type_keys(x, d, keys).key != key { continue }
+        for n in 1..keys.len() + 1 {
+            let start = std.perf.now_ns()
+            let s = bench.typo.suggest(x, d, keys.view_of()[0..n], 9)
+            times.push(std.perf.now_ns() - start)
+            keys_typed += 1
+            for i in 0..s.texts.len() {
+                if i < 3 && s.corrected[i] {
+                    noisy += 1
+                    if verbose {
+                        std.sys.Stdio.write_out("${tools.source.owned(keys.view_of()[0..n])}: ${s.texts[0]}, ${s.texts[i]}\n")?
+                    }
+                    break
+                }
+            }
+        }
+    }
+    times.sort_u64()
+    std.sys.Stdio.write_out("corrected without a mistake: ${bench.typo.percent(noisy, keys_typed)} of $keys_typed keys; median ${times[times.len() / 2] / 1000} us, 99% ${times[times.len() * 99 / 100] / 1000} us\n")?
+}

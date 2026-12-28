@@ -123,6 +123,7 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
     let romaji = tools.romaji.section(tools.romaji.parse_rules(t.romaji)?)?
 
     let gathered = tools.words.gather(t.words, g.ids)?
+    tools.words.hide_unfinished(mut gathered.lexicon, features)
     let book = tools.book.arrange(gathered.lexicon)
     let keys = tools.book.key_trie(gathered.lexicon, book)
     let surfaces = tools.book.surfaces(gathered.lexicon, book)?

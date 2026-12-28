@@ -1,0 +1,97 @@
+/// Puts what the person has chosen before in front of the other candidates.
+namespace conv.learn
+
+/// Weaker than this, the past does not count: a single use half a year ago.
+const WEAK: f32 = -6.0
+/// How much less a word counts that was used with other particles.
+const OTHER_TAIL: f32 = 1.0
+/// The strength of the way the whole input was written before.
+const SURE: f32 = 1000.0
+
+/// Reorders the candidates for `key`. `chosen` goes first if it is not empty.
+pub fn apply(
+    main: [u8], recent: [u8], p: conv.past.Past, key: [u8], chosen: [u8], mut out: conv.nbest.Cands,
+) {
+    if main.is_empty() && recent.is_empty() { return }
+    let marks: Vec<f32> = Vec.filled(out.list.len(), conv.past.NEVER)
+    let olds: Vec<conv.past.Old> = []
+    p.exact(main, recent, key, hist.index.SEGMENT | hist.index.CONTENT, mut olds)
+    if !chosen.is_empty() && find(out, chosen) == out.list.len() {
+        add(key, chosen, key.len(), chosen.len(), mut out)
+        marks.push(conv.past.NEVER)
+    }
+    for o in olds {
+        if o.strength <= WEAK { continue }
+        let text = o.text(main, recent)
+        let at = find(out, text)
+        if at == out.list.len() {
+            let e = o.entry(main, recent)
+            let home = o.home(main, recent)
+            // A segment that is a phrase of its own as well may have been cut up since.
+            if e.segment_count == 1 {
+                add(key, text, home[e.segments + 1].to_u64(), home[e.segments + 3].to_u64(), mut out)
+            } else {
+                add(key, text, key.len(), text.len(), mut out)
+            }
+            marks.push(o.strength)
+        } else {
+            marks[at] = std.f32.max(marks[at], o.strength)
+        }
+        let c = out.list[at]
+        out.list[at] = conv.nbest.Cand { flags: c.flags | conv.nbest.USED, ..c }
+    }
+    if !chosen.is_empty() { marks[find(out, chosen)] = SURE }
+
+    // The same content word with other particles behind it.
+    let done: u64 = 0
+    for i in 0..out.list.len() {
+        let len = out.list[i].key_head
+        if len >= key.len() || len == 0 || (done >> (len & 63)) & 1 == 1 { continue }
+        done |= 1 << (len & 63)
+        olds.clear()
+        p.exact(main, recent, key[0..len], hist.index.SEGMENT | hist.index.CONTENT, mut olds)
+        for o in olds {
+            let strength = o.strength - OTHER_TAIL
+            if strength <= WEAK { continue }
+            for j in i..out.list.len() {
+                let c = out.list[j]
+                if c.key_head != len || marks[j] >= strength { continue }
+                if out.text.view_of()[c.at..c.at + c.head] == o.text(main, recent) { marks[j] = strength }
+            }
+        }
+    }
+
+    // Strongest first. The others keep their order.
+    for place in 0..out.list.len() {
+        let best = place
+        for i in place..out.list.len() {
+            if marks[i] > marks[best] { best = i }
+        }
+        if marks[best] <= WEAK { break }
+        let c = out.list[best]
+        let m = marks[best]
+        while best > place {
+            out.list[best] = out.list[best - 1]
+            marks[best] = marks[best - 1]
+            best -= 1
+        }
+        out.list[place] = c
+        marks[place] = m
+    }
+}
+
+/// The place of the candidate with this text, or the length of the list.
+fn find(c: conv.nbest.Cands, text: [u8]) -> u64 {
+    for i in 0..c.list.len() {
+        if c.text_of(i) == text { return i }
+    }
+    c.list.len()
+}
+
+fn add(key: [u8], text: [u8], key_head: u64, head: u64, mut out: conv.nbest.Cands) {
+    let at = out.text.len()
+    out.text.push_bytes(text)
+    out.list.push(conv.nbest.Cand {
+        at, len: text.len(), key_head, head, lid: 0, rid: 0, cost: conv.lattice.UNKNOWN_COST, joints: 0, flags: 0,
+    })
+}

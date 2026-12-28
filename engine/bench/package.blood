@@ -5,6 +5,7 @@ Package {
         Dep { name: "base" }
         Dep { name: "conv" }
         Dep { name: "hist" }
+        Dep { name: "pred" }
         Dep { name: "tools", caps: [.Clock, .Env, .Fs, .Stdio] }
     ]
     caps: [.Clock, .Env, .Fs, .Stdio]

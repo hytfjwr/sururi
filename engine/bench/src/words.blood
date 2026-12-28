@@ -1,0 +1,23 @@
+/// `words <dictionary> <reading>...` prints the words of a reading with their ids, flags and costs.
+namespace bench.words
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    for i in 1..args.len() {
+        let .Some(key) = base.kana.encode(args[i]) else { continue }
+        let node = x.node_for(d, key).to_u64()
+        std.sys.Stdio.write_out("${args[i]}\n")?
+        if node == base.dic.NO_NODE.to_u64() || !x.keys.is_end(d, node) { continue }
+        let (from, to) = x.words_of(d, x.keys.key_of(d, node))
+        for w in from..to {
+            let word = x.word(d, w)
+            let p = x.pair(d, word.pair)
+            if p.flags & base.dic.EXTRA != 0 { continue }
+            let text: Vec<u8> = []
+            conv.text.push_surface(x, d, word.value, key, mut text)
+            std.sys.Stdio.write_out("  ${text.into_str() ?? ""} cost ${word.cost} lid ${p.lid} rid ${p.rid} flags ${p.flags} from start ${x.link(d, 0, p.lid)} ends ${x.end_cost(d, p.rid)}\n")?
+        }
+    }
+}

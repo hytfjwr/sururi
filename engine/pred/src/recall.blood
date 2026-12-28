@@ -1,0 +1,92 @@
+/// What the person has written before that starts with what has been typed, strongest first.
+namespace pred.recall
+
+/// Adds the `k` strongest entries below `w`.
+pub fn list(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, w: pred.typo.Walk, k: u64,
+    mut out: Vec<conv.past.Old>,
+) {
+    let olds: Vec<conv.past.Old> = []
+    in_index(x, d, main, w, w.main_from.to_u64(), w.main_to.to_u64(), p.main_front, k) { i =>
+        note(mut olds, p.old(main, recent, i, other(main, i, recent)))
+    }
+    in_index(x, d, recent, w, w.recent_from.to_u64(), w.recent_to.to_u64(), p.recent_front, k) { i =>
+        note(mut olds, p.old(main, recent, other(recent, i, main), i))
+    }
+    olds.sort_unstable_by { a, b =>
+        if a.strength != b.strength {
+            if a.strength > b.strength { Ordering.Less } else { Ordering.Greater }
+        } else {
+            a.main.cmp(b.main)
+        }
+    }
+    olds.truncate(k)
+    out.append_copy(olds)
+}
+
+/// Both indexes can lead to the same entry.
+fn note(mut olds: Vec<conv.past.Old>, o: conv.past.Old) {
+    for v in olds {
+        if v.main == o.main && v.recent == o.recent { return }
+    }
+    olds.push(o)
+}
+
+/// The number that entry `i` of one index has in the other.
+fn other(from: [u8], i: u64, to: [u8]) -> u64 {
+    conv.past.number(to, hist.index.reading(from, i), hist.index.surface(from, i))
+}
+
+/// Calls `each` with the best entries of one index: the `k` with the highest scores, and the `k`
+/// that were used most behind the phrase in front.
+fn in_index(
+    x: base.dic.Dic, d: [u8], index: [u8], w: pred.typo.Walk, from: u64, to: u64, front: u64, k: u64,
+    each: u64 -> (),
+) {
+    if from >= to { return }
+    let ids: Vec<u32> = []
+    let best: Vec<(f32, u32)> = []
+    let behind: Vec<(f32, u32)> = []
+    let depth = w.depth.to_u64()
+    // Pending keys leave only some codes possible, and each of those is a range of its own.
+    for c in 0..base.kana.CODE_END {
+        let lo = from
+        let hi = to
+        if w.state != 0 {
+            let code = c.to_u8()
+            if code == 0 || !base.romaji.may_start(d, x.romaji, w.state, code) { continue }
+            let (a, b) = hist.index.narrow(index, from, to, depth, code)
+            lo = a
+            hi = b
+        }
+        if lo < hi {
+            hist.index.top(index, lo, hi, k, mut ids)
+            for i in ids { best.push((hist.index.score(index, i.to_u64()), i)) }
+            if front != conv.past.NONE {
+                let (a, b) = hist.index.followers(index, front, lo, hi)
+                for j in a..b {
+                    let (next, score) = hist.index.follower(index, j)
+                    behind.push((score, next))
+                }
+            }
+        }
+        if w.state == 0 { break }
+    }
+    strongest(mut best, k)
+    strongest(mut behind, k)
+    for v in best { each(v.1.to_u64()) }
+    for v in behind { each(v.1.to_u64()) }
+}
+
+fn strongest(mut list: Vec<(f32, u32)>, k: u64) {
+    if list.len() > k {
+        list.sort_unstable_by { a, b =>
+            if a.0 != b.0 {
+                if a.0 > b.0 { Ordering.Less } else { Ordering.Greater }
+            } else {
+                a.1.cmp(b.1)
+            }
+        }
+        list.truncate(k)
+    }
+}

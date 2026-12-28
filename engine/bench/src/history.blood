@@ -8,26 +8,16 @@ const WORDS: u64 = 30000
 const BLOCK_ROWS: u64 = 65536
 const PARTICLES: [str; 8] = ["の", "は", "を", "に", "が", "で", "と", "も"]
 
-@derive(Copy)
-struct Rng {
-    state: u64
-}
-
-@overflow(wrap)
-fn Rng.below(mut r: Rng, n: u64) -> u64 {
-    r.state = r.state * 0x5851F42D4C957F2D + 0x14057B7EF767814F
-    (r.state >> 33) % n
-}
-
-/// The made-up words: `reading[at[i]..at[i + 1]]` and `surface[to[i]..to[i + 1]]`.
-struct Vocabulary {
+/// The words of a history: `reading[at[i]..at[i + 1]]` and `surface[to[i]..to[i + 1]]`.
+pub struct Vocabulary {
     reading: Vec<u8>
     at: Vec<u64>
     surface: Vec<u8>
     to: Vec<u64>
 }
 
-fn Vocabulary.new(mut rng: Rng) -> Vocabulary {
+/// Made-up words.
+fn Vocabulary.new(mut rng: bench.typo.Rng) -> Vocabulary {
     let v = Vocabulary { reading: [], at: [0], surface: [], to: [0] }
     for _ in 0..WORDS {
         for _ in 0..(3 + rng.below(4)) {
@@ -45,27 +35,26 @@ fn Vocabulary.new(mut rng: Rng) -> Vocabulary {
 }
 
 /// A word, with the first ones far more often than the last.
-fn pick_word(mut rng: Rng) -> u64 {
-    let a = rng.below(WORDS)
-    let b = rng.below(WORDS)
-    a * b / WORDS
+fn Vocabulary.pick(v: Vocabulary, mut rng: bench.typo.Rng) -> u64 {
+    let n = v.at.len() - 1
+    rng.below(n) * rng.below(n) / n
 }
 
 /// Where the history has got to.
-struct History {
-    rng: Rng
+pub struct History {
+    rng: bench.typo.Rng
     time: u32
     /// The record offsets of all records so far.
     at: Vec<u32>
     rows: std.bytes.Bytes
 }
 
-fn History.new(seed: u64, time: u32) -> History {
-    History { rng: Rng { state: seed }, time, at: [], rows: std.bytes.Bytes.new() }
+pub fn History.new(seed: u64, time: u32) -> History {
+    History { rng: bench.typo.Rng { state: seed }, time, at: [], rows: std.bytes.Bytes.new() }
 }
 
 /// Adds `n` records: half are new phrases of 1 to 3 segments, half repeat an earlier one.
-fn History.add(mut h: History, v: Vocabulary, n: u64) {
+pub fn History.add(mut h: History, v: Vocabulary, n: u64) {
     let w = hist.record.Writer.new()
     for _ in 0..n {
         h.time += if h.rng.below(5) == 0 { 300 + h.rng.below(1200).to_u32() } else { 1 + h.rng.below(40).to_u32() }
@@ -87,7 +76,7 @@ fn History.add(mut h: History, v: Vocabulary, n: u64) {
             let pick = h.rng.below(6)
             let segments: u64 = if pick == 0 { 1 } else if pick == 1 { 3 } else if pick < 4 { 2 } else { 1 + h.rng.below(3) }
             for _ in 0..segments {
-                let word = pick_word(mut h.rng)
+                let word = v.pick(mut h.rng)
                 let reading: Vec<u8> = v.reading.view_of()[v.at[word]..v.at[word + 1]].to_vec()
                 let surface: Vec<u8> = v.surface.view_of()[v.to[word]..v.to[word + 1]].to_vec()
                 let content = reading.len()
@@ -204,7 +193,7 @@ fn dictionaries(rows: [u8], split: u64) needs { std.sys.Stdio } {
 }
 
 fn measure_range_top(d: [u8]) needs { std.sys.Stdio } {
-    let rng = Rng { state: 77 }
+    let rng = bench.typo.Rng { state: 77 }
     let n = hist.index.count(d)
     let out: Vec<u32> = Vec.with_capacity(16)
     for length in [1u64, 2, 3, 4] {
@@ -262,7 +251,7 @@ fn measure_find(blocks: Vec<Vec<u8>>, dict: [u8], needle: [u8], label: str) need
 }
 
 fn memory() needs { std.sys.Stdio } {
-    let rng = Rng { state: 1 }
+    let rng = bench.typo.Rng { state: 1 }
     let v = Vocabulary.new(mut rng)
     let h = History.new(2, 1_600_000_000)
     h.add(v, 1_000_000)
@@ -275,7 +264,7 @@ fn memory() needs { std.sys.Stdio } {
 }
 
 fn full() needs { std.sys.Stdio } {
-    let rng = Rng { state: 1 }
+    let rng = bench.typo.Rng { state: 1 }
     let v = Vocabulary.new(mut rng)
 
     let small = History.new(3, 1_600_000_000)

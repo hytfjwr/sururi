@@ -112,6 +112,9 @@ pub const BEST_MAX: u8 = 254
 /// `S_KEY_BEST` of a node with nothing to predict below it.
 pub const NO_BEST: u8 = 255
 
+/// What `Dic.node_for` gives for a reading that is not there.
+pub const NO_NODE: u32 = 0xFFFFFFFF
+
 /// Byte offsets of the parts that lookups touch.
 pub struct Dic {
     keys: base.trie.Trie
@@ -280,6 +283,16 @@ pub fn check(d: [u8]) -> bool {
         && section_len(d, S_BREAK_BITS) >= bit_bytes(classes)
         && section_len(d, S_POS) >= ids * 8
         && ids > 0 && ids <= 0xFFFF && nodes > 0 && vnodes > 0
+}
+
+/// The node of a reading or of the start of one, or `NO_NODE`.
+pub fn Dic.node_for(x: Dic, d: [u8], key: [u8]) -> u32 {
+    let node: u64 = 0
+    for k in key {
+        node = x.keys.child8(d, node, k)
+        if node == 0 { return NO_NODE }
+    }
+    node.to_u32()
 }
 
 /// The words of a reading: `first .. end`.

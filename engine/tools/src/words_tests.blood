@@ -115,6 +115,19 @@ test "the suggestion filter marks every word of a surface" {
     assert g.lexicon.list[2].flags == 0
 }
 
+test "unfinished verb forms are hidden from predictions" {
+    let t = no_texts()
+    t.dictionaries.push("かか\t1\t1\t1\t書か\nかく\t1\t2\t1\t書く\nかけ\t1\t3\t1\t欠け\n")
+    let g = gather(t, ids())?
+    let features: Vec<str> = [
+        "BOS/EOS,*,*", "動詞,自立,*,*,五段・カ行,未然形,*", "動詞,自立,*,*,五段・カ行,基本形,*", "名詞,一般,*,*,*,未然形,*",
+        "その他", "その他", "その他",
+    ]
+    hide_unfinished(mut g.lexicon, features)
+    assert g.lexicon.list[0].flags == base.dic.NO_PREDICT
+    assert g.lexicon.list[1].flags == 0 && g.lexicon.list[2].flags == 0
+}
+
 test "kana surfaces need no stored surface" {
     let t = no_texts()
     t.dictionaries.push("かな\t3\t4\t1\tかな\nかな\t3\t4\t2\tカナ\nかな\t3\t4\t3\t仮名\nかな\t3\t4\t4\t𠮟な\n")

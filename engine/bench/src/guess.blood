@@ -1,0 +1,45 @@
+/// `guess <dictionary> <keys>...` prints the suggestions for typed keys.
+namespace bench.guess
+
+/// What the keys have become so far.
+pub struct Typed {
+    key: Vec<u8>
+    state: u8
+}
+
+pub fn type_keys(x: base.dic.Dic, d: [u8], keys: [u8]) -> Typed {
+    let t = Typed { key: [], state: 0 }
+    for k in keys {
+        let s = base.romaji.step(d, x.romaji, t.state, k)
+        let codes = s.codes
+        for _ in 0..s.count {
+            t.key.push(codes.to_u8())
+            codes >>= 8
+        }
+        t.state = s.next
+    }
+    t
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    for i in 1..args.len() {
+        let keys = std.bytes.of_str(args[i])
+        let t = type_keys(x, d, keys)
+        let out: Vec<u8> = []
+        let from = std.perf.now_ns()
+        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, 0, 12, mut out)
+        let took = std.perf.now_ns() - from
+        let line: Vec<u8> = []
+        let at: u64 = 4
+        for _ in 0..std.bytes.load_u32_le(out, 0) {
+            let c = conv.wire.read(out, at)
+            at = c.end
+            line.push_str(if c.flags & conv.wire.CORRECTED != 0 { " ?" } else { " " })
+            line.push_bytes(out.view_of()[c.text..c.text + c.text_len])
+        }
+        std.sys.Stdio.write_out("${args[i]} (${took / 1000} us):${line.into_str() ?? ""}\n")?
+    }
+}

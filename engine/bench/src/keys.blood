@@ -1,0 +1,84 @@
+/// `keys <dictionary> <records> <dictionary text>...` measures what a key press costs.
+///
+/// It makes up a history of that many records from the words of the dictionary, then types new text
+/// of the same kind: suggestions after every key, and conversions of longer and longer inputs.
+namespace bench.keys
+
+const VOCABULARY: u64 = 30000
+const RECENT: u64 = 256
+const TYPED: u64 = 3000
+
+fn vocabulary(words: Vec<bench.typo.Word>) -> bench.history.Vocabulary {
+    let v = bench.history.Vocabulary { reading: [], at: [0], surface: [], to: [0] }
+    for w in words {
+        v.reading.push_bytes(base.kana.encode(w.reading) ?? [])
+        v.at.push(v.reading.len())
+        v.surface.push_str(w.surface)
+        v.to.push(v.surface.len())
+    }
+    v
+}
+
+fn report(name: str, mut times: Vec<u64>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if times.is_empty() { return }
+    times.sort_u64()
+    let n = times.len()
+    std.sys.Stdio.write_out("$name: median ${times[n / 2] / 1000} us, 99% ${times[n * 99 / 100] / 1000} us, worst ${times[n - 1] / 1000} us, of $n\n")?
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    let records = (tools.source.number(std.bytes.of_str(args[1])) ?? 0).to_u64()
+    let texts: Vec<str> = []
+    for i in 2..args.len() { texts.push(std.sys.Fs.read_text(args[i])?) }
+    let v = vocabulary(bench.typo.common(x, d, texts, VOCABULARY))
+
+    let h = bench.history.History.new(3, 1_600_000_000)
+    h.add(v, records)
+    let main: Vec<u8> = if records == 0 { [] } else { hist.build.build([], h.rows.view_of()) ?? [] }
+    let from = h.rows.len()
+    h.add(v, if records == 0 { 0 } else { RECENT })
+    let recent: Vec<u8> = if records == 0 { [] } else { hist.build.build([], h.rows.view_of()[from..]) ?? [] }
+    std.sys.Stdio.write_out("$records records, index of ${main.len()} bytes\n")?
+
+    // What is typed now goes on in the same way.
+    let next = h.rows.len()
+    h.add(v, TYPED)
+    let rows = h.rows.view_of()
+    let p = conv.past.Past.new(h.time)
+    let taps: Vec<u64> = []
+    let short: Vec<u64> = []
+    let long: Vec<u64> = []
+    let joined: Vec<u8> = []
+    let out: Vec<u8> = []
+    let at = next
+    while at < rows.len() {
+        let r = hist.record.row(rows, at)
+        at += r.len
+        let key = rows[r.readings..r.surfaces]
+        let keys = bench.typo.spell(x, d, key, false)
+        for n in 1..keys.len() + 1 {
+            let t = bench.guess.type_keys(x, d, keys.view_of()[0..n])
+            out.clear()
+            let start = std.perf.now_ns()
+            pred.predict.run(x, d, main, recent, p, t.key, t.state, keys.view_of()[0..n], 0, 9, mut out)
+            taps.push(std.perf.now_ns() - start)
+        }
+        joined.push_bytes(key)
+        if joined.len() >= 60 {
+            for size in [20u64, 60] {
+                out.clear()
+                let start = std.perf.now_ns()
+                conv.convert.run(x, d, main, recent, p, joined.view_of()[0..size], [], 0, 200, mut out)
+                let took = std.perf.now_ns() - start
+                if size == 20 { short.push(took) } else { long.push(took) }
+            }
+            joined.clear()
+        }
+    }
+    report("suggestions after a key", mut taps)?
+    report("conversion of 20 kana", mut short)?
+    report("conversion of 60 kana", mut long)?
+}

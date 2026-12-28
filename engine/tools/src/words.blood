@@ -295,6 +295,9 @@ priv fn add_corrections(mut x: Lexicon, mut f: Found, mut tally: Tally, rows: Ve
             continue
         }
         if f.has(x, key, r.surface) {
+            for i in f.of(r.surface) {
+                if x.key(i) == key.view_of() { x.list[i].flags = x.list[i].flags | base.dic.CORRECTED }
+            }
             tally.corrections_known += 1
             continue
         }
@@ -365,6 +368,29 @@ priv fn mark_no_predict(mut x: Lexicon, f: Found, surfaces: Vec<str>) {
         for i in f.of(s) {
             x.list[i].flags = x.list[i].flags | base.dic.NO_PREDICT
         }
+    }
+}
+
+/// Verb and adjective forms that are nothing without what follows, such as 書か, 書い and 書け(ば).
+const UNFINISHED: [str; 13] = [
+    "仮定形", "仮定縮約１", "仮定縮約２", "未然形", "未然ウ接続", "未然ヌ接続", "未然レル接続", "未然特殊",
+    "連用タ接続", "連用ゴザイ接続", "体言接続特殊", "体言接続特殊２", "ガル接続",
+]
+
+/// Hides words from predictions that end in an unfinished form. `features` has a name for each id.
+pub fn hide_unfinished(mut x: Lexicon, features: Vec<str>) {
+    let hidden: Vec<bool> = []
+    for f in features {
+        let fields = f.split(",")
+        let inflects = fields[0] == "動詞" || fields[0] == "形容詞" || fields[0] == "助動詞"
+        let hide = false
+        if inflects && fields.len() > 5 {
+            for name in UNFINISHED { hide = hide || fields[5] == name }
+        }
+        hidden.push(hide)
+    }
+    for i in 0..x.list.len() {
+        if hidden[x.list[i].rid.to_u64()] { x.list[i].flags = x.list[i].flags | base.dic.NO_PREDICT }
     }
 }
 

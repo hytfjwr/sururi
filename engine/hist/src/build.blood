@@ -2,7 +2,8 @@
 ///
 /// What a record adds, with weight in brackets:
 /// - each segment as an entry, flag SEGMENT [1 if it is the only one, else 0.5]; the only segment
-///   of a record also gets PHRASE
+///   of a record also gets PHRASE, and in a DIRECT record it gets only that: nobody chose how to
+///   write it, so it must not count as a choice in a later conversion
 /// - the content word of a segment that is longer than it, flag CONTENT [0.5]
 /// - with 2 or more segments the whole record as one entry, flag PHRASE [1], unless its reading is
 ///   over 100 codes
@@ -213,7 +214,8 @@ fn gather(rows: [u8], records: u64) -> Gathered {
             ids[k] = NONE
             if s.surface_len <= MAX_SURFACE {
                 let only = r.count == 1
-                let flags = if only { hist.index.SEGMENT | hist.index.PHRASE } else { hist.index.SEGMENT }
+                let chosen = r.flags & hist.record.DIRECT == 0
+                let flags = if !only { hist.index.SEGMENT } else if chosen { hist.index.SEGMENT | hist.index.PHRASE } else { hist.index.PHRASE }
                 ids[k] = note(rows, mut g, New {
                     uses: Use { sum: 0.0, last: 0 },
                     reading: reading.to_u32(),

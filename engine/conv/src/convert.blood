@@ -1,51 +1,120 @@
 /// Kana to kanji conversion.
 namespace conv.convert
 
-/// `focus` for a list of every phrase.
-pub const ALL: u64 = 0xFFFFFFFF
+/// How recently a whole input must have been written to be cut the same way: 2^3 half-lives.
+const RECALL: f32 = -3.0
+
+/// A reading cut into phrases.
+pub struct Cut {
+    lattice: conv.lattice.Lattice
+    path: Vec<u32>
+    phrases: Vec<conv.phrase.Phrase>
+    /// The way the person wrote the whole reading before, if they did.
+    same: Option<conv.past.Old>
+}
+
+/// Cuts `key`, which has 1 to `conv.lattice.MAX_KEY` codes, into phrases.
+///
+/// `fixed` holds the lengths of the first phrases if the person has set them. `before` is the right
+/// id of the word that was committed just before, or 0.
+pub fn cut(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], fixed: [u8], before: u16,
+) -> Cut {
+    let lens = fixed.to_vec()
+    let same = if fixed.is_empty() { recall(main, recent, p, key) } else { Option<conv.past.Old>.None }
+    if same is .Some(o) {
+        let e = o.entry(main, recent)
+        let home = o.home(main, recent)
+        for i in 0..e.segment_count { lens.push(home[e.segments + i * 4]) }
+    }
+    let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), lens), before)
+    let path = l.best_path()
+    let phrases = conv.phrase.split(x, d, l, path, lens)
+    Cut { lattice: l, path, phrases, same }
+}
+
+/// The strongest entry for the whole key that has several phrases.
+fn recall(main: [u8], recent: [u8], p: conv.past.Past, key: [u8]) -> Option<conv.past.Old> {
+    let olds: Vec<conv.past.Old> = []
+    p.exact(main, recent, key, hist.index.PHRASE, mut olds)
+    let best: Option<conv.past.Old> = .None
+    let strength = RECALL
+    for o in olds {
+        if o.strength > strength && o.entry(main, recent).segment_count > 1 {
+            strength = o.strength
+            best = .Some(o)
+        }
+    }
+    best
+}
+
+/// The ways to write each phrase, up to `limit`, best first.
+///
+/// `p` must know the phrase in front of the input, if there is one.
+pub fn write(
+    c: Cut, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], limit: u64,
+) -> Vec<conv.nbest.Cands> {
+    let out: Vec<conv.nbest.Cands> = []
+    let past = p
+    let at: u64 = 0
+    for i in 0..c.phrases.len() {
+        let f = c.phrases[i]
+        let here = key[f.start..f.end]
+        let cands = conv.nbest.Cands.new()
+        conv.nbest.list(x, d, c.lattice, key, c.path, f, limit, mut cands)
+        if limit > 1 { conv.extra.add(x, d, here, limit, mut cands) }
+        cands.as_typed_first()
+        if c.same is .Some(o) {
+            let e = o.entry(main, recent)
+            let len = o.home(main, recent)[e.segments + i * 4 + 2].to_u64()
+            conv.learn.apply(main, recent, past, here, o.text(main, recent)[at..at + len], mut cands)
+            at += len
+        } else {
+            conv.learn.apply(main, recent, past, here, [], mut cands)
+        }
+        past.follow(main, recent, here, cands.text_of(0))
+        out.push(cands)
+    }
+    out
+}
 
 /// Converts `key` and appends the result to `out`:
 /// the number of phrases (`u32`), and for each phrase where it starts and how long it is in codes
 /// (`u16` each), the number of its candidates and their size in bytes (`u32` each), and the
 /// candidates as in `conv.wire`.
-///
-/// `fixed` holds the lengths of the first phrases if the person has set them. The phrase number
-/// `focus` gets up to `limit` candidates and the others get one. `before` is the right id of the
-/// word that was committed just before, or 0.
 pub fn run(
-    x: base.dic.Dic, d: [u8], key: [u8], fixed: [u8], before: u16, focus: u64, limit: u64, mut out: Vec<u8>,
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past,
+    key: [u8], fixed: [u8], before: u16, limit: u64, mut out: Vec<u8>,
 ) {
-    if key.is_empty() || key.len() > conv.lattice.MAX_KEY {
+    if key.is_empty() || key.len() > conv.lattice.MAX_KEY || limit == 0 {
         out.push_u32_le(0)
         return
     }
-    let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), fixed), before)
-    let path = l.best_path()
-    let phrases = conv.phrase.split(x, d, l, path, fixed)
-    out.push_u32_le(phrases.len().to_u32())
-    for i in 0..phrases.len() {
-        let p = phrases[i]
-        let here = key[p.start..p.end]
-        let cands = conv.nbest.Cands.new()
-        let most = if focus == ALL || focus == i { limit } else { 1 }
-        conv.nbest.list(x, d, l, key, path, p, most, mut cands)
-        if most > 1 {
-            conv.extra.add(x, d, here, most, mut cands)
-        }
-        out.push_u16_le(p.start.to_u16())
-        out.push_u16_le(here.len().to_u16())
-        out.push_u32_le(cands.list.len().to_u32())
+    let c = cut(x, d, main, recent, p, key, fixed, before)
+    let lists = write(c, x, d, main, recent, p, key, limit)
+    out.push_u32_le(lists.len().to_u32())
+    for i in 0..lists.len() {
+        let f = c.phrases[i]
+        out.push_u16_le(f.start.to_u16())
+        out.push_u16_le((f.end - f.start).to_u16())
+        out.push_u32_le(lists[i].list.len().to_u32())
         let at = out.len()
         out.push_u32_le(0)
-        for j in 0..cands.list.len() {
-            let c = cands.list[j]
-            let flags = if c.flags & base.dic.CORRECTED != 0 { conv.wire.CORRECTED } else { 0 }
-            let part = conv.wire.Part {
-                key: here.len().to_u8(), key_head: c.key_head.to_u8(), text: c.len.to_u16(), head: c.head.to_u16(),
-            }
-            conv.wire.push(mut out, flags, c.rid, [part], here, cands.text_of(j))
+        for j in 0..lists[i].list.len() {
+            let v = lists[i].list[j]
+            conv.wire.push(mut out, flags_of(v), v.rid, [part_of(v, f.end - f.start)], key[f.start..f.end], lists[i].text_of(j))
         }
-        let size = out.len() - at - 4
-        out.put_u32_le(at, size.to_u32())
+        out.put_u32_le(at, (out.len() - at - 4).to_u32())
     }
+}
+
+/// The flags of a candidate as in `conv.wire`.
+pub fn flags_of(c: conv.nbest.Cand) -> u8 {
+    let corrected = if c.flags & base.dic.CORRECTED != 0 { conv.wire.CORRECTED } else { 0 }
+    corrected | if c.flags & conv.nbest.USED != 0 { conv.wire.USED } else { 0 }
+}
+
+/// The lengths of a candidate for a phrase of `len` codes.
+pub fn part_of(c: conv.nbest.Cand, len: u64) -> conv.wire.Part {
+    conv.wire.Part { key: len.to_u8(), key_head: c.key_head.to_u8(), text: c.len.to_u16(), head: c.head.to_u16() }
 }

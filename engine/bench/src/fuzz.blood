@@ -1,0 +1,35 @@
+/// `fuzz <dictionary> <seed> <count>` converts and predicts random input. It ends early only when
+/// something traps.
+namespace bench.fuzz
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    let rng = bench.typo.Rng { state: (tools.source.number(std.bytes.of_str(args[1])) ?? 1).to_u64() }
+    let count = (tools.source.number(std.bytes.of_str(args[2])) ?? 1000).to_u64()
+    let show = args.len() > 3
+    for _ in 0..count {
+        let keys: Vec<u8> = []
+        let n = 1 + rng.below(30)
+        // Mostly letters that make kana, sometimes anything that can be typed.
+        let wild = rng.below(4) == 0
+        for _ in 0..n {
+            keys.push(if wild { (0x20 + rng.below(95)).to_u8() } else { b"aiueokstnhmyrwgzdbpaiueonn-,."[rng.below(29)] })
+        }
+        if show { std.sys.Stdio.write_out("${tools.source.owned(keys)}\n")? }
+        let t = bench.guess.type_keys(x, d, keys)
+        let out: Vec<u8> = []
+        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, rng.below(x.ids).to_u16(), 9, mut out)
+        out.clear()
+        let fixed: Vec<u8> = []
+        let left = t.key.len()
+        while left > 0 && rng.below(3) > 0 {
+            let len = 1 + rng.below(left)
+            fixed.push(len.to_u8())
+            left -= len
+        }
+        conv.convert.run(x, d, [], [], conv.past.Past.new(0), t.key, fixed, rng.below(x.ids).to_u16(), 200, mut out)
+    }
+    std.sys.Stdio.write_out("$count inputs, no trap\n")?
+}
