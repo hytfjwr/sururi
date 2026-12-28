@@ -20,10 +20,12 @@ cask "sururi" do
 
   uninstall quit: "io.github.hytfjwr.inputmethod.Sururi"
 
-  # The history, and the key to it.
+  # The history, and the keys to it. Each call deletes one, until there is none.
   zap script: {
-        executable:   "/usr/bin/security",
-        args:         ["delete-generic-password", "-s", "io.github.hytfjwr.inputmethod.Sururi"],
+        executable:   "/bin/sh",
+        args:         [
+          "-c", "while security delete-generic-password -s io.github.hytfjwr.inputmethod.Sururi; do :; done"
+        ],
         must_succeed: false,
       },
       trash:  "~/Library/Containers/io.github.hytfjwr.inputmethod.Sururi"
