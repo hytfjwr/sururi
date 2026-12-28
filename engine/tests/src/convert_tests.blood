@@ -48,6 +48,17 @@ test "a number stays with its counter" {
     assert lines.len() == 1 && lines[0].starts_with("2026年 ")
 }
 
+test "text in ASCII is one word" {
+    let d = tests.small.dic()?
+    for text in ["10:30", "100%", "Wi-Fi", "03-1234", "5kg", "!!"] {
+        let lines = convert(d, [], text, [])
+        // Its numbers get no other forms either.
+        assert lines.len() == 1 && lines[0] == "$text "
+    }
+    // The person may cut it all the same.
+    assert first(convert(d, [], "10:30", [3])) == "10:|30|"
+}
+
 test "what was chosen comes first the next time" {
     let d = tests.small.dic()?
     let w = hist.record.Writer.new()
@@ -85,6 +96,19 @@ test "a whole input is cut the way it was cut before" {
     assert first(convert(d, past, "きょうはてんき", [])) == "*京|*は転機|"
     // The person's own lengths go before that, and 京 is still what was chosen last.
     assert first(convert(d, past, "きょうはてんき", [4, 3])) == "京は|天気|"
+}
+
+test "a whole input that was one phrase before is one again" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "きょうはてんき", "今日は天気", "きょうはてんき", "今日は天気")
+    w.end(NOW - 100, 0)
+    assert first(convert(d, tests.small.index(w), "きょうはてんき", [])) == "*今日は天気|"
+    // Kana that were committed as they were typed were not cut by anyone.
+    let direct = hist.record.Writer.new()
+    tests.small.seg(mut direct, "きょうはてんき", "きょうはてんき", "きょうはてんき", "きょうはてんき")
+    direct.end(NOW - 100, hist.record.DIRECT)
+    assert first(convert(d, tests.small.index(direct), "きょうはてんき", [])) == "今日は|天気|"
 }
 
 test "a known mistake in reading is marked, and does not come first" {

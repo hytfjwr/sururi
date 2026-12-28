@@ -33,14 +33,16 @@ pub fn cut(
     Cut { lattice: l, path, phrases, same }
 }
 
-/// The strongest entry for the whole key that has several phrases.
+/// The strongest entry for the whole key whose phrases were chosen. Kana that were committed as
+/// they were typed say nothing about phrases.
 fn recall(main: [u8], recent: [u8], p: conv.past.Past, key: [u8]) -> Option<conv.past.Old> {
     let olds: Vec<conv.past.Old> = []
     p.exact(main, recent, key, hist.index.PHRASE, mut olds)
     let best: Option<conv.past.Old> = .None
     let strength = RECALL
     for o in olds {
-        if o.strength > strength && o.entry(main, recent).segment_count > 1 {
+        let e = o.entry(main, recent)
+        if o.strength > strength && (e.segment_count > 1 || e.flags & hist.index.SEGMENT != 0) {
             strength = o.strength
             best = .Some(o)
         }

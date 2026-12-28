@@ -97,9 +97,11 @@ pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) ->
         rights: Vec.with_capacity(128),
         epoch: 1,
     }
+    // The end of the ASCII text that `p` is in.
+    let ascii: u64 = 0
     for p in 0..n {
         l.first.push(l.nodes.len().to_u32())
-        if l.ends[p] == NONE { continue }
+        if l.ends[p] == NONE || (p < ascii && !walls[p]) { continue }
         k.enter(x, d, l, p)
         let limit = p + 1
         while limit < n && !walls[limit] {
@@ -113,8 +115,13 @@ pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) ->
             continue
         }
         l.add_words(x, d, key, p, limit, mut k)
+        ascii = ascii_end(key, p, limit)
+        if ascii > p {
+            l.add_ascii(x, d, key, p, ascii, mut k)
+            continue
+        }
         l.add_stretched(x, d, key, p, limit, mut k)
-        l.add_unknown(x, d, key, p, limit, mut k)
+        l.add(d, p, p + 1, x.unknown_id, x.unknown_id, base.dic.SAME_AS_READING, 0, UNKNOWN_COST, mut k)
     }
     l.first.push(l.nodes.len().to_u32())
     k.enter(x, d, l, n)
@@ -256,24 +263,28 @@ fn Lattice.add_stretched(
     }
 }
 
-/// Adds the text at `p` as it is, so that every reading can be cut somehow.
-fn Lattice.add_unknown(
-    mut l: Lattice, x: base.dic.Dic, d: [u8], key: [u8], p: u64, limit: u64, mut k: Links,
-) {
-    let same = base.dic.SAME_AS_READING
-    if base.kana.is_digit(key[p]) {
-        l.add(d, p, p + 1, x.number_id, x.number_id, same, 0, NUMBER_COST, mut k)
-        return
-    }
-    l.add(d, p, p + 1, x.unknown_id, x.unknown_id, same, 0, UNKNOWN_COST, mut k)
-    if !base.kana.is_alpha(key[p]) { return }
-    let end = p + 1
-    while end < limit && base.kana.is_alpha(key[end]) {
+/// The end of the ASCII text at `p`, or `p` if it is a single symbol, which the dictionary knows.
+fn ascii_end(key: [u8], p: u64, limit: u64) -> u64 {
+    let end = p
+    let word = false
+    while end < limit && key[end] > ' ' && key[end] < 0x7F {
+        word = word || base.kana.is_digit(key[end]) || base.kana.is_alpha(key[end])
         end += 1
     }
-    if end > p + 1 {
-        l.add(d, p, end, x.unknown_id, x.unknown_id, same, 0, UNKNOWN_COST / 2, mut k)
+    if word || end > p + 1 { end } else { p }
+}
+
+/// Adds a number or a word in ASCII, such as 10:30, 100% and Wi-Fi, as one word.
+fn Lattice.add_ascii(mut l: Lattice, x: base.dic.Dic, d: [u8], key: [u8], p: u64, end: u64, mut k: Links) {
+    let cost: i32 = 0
+    let letters = false
+    for i in p..end {
+        if base.kana.is_alpha(key[i]) { letters = true } else { cost += NUMBER_COST }
     }
+    if letters { cost += UNKNOWN_COST / 2 }
+    let lid = if base.kana.is_digit(key[p]) { x.number_id } else { x.unknown_id }
+    let rid = if base.kana.is_digit(key[end - 1]) { x.number_id } else { x.unknown_id }
+    l.add(d, p, end, lid, rid, base.dic.SAME_AS_READING, 0, cost, mut k)
 }
 
 /// The cost of the cheapest way to get to the place `p`.

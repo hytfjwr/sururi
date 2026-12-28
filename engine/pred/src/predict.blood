@@ -275,12 +275,22 @@ pub fn run(
 
     sheet.as_typed_first()
     let fixed = correct(x, d, main, recent, p, v, starts, key, whole, typed, cheapest + SLACK, mut sheet)
-    write(sheet, fixed, limit, at, mut out)
+    // With a letter stuck behind a kana, as in ありがtぷ, the input makes no sense as it is.
+    let skip = if fixed > 0 && has_stray_letter(key) { sheet.lines.len() - fixed } else { 0 }
+    write(sheet, skip, fixed, limit, at, mut out)
+}
+
+fn has_stray_letter(key: [u8]) -> bool {
+    for i in 1..key.len() {
+        if key[i] >= 'a' && key[i] <= 'z' && base.kana.is_kana(key[i - 1]) { return true }
+    }
+    false
 }
 
 /// Puts the corrections, which are the last `fixed` lines, behind the first of the others.
-fn write(s: Sheet, fixed: u64, limit: u64, at: u64, mut out: Vec<u8>) {
-    let n = s.lines.len()
+/// Leaves out the first `skip` lines.
+fn write(s: Sheet, skip: u64, fixed: u64, limit: u64, at: u64, mut out: Vec<u8>) {
+    let n = s.lines.len() - skip
     let plain = n - fixed
     let count = if n < limit { n } else { limit }
     for i in 0..count {
@@ -288,7 +298,7 @@ fn write(s: Sheet, fixed: u64, limit: u64, at: u64, mut out: Vec<u8>) {
             else if plain == 0 { i }
             else if i <= fixed { plain + i - 1 }
             else { i - fixed }
-        let v = s.lines[from]
+        let v = s.lines[skip + from]
         conv.wire.push(mut out, v.flags, v.rid, v.parts, v.key, v.text)
     }
     out.put_u32_le(at, count.to_u32())

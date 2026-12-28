@@ -43,6 +43,19 @@ test "one mistake of each kind is recognized" {
     assert suggest(d, [], "watasihatoukyuo").contains("?私は東京 ")
 }
 
+test "input that makes no sense as it is leaves only the corrections" {
+    let d = tests.small.dic()?
+    assert suggest(d, [], "arigatpu").starts_with("?ありがとう ")
+}
+
+test "digits are not mistakes" {
+    let d = tests.small.dic()?
+    let s = suggest(d, [], "2026nen")
+    assert s.starts_with("2026年 ") && !s.contains("?")
+    // A single one among letters is.
+    assert suggest(d, [], "ar8gatou").contains("?ありがとう ")
+}
+
 test "correct input has no corrections in front" {
     let d = tests.small.dic()?
     for keys in ["arigatou", "toukyou", "kyou", "tenki", "watasiha"] {

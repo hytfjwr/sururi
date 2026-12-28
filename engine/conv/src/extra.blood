@@ -43,6 +43,8 @@ fn add_numbers(x: base.dic.Dic, d: [u8], key: [u8], mut out: conv.nbest.Cands) {
         i += 1
         let text = out.text_of(i - 1).to_vec()
         let .Some(n) = conv.number.read(text) else { continue }
+        // Not the numbers in 10:30, 100% and 5kg.
+        if n.len < text.len() && text[n.len] < 0x80 { continue }
         let number = x.pos(d, c.lid) & (base.dic.POS_NUMBER | base.dic.POS_KANJI_NUMBER) != 0
         if !number && !is_counted(x, d, key, text[n.len..]) { continue }
         let at = i

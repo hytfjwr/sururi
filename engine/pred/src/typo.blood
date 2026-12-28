@@ -79,6 +79,8 @@ fn neighbours(key: u8) -> str {
     }
 }
 
+fn is_digit(key: u8) -> bool { key >= '0' && key <= '9' }
+
 /// Whether the letter `b` is next to the key `a`.
 fn touches(a: u8, b: u8) -> bool {
     std.bytes.of_str(neighbours(a)).contains(b)
@@ -140,10 +142,14 @@ pub fn guesses(x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], keys: [u8], m
         let key = keys[i]
         let at = i.to_u8()
         let after = if i > 0 { keys[i - 1] } else { 0 }
-        if i + 1 < n && keys[i + 1] != key {
-            follow(x, d, main, recent, keys, w, Fix { at, drop: 2, count: 2, keys: [keys[i + 1], key] }, SWAPPED + first, mut out)
+        // A digit is meant, unless it is a single one among letters.
+        let digit = is_digit(key)
+        let next = if i + 1 < n { keys[i + 1] } else { 0 }
+        if next != 0 && next != key && !digit && !is_digit(next) {
+            follow(x, d, main, recent, keys, w, Fix { at, drop: 2, count: 2, keys: [next, key] }, SWAPPED + first, mut out)
         }
-        for c in std.bytes.of_str(neighbours(key)) {
+        let number = digit && (after == 0 || is_digit(after) || next == 0 || is_digit(next))
+        for c in std.bytes.of_str(if number { "" } else { neighbours(key) }) {
             follow(x, d, main, recent, keys, w, Fix { at, drop: 1, count: 1, keys: [c, 0] }, NEAR + first, mut out)
         }
         for c in LETTERS {
@@ -155,8 +161,7 @@ pub fn guesses(x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], keys: [u8], m
         if key == 'n' || key == 'y' || key == 'a' || key == 'i' || key == 'u' || key == 'e' || key == 'o' {
             follow(x, d, main, recent, keys, w, Fix { at, drop: 0, count: 2, keys: ['n', 'n'] }, NO_N + first, mut out)
         }
-        if key != after {
-            let next = if i + 1 < n { keys[i + 1] } else { 0 }
+        if key != after && !digit {
             let cost = if key == next { DOUBLED } else if touches(key, after) || touches(key, next) { EXTRA } else { FAR_EXTRA }
             let last = if i + 1 == n { LAST } else { 0 }
             follow(x, d, main, recent, keys, w, Fix { at, drop: 1, count: 0, keys: [0, 0] }, cost + first + last, mut out)
