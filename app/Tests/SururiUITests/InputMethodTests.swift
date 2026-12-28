@@ -4,12 +4,14 @@ import SururiStore
 import Testing
 @testable import SururiUI
 
+/// Waits for something that takes its time, however busy the computer is.
+@MainActor
+func wait(until isDone: () -> Bool) async throws {
+    for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
+}
+
 @MainActor
 @Suite struct InputMethodTests {
-    private func wait(until isDone: () -> Bool) async throws {
-        for _ in 0..<400 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
-    }
-
     @Test func theMenuSaysWhyNothingIsRecorded() {
         let desk = Desk()
         func titles() -> [String] { desk.typing.menu().items.filter { !$0.isSeparatorItem }.map(\.title) }

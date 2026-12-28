@@ -144,7 +144,7 @@ test "nothing and too much give no phrase" {
 
 test "English words in a sentence" {
     let d = tests.small.dic()?
-    assert first(convert(d, [], "このげんごはRustでかいて", [])) == "この|言語は|Rustで|書いて|"
+    assert first(convert(d, [], "このあぷりけーしょんはRustでかいて", [])) == "この|アプリケーションは|Rustで|書いて|"
     let lines = convert(d, [], "rustで", [])
     assert lines.len() == 1 && lines[0].starts_with("Rustで rustで ") && lines[0].contains(" RUSTで ")
     // Another spelling of the same keys comes from the dictionary.

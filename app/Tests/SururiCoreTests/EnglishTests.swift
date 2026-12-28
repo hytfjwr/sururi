@@ -15,7 +15,7 @@ import Testing
     }
 
     @Test(arguments: [
-        ("konogengoharustdekaite", "このげんごはRustでかいて"), ("githubnipushsita", "GitHubにpushした"),
+        ("konoapurike-syonharustdekaite", "このあぷりけーしょんはRustでかいて"), ("githubnipushsita", "GitHubにpushした"),
         ("slackderenrakusuru", "Slackでれんらくする"), ("kyouhaapigaii", "きょうはAPIがいい"),
         ("zoomnourl", "ZoomのURL"), ("pdfwosouhu", "PDFをそうふ"), ("typescriptto", "TypeScriptと"),
         ("example.comni", "example.comに"), ("src/main.rswo", "src/main.rsを"), ("v1.2.3wo", "v1.2.3を"),
@@ -45,11 +45,11 @@ import Testing
 
     @Test func aSentenceIsConverted() {
         let t = Typist()
-        t.type("konogengoharustdekaite<space>")
-        #expect(t.segments == ["この", "言語は", "Rustで", "書いて"])
+        t.type("konoapurike-syonharustdekaite<space>")
+        #expect(t.segments == ["この", "アプリケーションは", "Rustで", "書いて"])
         t.type("<enter>")
-        #expect(t.committed == "この言語はRustで書いて")
-        #expect(Record.read(t.rows)[0].segments.map(\.reading) == ["この", "げんごは", "rustで", "かいて"])
+        #expect(t.committed == "このアプリケーションはRustで書いて")
+        #expect(Record.read(t.rows)[0].segments.map(\.reading) == ["この", "あぷりけーしょんは", "rustで", "かいて"])
     }
 
     @Test func otherWaysToWriteAWord() {

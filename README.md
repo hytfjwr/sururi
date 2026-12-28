@@ -5,7 +5,7 @@ Mac 専用の日本語入力です。
 
 *Sururi is a small and fast Japanese input method for macOS.*
 
-- **全角と半角を切り替えずに打てる。** `konogengoharustdekaite` と打てば「この言語はRustで書いて」になります。
+- **全角と半角を切り替えずに打てる。** `konoapurike-syonharustdekaite` と打てば「このアプリケーションはRustで書いて」になります。
 - **打っている途中から候補が出る。** よく使う言い回しほど先に出ます。
 - **打ち間違いを直した候補も出る。** `arigaotu` と打っても「ありがとう」を選べます。
 - **確定した文をあとから探せる。** 日時付きで残し、専用の窓で探して貼り付けられます。

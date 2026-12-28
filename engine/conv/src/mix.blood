@@ -1,6 +1,7 @@
 /// Tells the English words among romaji.
 ///
-/// Both are typed on the same keys, so konogengoharustdekaite holds この言語は, Rust and で書いて.
+/// Both are typed on the same keys, so konoapurike-syonharustdekaite holds このアプリケーションは,
+/// Rust and で書いて.
 /// A lattice like that of the conversion lies over the keys. Its Japanese words follow the kana that
 /// the keys make from where a word starts, its English words follow the keys themselves, and the
 /// cheapest way through tells which is which.

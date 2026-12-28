@@ -383,7 +383,7 @@ private final class Search {
         search.store.queue.suspend()
         search.window.open()
         #expect(search.model.message == nil)
-        try await Task.sleep(for: .milliseconds(600))
+        try await wait { search.model.message != nil }
         #expect(search.model.message == .loading && search.window.view.message == "読み込み中")
         search.store.queue.resume()
         await search.settle()

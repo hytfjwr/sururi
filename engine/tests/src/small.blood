@@ -17,7 +17,7 @@ const WORDS: str = "きょう\t1\t1\t3000\t今日\nきょう\t1\t1\t4500\t京\n�
 ありがとう\t1\t1\t3000\tありがとう\nありがとう\t1\t1\t5000\t有難う\nとうきょう\t1\t1\t3000\t東京\nとうきょうえき\t1\t1\t4500\t東京駅\n
 とうだい\t1\t1\t4800\t東大\nいく\t7\t7\t3000\t行く\nふんいき\t1\t1\t4000\t雰囲気\nわたし\t1\t1\t2500\t私\n
 こんにちは\t1\t1\t3000\tこんにちは\nほん\t6\t6\t2500\t本\nねん\t6\t6\t2500\t年\nほん\t1\t1\t3500\t本\n
-ので\t3\t3\t300\tので\nで\t3\t3\t500\tで\nでも\t8\t8\t500\tでも\nです\t3\t3\t500\tです\nこの\t8\t8\t2500\tこの\nげんご\t1\t1\t3500\t言語\n
+ので\t3\t3\t300\tので\nで\t3\t3\t500\tで\nでも\t8\t8\t500\tでも\nです\t3\t3\t500\tです\nこの\t8\t8\t2500\tこの\nあぷりけーしょん\t1\t1\t3500\tアプリケーション\n
 かいて\t7\t7\t3000\t書いて\n、\t2\t2\t500\t、\n。\t2\t2\t500\t。\nこれ\t1\t1\t2500\tこれ\nさいしん\t1\t1\t3500\t最新\n
 き\t1\t1\t4500\t木\nよう\t1\t1\t5000\t用\nあり\t1\t1\t5000\tアリ\nてん\t1\t1\t4500\t点\n"
 
@@ -41,10 +41,10 @@ const ENGLISH: str = "Rust\t1\nGitHub\t1\nnode\t3\ndemo\t2\nWi-Fi\t1\twifi\nAPI\
 
 /// Romaji for plain syllables, small っ and ん.
 fn romaji() -> str {
-    let out = "a\tあ\ni\tい\nu\tう\ne\tえ\no\tお\nn\tん\nnn\tん\nkyo\tきょ\nkya\tきゃ\n-\tー\n,\t、\n.\t。\n/\t・\n"
+    let out = "a\tあ\ni\tい\nu\tう\ne\tえ\no\tお\nn\tん\nnn\tん\nkyo\tきょ\nkya\tきゃ\nsyo\tしょ\n-\tー\n,\t、\n.\t。\n/\t・\n"
     let rows = [
         ("k", "かきくけこ"), ("s", "さしすせそ"), ("t", "たちつてと"), ("n", "なにぬねの"), ("h", "はひふへほ"),
-        ("m", "まみむめも"), ("r", "らりるれろ"), ("g", "がぎぐげご"), ("d", "だぢづでど"), ("w", "わうぃうぇを"),
+        ("m", "まみむめも"), ("r", "らりるれろ"), ("g", "がぎぐげご"), ("d", "だぢづでど"), ("p", "ぱぴぷぺぽ"), ("w", "わうぃうぇを"),
         ("y", "やいゆいぇよ"),
     ]
     let vowels = "aiueo"

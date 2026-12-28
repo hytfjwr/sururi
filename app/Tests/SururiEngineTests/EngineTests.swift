@@ -54,7 +54,7 @@ let dictionary = try! DictionaryFile(
     }
 
     @Test func englishWords() throws {
-        #expect(show(try split("konogengoharustdekaite", [.english])) == "このげんごは[Rustでかいて")
+        #expect(show(try split("konoapurike-syonharustdekaite", [.english])) == "このあぷりけーしょんは[Rustでかいて")
         #expect(show(try split("rustk", [.english])) == "[Rustk~")
         #expect(show(try split("rustk", [.english, .ended])) == "[rust[k")
         #expect(show(try split("kyo", [.english], cursor: 2)) == "ky~お")

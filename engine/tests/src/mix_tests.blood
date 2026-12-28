@@ -62,7 +62,7 @@ fn ended(d: [u8], keys: str) -> str { show(split_with(d, [], typed(keys, true, t
 
 test "English words are told from the romaji around them" {
     let d = tests.small.dic()?
-    assert split(d, "konogengoharustdekaite") == "このげんごは[Rust]でかいて"
+    assert split(d, "konoapurike-syonharustdekaite") == "このあぷりけーしょんは[Rust]でかいて"
     assert split(d, "korehatestdesu") == "これは[test]です"
     assert split(d, "githubni") == "[GitHub]に"
     // No Japanese word holds these keys.
@@ -175,7 +175,7 @@ test "an English word that kana could stand for" {
     assert split(d, "node") == "ので" && other(d, "node") == "[node]"
     assert other(d, "demo") == "[demo]" && other(d, "demoha") == "[demo]は"
     // Not in the middle, not with another word behind it, and not when it is no word.
-    assert other(d, "nonode") == "" && other(d, "demodemo") == "" && other(d, "konogengo") == "" && other(d, "") == ""
+    assert other(d, "nonode") == "" && other(d, "demodemo") == "" && other(d, "konotenki") == "" && other(d, "") == ""
     assert other(d, "demokaite") == "" && other(d, "rokku") == ""
 }
 
