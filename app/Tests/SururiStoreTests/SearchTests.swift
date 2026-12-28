@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+@testable import SururiStore
+
+@Suite struct SearchTests {
+    private func record(_ i: Int, _ reading: String, _ text: String) -> Entry {
+        Entry(reading: reading, text: text, time: baseTime + UInt32(i))
+    }
+
+    private func filled() async -> Place {
+        let place = Place()
+        await add(
+            [
+                record(0, "かいぎのしりょう", "会議の資料"),
+                record(1, "らーめんをたべた", "ラーメンを食べた"),
+                record(2, "えーぴーあい", "Swift API"),
+                record(3, "きょうはてんき", "今日は天気"),
+                record(4, "かいだんをのぼる", "階段を上る"),
+                record(5, "ほんをよむ", "本を読む"),
+            ], to: place.store())
+        return place
+    }
+
+    @Test(arguments: [
+        ("会議", [0]), ("かいぎ", [0]), ("カイギ", [0]), ("kaigi", [0]), ("KAIGI", [0]), ("kaig", [4, 0]),
+        ("ka", [4, 0]), ("ら-めん", [Int]()), ("ra-men", [1]), ("ラーメン", [1]), ("らーめん", [1]), ("hon", [5]),
+        ("swift", [2]), ("SWIFT", [2]), ("api", [2]), ("会議 資料", [0]), ("会議　しりょう", [0]), ("会議 天気", []),
+        ("てんき 今日", [3]), ("", [5, 4, 3, 2, 1, 0]), ("   ", [5, 4, 3, 2, 1, 0]), ("zzz", []), ("q", []),
+    ])
+    func terms(_ text: String, _ expected: [Int]) async throws {
+        let place = await filled()
+        defer { place.remove() }
+        let found = try await find(text, in: place.store())
+        #expect(found.map { Int($0.time - baseTime) } == expected)
+    }
+
+    @Test func longTerms() {
+        let kana = SearchQuery(String(repeating: "か", count: 400), dictionary: dictionary).bytes
+        // 85 characters of 3 bytes in the text, 255 codes in the reading.
+        #expect(kana.count == 3 + 255 + 3 + 255)
+        #expect(SearchQuery(String(repeating: "会", count: 200), dictionary: dictionary).bytes.count == 3 + 255)
+        #expect(SearchQuery("", dictionary: dictionary).bytes.isEmpty)
+    }
+
+    @Test func newestFirstAcrossBlocksAndJournal() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let entries = (0..<3000).map { entry($0, padding: 55) }
+        let store = place.store()
+        await add(entries, to: store)
+        #expect(try place.frames().count > 5)
+
+        let meetings = entries.enumerated().filter { $0.offset % words.count == 0 }.map(\.element.text)
+        for query in ["会議", "かいぎ"] {
+            let found = try await find(query, in: store)
+            #expect(found.map(\.text) == meetings.reversed())
+        }
+        for limit in [0, 1, 7, meetings.count - 1, meetings.count, meetings.count + 1] {
+            let result = try await store.search(SearchQuery("会議", dictionary: dictionary), limit: limit)
+            #expect(result.sentences.map(\.text) == meetings.reversed().prefix(limit).map { $0 })
+            #expect(result.isComplete == (limit >= meetings.count))
+        }
+        #expect(try await find(entries[1].text, in: store).map(\.text) == [entries[1].text])
+        #expect(try await find("散歩会議", in: store).isEmpty)
+    }
+
+    @Test func aCancelledSearchStops() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add((0..<2000).map { entry($0, padding: 55) }, to: store)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.search(SearchQuery("見つからない", dictionary: dictionary), limit: 1)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+}

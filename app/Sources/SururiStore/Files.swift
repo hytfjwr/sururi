@@ -1,0 +1,94 @@
+import Foundation
+
+/// Why the store could not do what it was asked.
+public enum StoreError: Error, Equatable {
+    /// The history on disk cannot be opened. Only `deleteAll` helps.
+    case unreadable
+    /// Something went wrong that says nothing about the files, or a system call failed.
+    case failed
+}
+
+/// An open file that is closed when it is let go.
+final class File {
+    private let descriptor: Int32
+
+    /// Opens for appending, creating the file for its owner alone. `truncate` empties it first.
+    init(_ url: URL, truncate: Bool = false) throws {
+        descriptor = open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | (truncate ? O_TRUNC : 0), 0o600)
+        guard descriptor >= 0 else { throw StoreError.failed }
+        guard fchmod(descriptor, 0o600) == 0 else {
+            close(descriptor)
+            throw StoreError.failed
+        }
+    }
+
+    deinit { close(descriptor) }
+
+    func write(_ bytes: [UInt8]) throws {
+        try bytes.withUnsafeBytes { buffer in
+            var at = 0
+            while at < buffer.count {
+                guard let base = buffer.baseAddress else { return }
+                let n = Darwin.write(descriptor, base + at, buffer.count - at)
+                if n < 0 && errno == EINTR { continue }
+                guard n > 0 else { throw StoreError.failed }
+                at += n
+            }
+        }
+    }
+
+    func sync() throws {
+        guard fsync(descriptor) == 0 else { throw StoreError.failed }
+    }
+
+    func truncate(to length: Int) throws {
+        guard ftruncate(descriptor, off_t(length)) == 0 else { throw StoreError.failed }
+    }
+}
+
+enum Files {
+    /// Makes a directory for its owner alone, if it is not there.
+    static func makeDirectory(_ url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        guard chmod(url.path, 0o700) == 0 else { throw StoreError.failed }
+    }
+
+    /// Old backups would keep what has been deleted since.
+    static func excludeFromBackup(_ url: URL) throws {
+        var url = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
+    }
+
+    /// Makes new and renamed names in a directory last. A failure is nothing that could be undone.
+    static func syncDirectory(_ url: URL) {
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { return }
+        fsync(descriptor)
+        close(descriptor)
+    }
+
+    /// Puts a file in place of another in one step and returns it, open for appending.
+    @discardableResult
+    static func replace(_ url: URL, with bytes: [UInt8]) throws -> File {
+        let temporary = url.appendingPathExtension("tmp")
+        let file = try File(temporary, truncate: true)
+        try file.write(bytes)
+        try file.sync()
+        guard rename(temporary.path, url.path) == 0 else { throw StoreError.failed }
+        syncDirectory(url.deletingLastPathComponent())
+        return file
+    }
+
+    /// The bytes of a file, mapped into memory. Nil if there is no file.
+    static func map(_ url: URL) throws -> Data? {
+        var info = stat()
+        if stat(url.path, &info) != 0 {
+            if errno == ENOENT { return nil }
+            throw StoreError.failed
+        }
+        return try Data(contentsOf: url, options: .alwaysMapped)
+    }
+}

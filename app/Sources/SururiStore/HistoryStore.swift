@@ -1,0 +1,183 @@
+import Foundation
+import SururiEngine
+import Synchronization
+
+/// The history: everything committed, kept compressed and encrypted on disk, with the indexes that
+/// predictions read.
+///
+/// All file work happens on one serial queue, in the order it was asked for. What other threads
+/// read is behind locks.
+public final class HistoryStore: Sendable {
+    public enum State: Sendable, Equatable {
+        case loading, ready
+        /// The files or their key are not as they should be. Nothing is deleted or written until
+        /// the person decides on `deleteAll`.
+        case unreadable
+        /// Loading or saving failed. Nothing has been deleted.
+        case failed
+    }
+
+    /// What to keep. Nil means no limit.
+    public struct Limits: Sendable, Equatable {
+        public var count: Int?
+        /// The greatest age of a record.
+        public var seconds: Int?
+
+        public init(count: Int? = nil, seconds: Int? = nil) {
+            self.count = count
+            self.seconds = seconds
+        }
+    }
+
+    /// What the settings window shows.
+    private struct Status: Equatable {
+        var state = State.loading
+        var count = 0
+        var oldest: UInt32?
+        var size = 0
+        var damaged = 0
+    }
+
+    private struct Shared {
+        var limits: Limits
+        var status = Status()
+        var onChange: (@Sendable () -> Void)?
+    }
+
+    /// What only the queue touches.
+    struct Disk {
+        var loaded = false
+        /// `.unreadable` or `.failed` if loading did not work. Nothing is written then.
+        var problem: State?
+        /// Nil until there is something to write.
+        var generation: Generation?
+        /// Rows that are not written yet.
+        var unsaved: [UInt8] = []
+        var unsavedCount = 0
+        var saveFailed = false
+        var damaged = 0
+        var syncScheduled = false
+        var limitsApplied: UInt32 = 0
+
+        var count: Int { (generation?.count ?? 0) + unsavedCount }
+    }
+
+    /// New recent records that are taken into the large index together.
+    static let mergeAt = 256
+
+    let directory: URL
+    let keys: any KeyKeeper
+    let seed: [UInt8]
+    let now: @Sendable () -> UInt32
+    let queue = DispatchQueue(label: "sururi.history", qos: .utility)
+    let live = LiveIndex()
+    private let shared: Mutex<Shared>
+    /// Read and written on `queue` only.
+    nonisolated(unsafe) var disk = Disk()
+
+    /// `seed` is the compression dictionary of a new history.
+    public init(
+        directory: URL, keys: any KeyKeeper, seed: [UInt8], limits: Limits = Limits(),
+        now: @escaping @Sendable () -> UInt32
+    ) {
+        self.directory = directory
+        self.keys = keys
+        self.seed = seed
+        self.now = now
+        shared = Mutex(Shared(limits: limits))
+    }
+
+    /// Loads in the background. `past` and `add` work before it is done.
+    public func start() {
+        queue.async(qos: .userInitiated, flags: .enforceQoS) { self.ensureLoaded() }
+    }
+
+    public var past: Past { live.past }
+
+    /// Takes one or more records. Predictions have them at once; they are written soon after.
+    public func add(_ rows: [UInt8]) {
+        guard !rows.isEmpty, let records = try? HistoryRows.count(rows) else { return }
+        live.add(rows) {
+            queue.async { self.take(rows, records: records) }
+        }
+    }
+
+    public var limits: Limits {
+        get { shared.withLock { $0.limits } }
+        set {
+            shared.withLock { $0.limits = newValue }
+            queue.async {
+                guard self.disk.loaded else { return }
+                self.applyLimits()
+                self.report()
+            }
+        }
+    }
+
+    public var state: State { shared.withLock { $0.status.state } }
+    /// The number of records.
+    public var count: Int { shared.withLock { $0.status.count } }
+    /// The time of the oldest record.
+    public var oldest: UInt32? { shared.withLock { $0.status.oldest } }
+    /// Bytes on disk.
+    public var size: Int { shared.withLock { $0.status.size } }
+    /// Blocks, records and holes that could not be read.
+    public var damaged: Int { shared.withLock { $0.status.damaged } }
+
+    /// Runs on the main queue after any of the above has changed.
+    public var onChange: (@Sendable () -> Void)? {
+        get { shared.withLock { $0.onChange } }
+        set { shared.withLock { $0.onChange = newValue } }
+    }
+
+    /// Returns once everything added before is on disk.
+    public func flush() async {
+        await withCheckedContinuation { continuation in
+            queue.async(qos: .userInitiated, flags: .enforceQoS) {
+                self.ensureLoaded()
+                self.save()
+                try? self.disk.generation?.syncJournal()
+                self.report()
+                continuation.resume()
+            }
+        }
+    }
+
+    /// The matching sentences, newest first.
+    public func search(_ query: SearchQuery, limit: Int) async throws -> SearchResult {
+        let snapshot = try await onQueue {
+            self.ensureLoaded()
+            return try self.snapshot()
+        }
+        try Task.checkCancellation()
+        return try snapshot.search(query, limit: limit)
+    }
+
+    func onQueue<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async(qos: .userInitiated, flags: .enforceQoS) {
+                continuation.resume(with: Result { try body() })
+            }
+        }
+    }
+
+    /// Notes what there is now for the other threads.
+    func report() {
+        var status = Status()
+        if disk.loaded { status.state = disk.problem ?? (disk.saveFailed ? .failed : .ready) }
+        status.count = disk.count
+        var oldest = disk.generation?.blocks.map(\.oldest).min() ?? .max
+        for rows in [disk.generation?.journalRows ?? [], disk.unsaved] {
+            for record in Rows.records(rows) { oldest = min(oldest, record.time) }
+        }
+        status.oldest = status.count == 0 ? nil : oldest
+        status.size = disk.generation?.size ?? 0
+        status.damaged = disk.damaged
+        let onChange: (@Sendable () -> Void)? = shared.withLock {
+            if $0.status == status { return nil }
+            $0.status = status
+            return $0.onChange
+        }
+        if let onChange { DispatchQueue.main.async(execute: onChange) }
+    }
+}
