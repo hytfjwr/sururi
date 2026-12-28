@@ -59,6 +59,13 @@ fn keys_of(out: [u8]) -> u64 {
     sum
 }
 
+fn same_first(a: conv.nbest.Cands, b: conv.nbest.Cands) -> bool {
+    let v = a.list[0]
+    let w = b.list[0]
+    a.text_of(0) == b.text_of(0) && v.key_head == w.key_head && v.head == w.head && v.lid == w.lid && v.rid == w.rid
+        && v.cost == w.cost && v.flags == w.flags
+}
+
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let args = std.os.args()
     let d = std.sys.Fs.read(args[0])?
@@ -144,6 +151,12 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
                 let v = c.lattice.nodes[id.to_u64()]
                 if v.start != end { wrong += 1 }
                 end = v.end
+            }
+            // Looking for the best alone finds the same as looking for all.
+            let all = conv.convert.write(c, x, d, h.main, h.recent, past, r.key, conv.convert.BEST)
+            let best = conv.convert.best(c, x, d, h.main, h.recent, past, r.key)
+            for i in 0..all.len() {
+                if !same_first(all[i], best[i]) { wrong += 1 }
             }
         }
     }

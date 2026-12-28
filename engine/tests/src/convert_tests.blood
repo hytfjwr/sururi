@@ -222,3 +222,40 @@ test "behind a word that was committed, a particle may well begin the input" {
     }
     assert costs.len() == 2 && costs[0] - costs[1] == x.start_cost(d, 3) - x.start_cost(d, 3) / 2
 }
+
+test "the best way to write a phrase is the first one of all" {
+    let d = tests.small.dic()?
+    let x = base.dic.open(d)
+    let p = conv.past.Past.new(NOW)
+    // Nothing is known, then the word itself, the word with another particle, one that is typed as it is
+    // read, and the start of another word.
+    let pasts: Vec<Vec<u8>> = [[]]
+    for (reading, text, content, word) in [
+        ("はしを", "箸を", "はし", "箸"), ("はしが", "端が", "はし", "端"), ("はし", "ハシ", "はし", "ハシ"),
+        ("は", "葉", "は", "葉"), ("てんき", "転機", "てんき", "転機"),
+    ] {
+        let w = hist.record.Writer.new()
+        tests.small.seg(mut w, reading, text, content, word)
+        w.end(NOW - 100, 0)
+        pasts.push(tests.small.index(w))
+    }
+    let changed: u64 = 0
+    for recent in pasts {
+        for reading in ["はし", "はしを", "はしをいく", "きょうはいいてんき", "ふいんき", "てんきは", "2026ねんのてんきです", "ぬ"] {
+            let key = tests.small.codes(reading)
+            let c = conv.convert.cut(x, d, [], recent, p, key, [], 0)
+            let all = conv.convert.write(c, x, d, [], recent, p, key, conv.convert.BEST)
+            let plain = first(convert(d, [], reading, []))
+            let best = conv.convert.best(c, x, d, [], recent, p, key)
+            assert best.len() == all.len()
+            for i in 0..all.len() {
+                let a = all[i].list[0]
+                let b = best[i].list[0]
+                assert best[i].text_of(0) == all[i].text_of(0)
+                assert a.key_head == b.key_head && a.head == b.head && a.rid == b.rid && a.flags == b.flags
+            }
+            if first(convert(d, recent, reading, [])) != plain { changed += 1 }
+        }
+    }
+    assert changed > 5
+}
