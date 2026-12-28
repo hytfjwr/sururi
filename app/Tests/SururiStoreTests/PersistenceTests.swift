@@ -204,7 +204,8 @@ import Testing
         let place = Place()
         defer { place.remove() }
         await add([entry(0)], to: place.store())
-        let second = place.another()
+        // Longer than the slowest machine takes for this test, so that the end is what it waits for.
+        let second = place.another(patience: .init(usual: 600))
         second.start()
         try await Task.sleep(for: .milliseconds(200))
         #expect(second.state == .loading)
@@ -274,7 +275,8 @@ import Testing
             }
         }
         // The one that is to end while the other still has the history.
-        let store = how == "taken" ? place.another() : place.store()
+        let patience = HistoryStore.Patience(usual: 0.1, last: 600)
+        let store = how == "taken" ? place.another(patience: patience) : place.store()
         store.start()
         await add([entry(1), entry(2)], to: store, portion: 1)
         #expect(store.state != .ready && store.count == 2)
@@ -285,7 +287,7 @@ import Testing
         #expect(store.state != .ready)
         if how == "taken" {
             // It takes longer than anybody waits at other times.
-            DispatchQueue.global().asyncAfter(deadline: .now() + HistoryStore.patience + 0.7) { place.running.end() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + patience.usual + 0.7) { place.running.end() }
         }
         await store.close()
         #expect(store.state == .ready)

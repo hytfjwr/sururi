@@ -91,6 +91,7 @@ public final class HistoryStore: Sendable {
     let keys: any KeyKeeper
     let seed: [UInt8]
     let now: @Sendable () -> UInt32
+    let patience: Patience
     let queue = DispatchQueue(label: "sururi.history", qos: .utility)
     let live = LiveIndex()
     private let shared: Mutex<Shared>
@@ -98,14 +99,22 @@ public final class HistoryStore: Sendable {
     nonisolated(unsafe) var disk = Disk()
 
     /// `seed` is the compression dictionary of a new history.
-    public init(
+    public convenience init(
         directory: URL, keys: any KeyKeeper, seed: [UInt8], limits: Limits = Limits(),
+        now: @escaping @Sendable () -> UInt32
+    ) {
+        self.init(directory: directory, keys: keys, seed: seed, limits: limits, patience: Patience(), now: now)
+    }
+
+    init(
+        directory: URL, keys: any KeyKeeper, seed: [UInt8], limits: Limits, patience: Patience,
         now: @escaping @Sendable () -> UInt32
     ) {
         self.directory = directory
         self.keys = keys
         self.seed = seed
         self.now = now
+        self.patience = patience
         shared = Mutex(Shared(limits: limits))
     }
 
@@ -168,7 +177,7 @@ public final class HistoryStore: Sendable {
             queue.async(qos: .userInitiated, flags: .enforceQoS) {
                 if isLast, !self.disk.unsaved.isEmpty {
                     self.disk.lastTry = nil
-                    self.ensureLoaded(isWanted: true, patience: Self.lastPatience)
+                    self.ensureLoaded(isWanted: true, patience: self.patience.last)
                 } else {
                     self.ensureLoaded()
                 }

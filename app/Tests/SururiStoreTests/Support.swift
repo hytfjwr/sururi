@@ -131,8 +131,10 @@ struct Place: Sendable {
     let running = Running()
 
     /// A store beside those that are there.
-    func another(_ limits: HistoryStore.Limits = .init()) -> HistoryStore {
-        HistoryStore(directory: directory, keys: keys, seed: seed, limits: limits, now: { [clock] in clock.time.withLock { $0 } })
+    func another(_ limits: HistoryStore.Limits = .init(), patience: HistoryStore.Patience = .init()) -> HistoryStore {
+        HistoryStore(
+            directory: directory, keys: keys, seed: seed, limits: limits, patience: patience,
+            now: { [clock] in clock.time.withLock { $0 } })
     }
 
     /// The store of a process that is started when the one before it has ended.
