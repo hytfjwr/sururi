@@ -51,27 +51,21 @@ const measure = text => [...text].reduce((w, c) => w + (c > '~' ? 1 : ASCII[c] ?
 const inline = (svg, name, attributes) => svg.replace(/<svg [^>]*viewBox="([^"]*)"[^>]*>\s*<title>[^<]*<\/title>/, `<svg class="${name}" viewBox="$1" ${attributes}>`).trim()
 const html = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 
-// Everything that was measured comes from docs/numbers.json, as in the README.
-const measured = JSON.parse(readFileSync('docs/numbers.json', 'utf8'))
-const rows = measured.groups.flatMap(g => g.rows)
+// What was measured comes from docs/numbers.json, as in the README.
+const rows = JSON.parse(readFileSync('docs/numbers.json', 'utf8')).groups.flatMap(g => g.rows)
 function result(en, value) {
-  const row = en === 'unbroken' ? measured.unbroken : rows.find(r => r.en === en)
+  const row = rows.find(r => r.en === en)
   if (!row?.[value]) throw new Error(`docs/numbers.json has no ${value} for: ${en}`)
   const n = row[value].result
   // The hundredth of a millisecond counts where there is one.
   return row.unit === 'ms' && n < 1 && Number.isInteger(+(n * 100).toFixed(6)) ? n.toFixed(2) : String(n)
 }
-const [year, month, day] = measured.date.split('-').map(Number)
 const numbers = {
   'key-median': result('One key, history of 1,000,000', 'median'),
   'key-most': result('One key, history of 1,000,000', 'p99'),
-  'long-most': result('unbroken', 'p99'),
   start: result('Start to first conversion, history of 100,000', 'single'),
   memory: result('Memory, history of 100,000', 'single'),
   app: result('Size of the app', 'single'),
-  'machine-ja': measured.machine.ja, 'machine-en': measured.machine.en,
-  'date-ja': `${year} 年 ${month} 月 ${day} 日`,
-  'date-en': new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
 }
 const png = hasPictures ? readFileSync(pictures[0][0]) : null
 const parts = {

@@ -108,7 +108,7 @@ figure .loom + .loom { margin-top: 30px }
 .scale { list-style: none; padding: 0; margin: 36px 0 22px; display: grid; gap: 8px }
 .scale li { display: flex; align-items: center; background: var(--raised); border-radius: 20px; min-height: 66px; overflow: hidden }
 .scale i { flex: none; align-self: stretch; background: var(--tone-0); border-radius: 0 20px 20px 0 }
-.scale .key { width: calc(100% * {{key-median}} / 16.7) } .scale .most { width: calc(100% * {{key-most}} / 16.7) } .scale .long { width: calc(100% * {{long-most}} / 16.7) }
+.scale .key { width: calc(100% * {{key-median}} / 16.7) } .scale .most { width: calc(100% * {{key-most}} / 16.7) }
 .scale .key { border-radius: 0 6px 6px 0 } .scale .most { border-radius: 0 12px 12px 0 }
 .scale span { padding: 10px 20px; font-size: 15px; line-height: 1.5 }
 .scale b { font: 700 23px/1.3 var(--font-text); font-variant-numeric: tabular-nums; margin-inline-end: 14px; white-space: nowrap }

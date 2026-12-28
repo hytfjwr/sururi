@@ -65,7 +65,7 @@
 
 <section class="side">
   <div class="words"><h2>The same sound, another kanji</h2>
-  <p><i lang="ja-Latn">Kami</i> is hair, <span lang="ja">髪</span>, in front of “cut”, and paper, <span lang="ja">紙</span>, in front of “fold”. Sururi also looks up which words tend to go together, in a table made from example sentences.</p>
+  <p><i lang="ja-Latn">Kami</i> is hair, <span lang="ja">髪</span>, in front of “cut”, and paper, <span lang="ja">紙</span>, in front of “fold”. Sururi chooses by which words tend to go together.</p>
   <p>When it is not the one you meant, pick another from the choices.</p></div>
   <figure aria-label="kamiwokittekamiwooru becomes 髪を切って紙を折る, “cut hair and fold paper”. The same keys kamiwo become 髪を the first time, and 紙を the second.">
     <!-- draw same -->
@@ -74,18 +74,17 @@
 
 <section>
   <div class="words"><h2>What one key takes</h2>
-  <p>Each bar is 16.7 milliseconds wide, the time in which a 60 Hz screen is drawn once. In it, to the same scale, is the time that Sururi needs for one key.</p></div>
+  <p>Each bar is 16.7 milliseconds wide, the time in which a 60 Hz screen is drawn once. The green at its left end is the time that Sururi needs for one key.</p></div>
   <ul class="scale">
     <li><i class="key"></i><span><b>{{key-median}} ms</b>median, with a history of 1,000,000 records</span></li>
     <li><i class="most"></i><span><b>{{key-most}} ms</b>99% of the keys take no longer, with the same history</span></li>
-    <li><i class="long"></i><span><b>{{long-most}} ms</b>99% of the keys take no longer, after about 200 characters without a commit</span></li>
   </ul>
   <dl class="facts">
     <div><dt>Size of the app</dt><dd>{{app}} MB</dd></div>
     <div><dt>Memory, history of 100,000</dt><dd>{{memory}} MB</dd></div>
     <div><dt>Start to first conversion, history of 100,000</dt><dd>{{start}} ms</dd></div>
   </dl>
-  <p class="small">Measured on {{date-en}}, on a {{machine-en}}. <a href="https://github.com/hytfjwr/sururi/blob/main/README.en.md#measurements">All results</a> are on GitHub, also where it falls short.</p>
+  <p class="small"><a href="https://github.com/hytfjwr/sururi/blob/main/README.en.md#measurements">More measurements</a></p>
 </section>
 
 <section class="side">
@@ -100,8 +99,7 @@
 <!-- if history -->
 <section class="side shown">
   <div class="words"><h2>Find what you wrote, and paste it again</h2>
-  <p>What you commit is kept with its date. Choose <span lang="ja">履歴を探す…</span> in the input menu and type <i lang="ja-Latn">kaigi</i>: it finds what you wrote as <span lang="ja">会議</span>, “meeting”. Enter pastes it into the field you came from.</p>
-  <p class="small">Drawn by the parts of the app. The history is made up.</p></div>
+  <p>What you commit is kept with its date. Choose <span lang="ja">履歴を探す…</span> in the input menu and type <i lang="ja-Latn">kaigi</i>: it finds what you wrote as <span lang="ja">会議</span>, “meeting”. Enter pastes it into the field you came from.</p></div>
   <figure>
     <picture><source media="(prefers-color-scheme: dark)" srcset="../history-dark.png"><img src="../history-light.png" width="{{history-width}}" height="{{history-height}}" loading="lazy" decoding="async" alt="The window that searches the history. かいぎ is typed at the top, below it are sentences with 会議 by date and time, and at the bottom the selected one in full."></picture>
   </figure>
@@ -120,9 +118,9 @@
 </section>
 
 <section class="two">
-  <div><h2>An engine written in Blood</h2>
-  <p>The conversion engine is written in <a href="https://blood-lang.org/">Blood</a>, a young language, and the front in Swift. The engine is a set of functions that take bytes and give bytes back. That is why the same source could be made into WebAssembly and run on this page.</p>
-  <p>The dictionary is never read into memory as a whole, but used where it lies in its file. There is more in the <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md" hreflang="ja">design document</a> (in Japanese).</p></div>
+  <div><h2>The engine and the dictionary</h2>
+  <p>The conversion engine is written in <a href="https://blood-lang.org/">Blood</a>, a young language, and the front in Swift. The dictionary is never read into memory as a whole, but used where it lies in its file.</p>
+  <p>There is more in the <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md" hreflang="ja">design document</a> (in Japanese).</p></div>
   <div id="install"><h2>Build and install it</h2>
   <p>Sururi runs on Macs with Apple silicon and macOS 15 or later. All you need to build it is Xcode. The menus and settings are in Japanese.</p>
 <pre tabindex="0" aria-label="Commands for installing"><code>git clone https://github.com/hytfjwr/sururi

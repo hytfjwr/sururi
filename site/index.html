@@ -65,7 +65,7 @@
 
 <section class="side">
   <div class="words"><h2>同じ読みでも、<span class="whole">隣の言葉で漢字が変わる</span></h2>
-  <p>「かみを」は、「切って」の前では髪に、「折る」の前では紙になります。どの言葉が一緒に使われやすいかを、例文から作った表でも調べています。</p>
+  <p>「かみを」は、「切って」の前では髪に、「折る」の前では紙になります。一緒に使われやすい言葉の組み合わせから選びます。</p>
   <p>望みと違うときは、候補から選び直せます。</p></div>
   <figure aria-label="kamiwokittekamiwooru は「髪を切って紙を折る」になる。同じ打鍵の kamiwo が、1 つ目は「髪を」、2 つ目は「紙を」に変わる。">
     <!-- draw same -->
@@ -74,18 +74,17 @@
 
 <section>
   <div class="words"><h2>1 打鍵にかかる時間</h2>
-  <p>それぞれの帯の幅は 16.7 ミリ秒です。60 Hz の画面が 1 回書き換わる時間にあたります。その中に、するりが 1 打鍵の処理に使う時間を同じ縮尺で描きました。</p></div>
+  <p>帯の幅は、60 Hz の画面が 1 回書き換わる 16.7 ミリ秒です。左端の緑が、するりが 1 打鍵の処理に使う時間です。</p></div>
   <ul class="scale">
     <li><i class="key"></i><span><b>{{key-median}} ミリ秒</b>中央値。履歴が 100 万件あるとき</span></li>
     <li><i class="most"></i><span><b>{{key-most}} ミリ秒</b>99% の打鍵が収まる時間。同じく 100 万件</span></li>
-    <li><i class="long"></i><span><b>{{long-most}} ミリ秒</b>確定せずに 200 文字ほど打ち続けたとき、99% の打鍵が収まる時間</span></li>
   </ul>
   <dl class="facts">
     <div><dt>アプリの大きさ</dt><dd>{{app}} MB</dd></div>
     <div><dt>メモリ（履歴 10 万件）</dt><dd>{{memory}} MB</dd></div>
     <div><dt>起動から最初の変換まで（履歴 10 万件）</dt><dd>{{start}} ミリ秒</dd></div>
   </dl>
-  <p class="small">{{date-ja}}に、{{machine-ja}} で測りました。目標に届いていないところも含めた<a href="https://github.com/hytfjwr/sururi#計測の結果">すべての結果</a>は、GitHub にあります。</p>
+  <p class="small"><a href="https://github.com/hytfjwr/sururi#計測の結果">そのほかの計測の結果</a></p>
 </section>
 
 <section class="side">
@@ -100,8 +99,7 @@
 <!-- if history -->
 <section class="side shown">
   <div class="words"><h2>前に打った文を探して貼り付ける</h2>
-  <p>確定した文は、日付と一緒に残ります。入力メニューの「履歴を探す…」で窓を開いて kaigi と打つと、「会議」と書いた文が見つかります。Enter で、元の入力欄に貼り付きます。</p>
-  <p class="small">アプリの画面の部品で描いた絵です。履歴は、作った文です。</p></div>
+  <p>確定した文は、日付と一緒に残ります。入力メニューの「履歴を探す…」で窓を開いて kaigi と打つと、「会議」と書いた文が見つかります。Enter で、元の入力欄に貼り付きます。</p></div>
   <figure>
     <picture><source media="(prefers-color-scheme: dark)" srcset="history-dark.png"><img src="history-light.png" width="{{history-width}}" height="{{history-height}}" loading="lazy" decoding="async" alt="履歴を探す窓。上の欄に「かいぎ」と打ってあり、「会議」を含む文が日付と時刻の順に並ぶ。下には、選んだ文の全体が出ている。"></picture>
   </figure>
@@ -120,9 +118,9 @@
 </section>
 
 <section class="two">
-  <div><h2>Blood で書いた変換エンジン</h2>
-  <p>変換エンジンは <a href="https://blood-lang.org/">Blood</a> という新しい言語で、画面は Swift で書いています。エンジンは、バイト列を受け取ってバイト列を返すだけの関数の集まりです。そのため、同じソースから WebAssembly を作り、このページでも動かせました。</p>
-  <p>辞書はメモリに読み込まず、ファイルのまま参照します。くわしくは<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md">設計の文書</a>に書いています。</p></div>
+  <div><h2>変換エンジンと辞書</h2>
+  <p>変換エンジンは <a href="https://blood-lang.org/">Blood</a> という新しい言語で、画面は Swift で書いています。辞書はメモリに読み込まず、ファイルのまま参照します。</p>
+  <p>くわしくは<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md">設計の文書</a>に書いています。</p></div>
   <div id="install"><h2>ソースから作って入れる</h2>
   <p>macOS 15 以降の、Apple シリコンの Mac で動きます。作るのに必要なのは Xcode だけです。</p>
 <pre tabindex="0" aria-label="入れるためのコマンド"><code>git clone https://github.com/hytfjwr/sururi
