@@ -1,0 +1,497 @@
+import AppKit
+import SururiCore
+import Synchronization
+import Testing
+@testable import SururiStore
+@testable import SururiUI
+
+private final class HistoryKeys: KeyKeeper {
+    struct State {
+        var keys: [DataKey] = []
+        var isLost = false
+        var failsCreate = false
+    }
+    struct Failure: Error {}
+
+    let state = Mutex(State())
+
+    func keys() throws -> [DataKey] { state.withLock { $0.isLost ? [] : $0.keys } }
+    func ids() throws -> [[UInt8]] { state.withLock { $0.keys.map(\.id) } }
+
+    func create() throws -> DataKey {
+        try state.withLock {
+            if $0.failsCreate { throw Failure() }
+            let key = DataKey.random()
+            $0.keys.append(key)
+            return key
+        }
+    }
+
+    func remove(_ id: [UInt8]) throws { state.withLock { $0.keys.removeAll { $0.id == id } } }
+}
+
+/// A made-up sentence of the history, a record a word.
+private struct Written {
+    var words: [(reading: String, text: String)]
+    var time: UInt32
+
+    var text: String { words.map(\.text).joined() }
+
+    var rows: [UInt8] {
+        words.enumerated().flatMap { i, word in
+            let codes = Kana.encode(word.reading) ?? []
+            var r: [UInt8] = []
+            r.appendU16(14 + codes.count + word.text.utf8.count)
+            r += [i > 0 ? 1 : 0, 1]
+            r.appendU32(time)
+            r += [UInt8(codes.count), UInt8(codes.count)]
+            r.appendU16(word.text.utf8.count)
+            r.appendU16(word.text.utf8.count)
+            return r + codes + Array(word.text.utf8)
+        }
+    }
+}
+
+/// 2026-12-28 15:00 in Tokyo, a Monday.
+private let now = Date(timeIntervalSince1970: 1_798_437_600)
+
+private var tokyo: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    return calendar
+}
+
+private func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
+    tokyo.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+}
+
+/// The words are split by `|`, in the reading and in the text alike.
+private func written(_ readings: String, _ texts: String, _ date: Date) -> Written {
+    let words = zip(readings.split(separator: "|"), texts.split(separator: "|")).map { (String($0), String($1)) }
+    return Written(words: words, time: UInt32(date.timeIntervalSince1970))
+}
+
+/// Oldest first, as they were written.
+private let meetings = [
+    written("らいしゅうの|かいぎ|に|さんかできますか", "来週の|会議|に|参加できますか", at(2025, 12, 11)),
+    written("てんきがよいので|さんぽします", "天気がよいので|散歩します", at(2026, 12, 18)),
+    written("かいぎ|の|ぎじろくを|きょうゆうします", "会議|の|議事録を|共有します", at(2026, 12, 18, 18)),
+    written("かいぎ|しつを|よやくしました", "会議|室を|予約しました", at(2026, 12, 23)),
+    written("あしたの|かいぎ|は|おんらいんで|おねがいします", "明日の|会議|は|オンラインで|お願いします", at(2026, 12, 24)),
+    written("かいぎ|の|じかんを|へんこうしたいです", "会議|の|時間を|変更したいです", at(2026, 12, 26, 10, 32)),
+    written("かいぎ|の|しりょうを|おくります", "会議|の|資料を|送ります", at(2026, 12, 27, 14, 5)),
+]
+
+/// `count` sentences, the one with the highest number the newest.
+private func numbered(_ count: Int) -> [Written] {
+    (0..<count).map { Written(words: [("てんき", "天気\($0)番")], time: 1_790_000_000 + UInt32($0)) }
+}
+
+/// A store in a directory of its own with a window on it that is never put on the screen.
+@MainActor
+private final class Search {
+    let directory = FileManager.default.temporaryDirectory.appending(
+        path: "sururi-ui-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let keys = HistoryKeys()
+    private let pasteboardName = NSPasteboard.Name("sururi-test-\(UUID().uuidString)")
+    var pasteboard: NSPasteboard { NSPasteboard(name: pasteboardName) }
+    private(set) var store: HistoryStore!
+    private(set) var window: HistoryWindow!
+    /// What the window has called, in order.
+    private(set) var calls: [String] = []
+
+    var model: HistoryModel { window.model }
+    var texts: [String] { model.sentences.map(\.text) }
+
+    init(_ sentences: [Written] = meetings) async {
+        await start()
+        store.add(sentences.flatMap(\.rows))
+        await store.flush()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+        NSPasteboard(name: pasteboardName).releaseGlobally()
+    }
+
+    /// A new store on the same files, and a window on it.
+    func start() async {
+        let time = UInt32(now.timeIntervalSince1970)
+        store = HistoryStore(directory: directory, keys: keys, seed: Array("かいぎ会議資料".utf8), now: { time })
+        await store.flush()
+        window = HistoryWindow(store, dictionary, pasteboard: pasteboard)
+        window.view.list.now = { now }
+        window.view.list.calendar = tokyo
+        window.onClose = { [unowned self] in calls.append("close") }
+        window.onPaste = { [unowned self] in calls.append("paste " + $0) }
+    }
+
+    func settle() async {
+        await model.deletion?.value
+        await model.searching?.value
+    }
+
+    func open() async {
+        window.open()
+        await settle()
+    }
+
+    private func send(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], plain: String? = nil) throws {
+        let event = try keyEvent(characters, code: code, flags, plain: plain)
+        if flags.contains(.command) {
+            #expect(window.panel.performKeyEquivalent(with: event))
+        } else {
+            window.panel.keyDown(with: event)
+        }
+    }
+
+    func type(_ text: String) throws {
+        for c in text { try send(String(c), c == " " ? 49 : 0) }
+    }
+
+    func enter() throws { try send("\r", 36) }
+    func escape() throws { try send("\u{1B}", 53) }
+    func backspace() throws { try send("\u{7F}", 51) }
+    func up() throws { try send("\u{F700}", 126, .function) }
+    func down() throws { try send("\u{F701}", 125, .function) }
+    func pageUp() throws { try send("\u{F72C}", 116, .function) }
+    func pageDown() throws { try send("\u{F72D}", 121, .function) }
+    func control(_ c: String) throws { try send(c, 0, .control, plain: c) }
+    func command(_ c: String) throws { try send(c, 0, .command) }
+    func commandBackspace() throws { try send("\u{7F}", 51, .command) }
+    func commandUp() throws { try send("\u{F700}", 126, [.command, .function, .numericPad]) }
+    func commandDown() throws { try send("\u{F701}", 125, [.command, .function, .numericPad]) }
+}
+
+@MainActor @Suite struct HistoryWindowTests {
+    @Test func newestFirstAndTypingNarrows() async throws {
+        let search = await Search()
+        await search.open()
+        #expect(search.texts == meetings.reversed().map(\.text) && search.model.selection == 0)
+        #expect(search.model.message == nil)
+        try search.type("kaigi")
+        await search.settle()
+        #expect(search.texts.count == 6 && search.texts.allSatisfy { $0.contains("会議") })
+        #expect(search.window.view.queryLine.content == .init(shown: "かいぎ", cursor: 3, query: "kaigi"))
+        #expect(search.window.view.queryLine.content.keys == "kaigi")
+        try search.type(" siryou")
+        await search.settle()
+        #expect(search.texts == ["会議の資料を送ります"])
+    }
+
+    @Test func onlyTheNewestQueryIsApplied() async throws {
+        let search = await Search()
+        await search.open()
+        let before = search.model.revision
+        var tasks: [Task<Void, Never>] = []
+        for key in ["s", "a", "n"] {
+            try search.type(key)
+            tasks.append(try #require(search.model.searching))
+        }
+        // The old list stays until the answer.
+        #expect(search.texts.count == meetings.count)
+        for task in tasks { await task.value }
+        #expect(search.model.revision == before + 1)
+        #expect(search.texts == ["来週の会議に参加できますか", "天気がよいので散歩します"].reversed())
+    }
+
+    @Test func selection() async throws {
+        let search = await Search(numbered(30))
+        await search.open()
+        try search.up()
+        #expect(search.model.selection == 0)
+        try search.down()
+        try search.control("n")
+        #expect(search.model.selection == 2)
+        try search.control("p")
+        try search.pageDown()
+        #expect(search.model.selection == 10)
+        for _ in 0..<5 { try search.pageDown() }
+        try search.down()
+        #expect(search.model.selection == 29)
+        try search.pageUp()
+        #expect(search.model.selection == 20)
+        try search.commandUp()
+        #expect(search.model.selection == 0)
+        try search.commandDown()
+        #expect(search.model.selection == 29)
+        try search.type("tenki")
+        await search.settle()
+        #expect(search.model.selection == 0)
+        // Moving the cursor searches nothing anew.
+        try search.down()
+        let revision = search.model.revision
+        try search.control("b")
+        await search.settle()
+        #expect(search.model.selection == 1 && search.model.revision == revision)
+    }
+
+    @Test func moreIsLoadedNearTheEnd() async throws {
+        let search = await Search(numbered(450))
+        await search.open()
+        #expect(search.texts.count == 200)
+        search.model.select(150)
+        await search.settle()
+        #expect(search.texts.count == 200)
+        search.model.select(180)
+        await search.settle()
+        #expect(search.texts.count == 400 && search.model.selection == 180 && search.texts[180] == "天気269番")
+        search.model.reached(390)
+        await search.settle()
+        #expect(search.texts.count == 450 && search.model.selection == 180)
+        // A new query starts small again.
+        try search.type("tenki")
+        await search.settle()
+        #expect(search.texts.count == 200 && search.model.selection == 0)
+    }
+
+    @Test func returnPastesAndCloses() async throws {
+        let search = await Search()
+        await search.open()
+        try search.down()
+        try search.enter()
+        #expect(search.calls == ["close", "paste 会議の時間を変更したいです"])
+        #expect(!search.window.isOpen && !search.window.isVisible)
+
+        await search.open()
+        try search.control("m")
+        #expect(search.calls.last == "paste 会議の資料を送ります")
+
+        await search.open()
+        search.window.click(2, count: 1)
+        #expect(search.model.selection == 2 && search.window.isOpen)
+        search.window.click(2, count: 2)
+        #expect(search.calls.last == "paste 明日の会議はオンラインでお願いします")
+    }
+
+    @Test func returnWithNothingSelectedDoesNothing() async throws {
+        let search = await Search()
+        await search.open()
+        try search.type("zzz")
+        await search.settle()
+        try search.enter()
+        try search.command("c")
+        try search.commandBackspace()
+        #expect(search.window.isOpen && search.calls.isEmpty && !search.model.isAsking)
+    }
+
+    @Test func escapeAndCommandWClose() async throws {
+        let search = await Search()
+        await search.open()
+        try search.escape()
+        #expect(search.calls == ["close"])
+        search.window.hide()
+        #expect(search.calls == ["close"])
+        await search.open()
+        try search.command("w")
+        #expect(search.calls == ["close", "close"] && !search.window.isOpen)
+    }
+
+    @Test func thePasteboard() async throws {
+        let search = await Search()
+        await search.open()
+        try search.command("c")
+        #expect(search.pasteboard.string(forType: .string) == "会議の資料を送ります" && search.window.isOpen)
+        search.pasteboard.clearContents()
+        search.pasteboard.setString("散歩", forType: .string)
+        try search.command("v")
+        await search.settle()
+        #expect(search.model.query.shown == "散歩" && search.texts == ["天気がよいので散歩します"])
+        // Keys that mean nothing here are taken and do nothing.
+        try search.command("q")
+        search.window.panel.keyDown(with: try keyEvent("å", .option, plain: "a"))
+        search.window.panel.keyDown(with: try keyEvent("\t", code: 48))
+        #expect(search.window.isOpen && search.model.query.shown == "散歩" && search.calls.isEmpty)
+    }
+
+    @Test func deletingAsksFirst() async throws {
+        let search = await Search()
+        await search.open()
+        try search.down()
+        try search.commandBackspace()
+        #expect(search.model.isAsking && search.window.view.footer.content == .asking)
+        // Another key only takes the question back.
+        try search.type("a")
+        #expect(!search.model.isAsking && search.model.query.isEmpty && search.window.view.footer.content == .hints)
+        try search.commandBackspace()
+        try search.escape()
+        #expect(!search.model.isAsking && search.window.isOpen && search.texts.count == meetings.count)
+        try search.commandBackspace()
+        try search.command("w")
+        #expect(!search.model.isAsking && search.window.isOpen)
+
+        try search.commandBackspace()
+        try search.enter()
+        await search.settle()
+        #expect(!search.texts.contains("会議の時間を変更したいです") && search.texts.count == meetings.count - 1)
+        #expect(search.model.selection == 1 && search.calls.isEmpty)
+        let left = try await search.store.search(SearchQuery("", dictionary: dictionary), limit: .max).sentences
+        #expect(left.map(\.text) == search.texts)
+
+        // The last row.
+        try search.commandDown()
+        try search.commandBackspace()
+        try search.enter()
+        await search.settle()
+        #expect(search.texts.count == meetings.count - 2 && search.model.selection == meetings.count - 3)
+    }
+
+    @Test func aHeldReturnAnswersNothing() async throws {
+        let search = await Search()
+        await search.open()
+        try search.commandBackspace()
+        let held = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: true, keyCode: 36))
+        search.window.panel.keyDown(with: held)
+        #expect(!search.model.isAsking && search.model.deletion == nil)
+        search.window.panel.keyDown(with: held)
+        #expect(search.calls.isEmpty && search.window.isOpen)
+    }
+
+    @Test func deletingThatFails() async throws {
+        let search = await Search()
+        await search.open()
+        search.keys.state.withLock { $0.failsCreate = true }
+        try search.commandBackspace()
+        try search.enter()
+        await search.settle()
+        #expect(search.model.footer == .failed && search.window.view.footer.content == .failed)
+        #expect(search.texts.count == meetings.count)
+        try search.down()
+        #expect(search.model.footer == .hints && search.model.selection == 1)
+    }
+
+    @Test func nothingToShow() async throws {
+        let empty = await Search([])
+        await empty.open()
+        #expect(empty.model.message == .noRecords && empty.window.view.message == "まだ履歴がありません")
+        try empty.type("a")
+        await empty.settle()
+        #expect(empty.model.message == .notFound && empty.window.view.message == "見つかりません")
+
+        let lost = await Search()
+        lost.keys.state.withLock { $0.isLost = true }
+        await lost.start()
+        await lost.open()
+        #expect(lost.texts.isEmpty && lost.model.message == .unreadable)
+        #expect(lost.window.view.message == "履歴を読めません。設定の「履歴」で確かめられます。")
+    }
+
+    @Test func loadingIsSaidOnlyWhenItTakesLong() async throws {
+        let search = await Search()
+        search.store.queue.suspend()
+        search.window.open()
+        #expect(search.model.message == nil)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(search.model.message == .loading && search.window.view.message == "読み込み中")
+        search.store.queue.resume()
+        await search.settle()
+        #expect(search.model.message == nil && search.texts.count == meetings.count)
+    }
+
+    @Test func closingDropsEverything() async throws {
+        let search = await Search()
+        await search.open()
+        try search.type("kaigi")
+        await search.settle()
+        try search.escape()
+        #expect(search.texts.isEmpty && search.model.selection == nil && search.model.selected == nil)
+        #expect(search.model.query.isEmpty && search.model.query.query.isEmpty)
+        #expect(search.window.view.queryLine.content == .init())
+        // A search that was under way when it closed brings nothing back.
+        search.window.open()
+        let task = try #require(search.model.searching)
+        search.window.hide()
+        await task.value
+        #expect(search.texts.isEmpty)
+        await search.open()
+        #expect(search.texts.count == meetings.count && search.model.query.isEmpty)
+    }
+
+    @Test(arguments: [
+        (at(2026, 12, 28, 14, 5), "今日 14:05"), (at(2026, 12, 28, 0, 0), "今日 0:00"), (at(2026, 12, 27, 14, 5), "昨日 14:05"),
+        (at(2026, 12, 26, 10, 32), "土曜 10:32"), (at(2026, 12, 22, 9, 7), "火曜 9:07"), (at(2026, 12, 21), "12月21日"),
+        (at(2026, 1, 1), "1月1日"), (at(2025, 12, 24), "2025年12月24日"), (at(2026, 12, 28, 15, 1), "12月28日"),
+        (at(2027, 1, 2), "2027年1月2日"),
+    ])
+    func dates(time: Date, text: String) {
+        #expect(DateText.string(time, now: now, calendar: tokyo) == text)
+    }
+
+    @Test func aFindFarToTheRightIsBroughtIntoSight() throws {
+        func row(_ text: String, _ find: String, width: CGFloat = 400) throws -> RowText {
+            RowText(text, marks: [try #require(text.range(of: find))], width: width)
+        }
+        func marked(_ row: RowText) -> [String] { row.marks.map { (row.text as NSString).substring(with: $0) } }
+
+        let near = try row("会議の資料を送ります", "資料")
+        #expect(near.text == "会議の資料を送ります" && marked(near) == ["資料"])
+        let long = String(repeating: "とても長い話です。", count: 10)
+        let far = try row(long + "最後に会議の資料を送ります", "会議")
+        #expect(far.text == "…です。最後に会議の資料を送ります" && marked(far) == ["会議"])
+        // Beyond what is laid out at all.
+        let farther = try row(String(repeating: "あ", count: 5000) + "会議", "会議")
+        #expect(farther.text == "…ああああああ会議" && marked(farther) == ["会議"])
+        let lines = try row("一行目\r\n二行目\tの会議", "会議")
+        #expect(lines.text == "一行目  二行目 の会議" && marked(lines) == ["会議"])
+        #expect(RowText(long, marks: [], width: 100).text == long)
+    }
+
+    @Test func theWindowIsHighInTheMiddle() {
+        let frame = HistoryWindow.frame(NSRect(x: 0, y: 0, width: 1000, height: 800))
+        #expect(frame == NSRect(x: 200, y: 250, width: 600, height: 374))
+    }
+
+    /// Draws the window's content into build/ui, to be looked at.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SURURI_PICTURES"] != nil))
+    func historyPictures() async throws {
+        let long = String(repeating: "打ち合わせの前に確認したいことがあります。", count: 3)
+        let more = [
+            written("うちあわせのまえに|つぎの|かいぎ|の|にっていです", long + "|次の|会議|の|日程です", at(2025, 11, 2)),
+            written(
+                "かいぎ|でつかうしりょうは|まえのひまでにいれておいてください",
+                "会議|で使う資料は、|前の日までに共有のフォルダに入れておいてください。よろしくお願いします", at(2025, 11, 3)),
+        ]
+        let english = [
+            written("ぷるりくえすとをかくにんしました", "GitHubのプルリクエストを確認しました", at(2026, 12, 28, 9, 12)),
+            written("あたらしいりぽじとりはぎっとはぶにつくります", "新しいリポジトリはgithubに作ります", at(2026, 12, 22, 17, 40)),
+        ]
+        let cases: [(String, (Search) async throws -> Void)] = [
+            ("results", { search in
+                try search.type("kaigi")
+                await search.settle()
+                try search.down()
+                try search.down()
+            }),
+            ("first", { search in
+                try search.type("kaigi")
+                await search.settle()
+            }),
+            ("all", { _ in }),
+            ("english", { search in
+                try search.type("github")
+                await search.settle()
+            }),
+            ("delete", { search in
+                try search.type("kaigi")
+                await search.settle()
+                try search.down()
+                try search.commandBackspace()
+            }),
+            ("nothing", { search in
+                try search.type("nantokakantoka")
+                await search.settle()
+            }),
+        ]
+        for (look, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            for (name, act) in cases {
+                let search = await Search((more + meetings + english).sorted { $0.time < $1.time })
+                await search.open()
+                try await act(search)
+                search.window.view.layoutSubtreeIfNeeded()
+                try picture(search.window.view, size: HistoryView.size, look: appearance, name: "history-\(name)-\(look)")
+            }
+        }
+    }
+}

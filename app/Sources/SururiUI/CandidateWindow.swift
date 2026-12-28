@@ -116,7 +116,7 @@ public final class CandidateWindow {
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 
-    private static func mask(_ radius: CGFloat) -> NSImage {
+    static func mask(_ radius: CGFloat) -> NSImage {
         let side = radius * 2 + 1
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()

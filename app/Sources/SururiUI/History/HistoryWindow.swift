@@ -1,0 +1,182 @@
+import AppKit
+import SururiCore
+import SururiStore
+
+/// The window that finds a sentence in the history and hands it over to be pasted. It floats in the
+/// middle of the screen.
+@MainActor
+public final class HistoryWindow {
+    private static let radius: CGFloat = 11
+    /// How far below the top of the screen it is, as a part of the height.
+    private static let drop: CGFloat = 0.22
+    private static let page = 9
+
+    /// Called with the sentence to paste, after the window has closed.
+    public var onPaste: (String) -> Void = { _ in }
+    /// Called after the window has closed, in every case, before `onPaste`.
+    public var onClose: () -> Void = {}
+
+    let model: HistoryModel
+    let view = HistoryView()
+    let panel: HistoryPanel
+    private let pasteboard: NSPasteboard
+    /// Between opening and closing.
+    private(set) var isOpen = false
+
+    public convenience init(_ store: HistoryStore, _ dictionary: DictionaryFile) {
+        self.init(store, dictionary, pasteboard: .general)
+    }
+
+    init(_ store: HistoryStore, _ dictionary: DictionaryFile, pasteboard: NSPasteboard) {
+        model = HistoryModel(store, dictionary)
+        self.pasteboard = pasteboard
+        panel = HistoryPanel(
+            contentRect: NSRect(origin: .zero, size: HistoryView.size), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.allowsToolTipsWhenApplicationIsInactive = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+
+        let background = NSVisualEffectView(frame: view.frame)
+        background.material = .popover
+        background.state = .active
+        background.maskImage = CandidateWindow.mask(Self.radius)
+        background.addSubview(view)
+        panel.contentView = background
+
+        panel.onKey = { [weak self] in self?.key($0) }
+        panel.onShortcut = { [weak self] in self?.shortcut($0) ?? false }
+        panel.onResignKey = { [weak self] in self?.hide() }
+        view.list.onClick = { [weak self] row, count in self?.click(row, count: count) }
+        view.list.onScroll = { [weak self] in self?.model.reached($0) }
+        model.onChange = { [weak self] in self?.update(scrolls: $0) }
+    }
+
+    public var isVisible: Bool { panel.isVisible }
+
+    /// Opens with an empty query.
+    public func show() {
+        open()
+        if let visible = NSScreen.main?.visibleFrame {
+            panel.setFrame(Self.frame(visible), display: false)
+        }
+        view.queryLine.startBlinking()
+        panel.displayIfNeeded()
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        panel.invalidateShadow()
+    }
+
+    /// Everything of showing except the window on the screen.
+    func open() {
+        isOpen = true
+        model.open()
+    }
+
+    public func hide() {
+        guard isOpen else { return }
+        // First, because taking the window off the screen makes it resign the keys and come here.
+        isOpen = false
+        view.queryLine.stopBlinking()
+        model.close()
+        panel.orderOut(nil)
+        onClose()
+    }
+
+    static func frame(_ visible: NSRect) -> NSRect {
+        let size = HistoryView.size
+        let top = visible.maxY - visible.height * drop
+        return NSRect(x: (visible.midX - size.width / 2).rounded(), y: (top - size.height).rounded(),
+                      width: size.width, height: size.height)
+    }
+
+    private func update(scrolls: Bool) {
+        view.queryLine.content = .init(shown: model.query.shown, cursor: model.query.cursor, query: model.query.query)
+        view.message = model.message?.text
+        view.footer.content = switch model.footer {
+        case .hints: .hints
+        case .asking: .asking
+        case .failed: .failed
+        }
+        view.list.show(model.sentences, revision: model.revision, selection: model.selection, scrolls: scrolls)
+    }
+
+    // MARK: Keys and mouse
+
+    func key(_ event: NSEvent) {
+        var press = KeyPress(event)
+        if press?.control == true { press = press?.alias }
+        // A held return must not answer, or paste, by itself.
+        let isEnter = press?.key == .enter && !event.isARepeat
+        if model.isAsking {
+            if isEnter { model.confirmDelete() } else { model.dismiss() }
+            return
+        }
+        model.dismiss()
+        guard let press else { return }
+        switch press.key {
+        case .up: model.move(by: -1)
+        case .down: model.move(by: 1)
+        case .pageUp: model.move(by: -Self.page)
+        case .pageDown: model.move(by: Self.page)
+        case .character(let c): model.edit { $0.type(c) }
+        case .space: model.edit { $0.space() }
+        case .backspace: model.edit { $0.backspace() }
+        case .delete: model.edit { $0.delete() }
+        case .left: model.edit { $0.left() }
+        case .right: model.edit { $0.right() }
+        case .home: model.edit { $0.home() }
+        case .end: model.edit { $0.end() }
+        case .enter: if isEnter { paste() }
+        case .escape: hide()
+        default: break
+        }
+    }
+
+    /// Every key with command is taken, so that none beeps.
+    func shortcut(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.modifierFlags.contains(.command) else { return false }
+        if model.isAsking {
+            model.dismiss()
+            return true
+        }
+        model.dismiss()
+        guard event.modifierFlags.intersection([.option, .control, .shift]).isEmpty else { return true }
+        switch event.keyCode {
+        case 126: model.select(0)
+        case 125: model.select(model.sentences.count - 1)
+        case 51: model.askToDelete()
+        default:
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "c": copy()
+            case "v": if let text = pasteboard.string(forType: .string) { model.edit { $0.paste(text) } }
+            case "w": hide()
+            default: break
+            }
+        }
+        return true
+    }
+
+    func click(_ row: Int, count: Int) {
+        model.select(row)
+        if count == 2 { paste() }
+    }
+
+    private func copy() {
+        guard let text = model.selected?.text else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    private func paste() {
+        guard let text = model.selected?.text else { return }
+        hide()
+        onPaste(text)
+    }
+}
