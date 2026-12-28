@@ -28,6 +28,8 @@ cp "app/.build/$CONFIG/Sururi" "$APP/Contents/MacOS/"
 cp app/Support/Info.plist "$APP/Contents/"
 cp -R app/Support/ja.lproj app/Support/en.lproj "$APP/Contents/Resources/"
 cp build/sururi.dic build/history.seed "$APP/Contents/Resources/"
+# Every account of this Mac may start it from /Library/Input Methods.
+chmod 644 "$APP/Contents/Resources/sururi.dic" "$APP/Contents/Resources/history.seed"
 cp build/icons/AppIcon.icns build/icons/hiragana.pdf build/icons/katakana.pdf build/icons/roman.pdf "$APP/Contents/Resources/"
 
 # The dictionary comes from mozc's data and the word lists of SCOWL, and the runtime and standard

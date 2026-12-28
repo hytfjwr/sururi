@@ -6,10 +6,18 @@
 #   input-method.sh restart     ends the process. The system starts it again when somebody types
 #   input-method.sh status      says what is installed and running
 #
-# INSTALL_DIR is where it goes, if not to ~/Library/Input Methods.
+# INSTALL_DIR is where it goes, a full path, if not to ~/Library/Input Methods.
 set -eu
 cd "$(dirname "$0")/.."
 DIR="${INSTALL_DIR:-$HOME/Library/Input Methods}"
+case "$DIR" in
+/*) ;;
+*)
+    echo "INSTALL_DIR must be a full path: $DIR" >&2
+    exit 2
+    ;;
+esac
+DIR="${DIR%/}"
 APP="$DIR/Sururi.app"
 
 # Whether the system looks for input methods there.
@@ -17,14 +25,38 @@ is_known() {
     [ "$DIR" = "$HOME/Library/Input Methods" ] || [ "$DIR" = "/Library/Input Methods" ]
 }
 
-# The process of the installed app, and of no other.
-running() {
-    pgrep -f "^$APP/Contents/MacOS/Sururi" || true
+# Leaves an app alone that only has the same name.
+check_name() {
+    [ -e "$APP" ] || return 0
+    ours=$(plutil -extract CFBundleIdentifier raw app/Support/Info.plist)
+    there=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist" 2> /dev/null) || there="unknown"
+    [ "$there" = "$ours" ] || {
+        echo "There is another app at $APP: $there. Nothing has been changed." >&2
+        exit 1
+    }
 }
 
+# The processes of the installed app, and of no other.
+running() {
+    ps -ww -U "$(id -u)" -o pid=,comm= | while read -r pid path; do
+        [ "$path" != "$APP/Contents/MacOS/Sururi" ] || echo "$pid"
+    done
+}
+
+# Ends the process, and returns when it has written everything and is gone.
 stop() {
-    pid=$(running)
-    [ -z "$pid" ] || kill $pid
+    for pid in $(running); do
+        kill "$pid" 2> /dev/null || continue
+        tries=100
+        while kill -0 "$pid" 2> /dev/null; do
+            tries=$((tries - 1))
+            [ "$tries" -gt 0 ] || {
+                echo "Process $pid does not end." >&2
+                exit 1
+            }
+            sleep 0.1
+        done
+    done
 }
 
 case "${1:-}" in
@@ -34,18 +66,31 @@ install)
         exit 1
     }
     mkdir -p "$DIR"
-    rm -rf "${DIR:?}/Sururi.app"
-    ditto build/Sururi.app "$APP"
-    codesign --verify --strict "$APP"
+    check_name
+    # Put together under another name, so that a copy that fails leaves the old app in place.
+    NEW="${DIR:?}/.Sururi.app.new"
+    OLD="${DIR:?}/.Sururi.app.old"
+    rm -rf "${NEW:?}" "${OLD:?}"
+    trap 'rm -rf "${NEW:?}"' EXIT
+    ditto build/Sururi.app "$NEW"
+    codesign --verify --strict "$NEW"
+    [ ! -e "$APP" ] || mv "$APP" "$OLD"
+    mv "$NEW" "$APP" || {
+        [ ! -e "$OLD" ] || mv "$OLD" "$APP"
+        exit 1
+    }
+    rm -rf "${OLD:?}"
+    # The system starts the new one with the next key.
     stop
     echo "Installed: $APP"
     if is_known; then swift tools/input-source.swift register "$APP"; fi
     ;;
 uninstall)
-    if [ ! -d "$APP" ]; then
+    if [ ! -e "$APP" ]; then
         echo "Not installed: $APP"
         exit 0
     fi
+    check_name
     rm -rf "${DIR:?}/Sururi.app"
     stop
     echo "Removed: $APP"
@@ -79,7 +124,9 @@ status)
     if [ -z "$pid" ]; then
         echo "Not running. The next key starts it."
     else
-        echo "Running: process $pid, memory $(top -l 1 -pid "$pid" -stats mem | tail -1 | tr -d ' ')"
+        for each in $pid; do
+            echo "Running: process $each, memory $(top -l 1 -pid "$each" -stats mem | tail -1 | tr -d ' ')"
+        done
     fi
     ;;
 *)
