@@ -1,0 +1,94 @@
+// Checks the finished site without a browser: that the engine of the page answers as the app does, and that
+// the pages are whole. `make test-site` builds what it needs and runs it.
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, normalize } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { open, Line } from '../../site/engine.js'
+import { headings } from './headings.mjs'
+
+const SITE = 'build/site', METER = 'app/.build/release/Meter', LIMIT = 300_000
+const wrong = []
+const check = (isRight, what) => { if (!isRight) wrong.push(what) }
+const read = file => readFileSync(join(SITE, file))
+const unpack = file => new Uint8Array(gunzipSync(read(file)))
+
+// ---- The page answers as the app
+
+const engine = await open(unpack('sururi.wasm.gz'), unpack('sururi.dic.gz'))
+const lines = readFileSync('tools/site/sentences.txt', 'utf8').split('\n').filter(l => l && !l.includes(' '))
+const ours = lines.flatMap(keys => {
+  const line = new Line(engine)
+  for (const key of keys) line.type(key.charCodeAt(0))
+  const choices = line.suggest(6).map(c => c.text + (c.corrected ? ' (corrected)' : '')).join('  ')
+  return [`typing       ${line.text}`, ...(choices ? [`choices      ${choices}`] : []), `conversion   ${line.convert().map(p => p.choices[0]).join('|')}`]
+})
+const meter = spawnSync(METER, ['try'], { input: lines.join('\n') + '\n', encoding: 'utf8', timeout: 60_000 })
+check(meter.status === 0, `Meter try ended with ${meter.status ?? meter.error}`)
+const theirs = (meter.stdout ?? '').split('\n').filter(l => /^(typing|choices|conversion|committed) /.test(l))
+check(theirs.length === ours.length, `the app wrote ${theirs.length} lines, and the page ${ours.length}`)
+ours.forEach((l, i) => check(l === theirs[i], `the page: ${l}\n   the app:  ${theirs[i]}`))
+
+// Backspace, which `Meter try` cannot type. `<` stands for it. What is expected is what the app shows.
+for (const [keys, expected] of JSON.parse(readFileSync('tools/site/backspace.json', 'utf8'))) {
+  const line = new Line(engine)
+  for (const key of keys) key === '<' ? line.backspace() : line.type(key.charCodeAt(0))
+  check(line.text === expected, `${keys} shows ${line.text}, and the app ${expected}`)
+}
+
+// The dictionary with fewer words has to do for the examples of the page.
+const small = await open(unpack('sururi.wasm.gz'), unpack('words.dic.gz'))
+const samples = [...read('index.html').toString().matchAll(/<button type="button">([!-~]+)<\/button>/g)].map(m => m[1])
+check(samples.length > 0, 'the page has no examples')
+for (const keys of ['konoapurike-syonharustdekaite', ...samples]) {
+  const [a, b] = [small, engine].map(e => {
+    const line = new Line(e)
+    for (const key of keys) line.type(key.charCodeAt(0))
+    return line.convert().map(p => p.choices[0]).join('')
+  })
+  check(a === b, `${keys} becomes ${a} with fewer words, and ${b} in the app`)
+}
+
+// ---- The pages are whole
+
+const files = new Set(readdirSync(SITE, { recursive: true }))
+const pages = [...files].filter(f => f.endsWith('.html'))
+check(pages.length === 3, `there are ${pages.length} pages`)
+for (const page of pages) {
+  const html = read(page).toString()
+  check(!/{{|<!-- (draw|choices)|v=dev/.test(html), `${page}: something was not filled in`)
+  const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? ''
+  check(policy.startsWith("default-src 'none'") && !/https?:|\*|unsafe-inline|'unsafe-eval'|data:/.test(policy), `${page}: the security policy is too wide`)
+  check(!/<style|\sstyle="|\son\w+="|<script(?![^>]*\ssrc=)/.test(html), `${page}: a style or a script is written into the page, which the policy stops`)
+  for (const [whole, tag, name, url] of html.matchAll(/<(\w+)[^>]*?\s(href|src)="([^"]*)"/g)) {
+    const isOutside = /^[a-z]+:/.test(url)
+    // An address may be written down for others to follow, but nothing may be loaded from there.
+    if (isOutside) { check(tag === 'a' || /rel="(canonical|alternate)"/.test(whole), `${page}: loads ${url}`); continue }
+    check(!url.startsWith('/'), `${page}: ${url} is not relative`)
+    const [path, id] = url.replace(/\?.*?(?=#|$)/, '').split('#')
+    const target = path ? normalize(join(dirname(page), path)) : page
+    const file = target === '.' || target === './' ? 'index.html' : target.endsWith('/') ? target + 'index.html' : target
+    check(files.has(file), `${page}: ${url} (${name}) leads nowhere`)
+    if (id && files.has(file)) check(read(file).toString().includes(`id="${id}"`), `${page}: nothing has the name ${url}`)
+  }
+  const weight = [...files].filter(f => /\.(js|css|json|svg|woff2)$/.test(f)).reduce((n, f) => n + gzipSync(read(f)).length, gzipSync(html).length)
+  check(weight < LIMIT, `${page}: weighs ${weight} before anybody types`)
+  check(html.includes('licenses.html') || page === 'licenses.html', `${page}: does not lead to the licences`)
+}
+const code = ['page.js', 'loom.js', 'weave.js', 'engine.js'].map(f => read(f).toString()).join('\n')
+check(!/cookie|localStorage|sessionStorage|indexedDB|sendBeacon|XMLHttpRequest|WebSocket|serviceWorker/.test(code), 'the code keeps or sends something')
+check(code.match(/\bfetch\(/g).length === 2, 'something else than the engine, the dictionaries and the recording is fetched')
+
+const range = new Set(read('fonts/zen-maru-gothic.css').toString().match(/U\+[0-9A-F]+/g).map(c => parseInt(c.slice(2), 16)))
+const missing = headings().filter(c => !range.has(c)).map(c => String.fromCodePoint(c))
+check(!missing.length, `the font of the headings has no ${missing.join('')}: run tools/site/font.sh`)
+for (const f of ['Sururi', 'mozc-program', 'mozc', 'mozc-dictionary', 'SCOWL', 'Blood', 'Blood-third-party', 'Unicode', 'ZenMaruGothic']) {
+  check(existsSync(`${SITE}/licenses/${f}.txt`) && read(`licenses/${f}.txt`).length > 400, `the licence ${f} is missing`)
+}
+
+if (wrong.length) {
+  console.error(wrong.slice(0, 30).join('\n'))
+  console.error(`${wrong.length} things are wrong with the site.`)
+  process.exit(1)
+}
+console.log(`The site is fine: ${lines.length} sentences come out as in the app.`)
