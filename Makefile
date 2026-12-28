@@ -102,7 +102,7 @@ demo: build/engine/libsururi.a build/sururi.dic ## Play the demo through the rea
 	@swift build --package-path app --product Demo > build/demo.log 2>&1 || { cat build/demo.log; exit 1; }
 	@app/.build/debug/Demo docs/images
 
-numbers: ## Write docs/numbers.json into the tables of the README
+numbers: ## Draw docs/numbers.json, and write it into the README
 	@swift tools/draw-numbers.swift
 
 ##@ Site

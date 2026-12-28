@@ -606,7 +606,7 @@ VoiceOver が入っているときは、候補の窓と履歴を探す窓で選�
 アプリには、mozc、そのもとになった辞書、SCOWL、Tatoeba、Blood のライセンス文を同梱します。
 
 README の数値は `docs/numbers.json` にまとめ、測った日付、機械、コミットも一緒に残します。
-`make numbers` が、それを README の表に写します。
+`make numbers` が、それを README の図と表、最初の段落に写します。
 
 README の動画は、画面の録画ではありません。
 `make demo` が、決めておいたキーの列を本物のエンジンと画面の部品に通し、1 打鍵ごとに描きます。

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Segoe UI', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif">
+<!-- Made by tools/draw-numbers.swift from docs/numbers.json. -->
+<text x="0" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">0.10<tspan dx="6" font-size="24">ms</tspan></text>
+<text x="0" y="80" font-size="17" fill="#14261f">to handle one key</text>
+<text x="0" y="102" font-size="14" fill="#4a6158">median, 1,000,000 records</text>
+<text x="246" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">21<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="246" y="80" font-size="17" fill="#14261f">size of the app</text>
+<text x="430" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">30.1<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="430" y="80" font-size="17" fill="#14261f">of memory</text>
+<text x="430" y="102" font-size="14" fill="#4a6158">with 100,000 records</text>
+<rect y="140" width="640" height="26" fill="#d5e6de"/>
+<rect y="132" width="3.84" height="42" fill="#17795a"/>
+<text x="0" y="192" font-size="15" fill="#14261f" font-weight="600">one key</text>
+<text x="640" y="192" font-size="15" fill="#4a6158" text-anchor="end">one refresh of a 60 Hz screen, 16.7 ms</text>
+</svg>

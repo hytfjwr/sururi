@@ -7,7 +7,7 @@
 
 Sururi is a Japanese input method for the Mac.
 You can type a sentence that mixes Japanese with English words, names or URLs in one go, without switching between kana and letters.
-Speed and lightness come first: a key takes 0.1 ms (median) even with a million records in its history, and the app is 21 MB.
+Speed and lightness come first: a key takes <!-- number:key -->0.1 ms<!-- /number --> (median) even with a million records in its history, and the app is <!-- number:app -->21 MB<!-- /number -->.
 What you commit is encrypted and kept as a history on your Mac.
 The app never connects to the network.
 
@@ -63,44 +63,24 @@ Choose 履歴を探す… in the input menu to find a sentence and paste it agai
 
 ## Measurements
 
-<!-- numbers:speed -->
+<!-- numbers -->
 
-| Speed | |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-en-dark.svg">
+  <img src="docs/images/numbers-en-light.svg" width="100%" alt="One key takes 0.10 ms (median, with 1,000,000 records in the history), a sliver of one refresh of a 60 Hz screen. The app is 21 MB in size and uses 30.1 MB of memory with 100,000 records.">
+</picture>
+
+| What | Result |
 | --- | --- |
-| One key, history of 1,000,000 | median 0.10 ms, 99% within 0.42 ms |
-| One key, no history | median 0.05 ms, 99% within 0.23 ms |
-| One key until the text in the app has changed (the window of choices is drawn after that), history of 100,000 | median 0.25 ms, 99% within 1.58 ms |
-| Converting 20 characters | 99% within 0.35 ms |
-| Converting about 60 characters | 99% within 1.68 ms |
-| Suggestions from a history of 1,000,000 | 99% within 0.007 ms |
-| Searching the text of 1,000,000 | 99% within 16.7 ms |
-| Start to first conversion, history of 100,000 | 98 ms |
+| Convert a sentence of about 60 characters | 99% within 1.68 ms |
+| Search a history of 1,000,000 records | 99% within 16.7 ms |
+| From starting up to the first conversion (history of 100,000 records) | 98 ms |
+| Memory with a history of 1,000,000 records | 74.8 MB |
+| Of 10,000 sentences written by people, converted without a wrong word | 91.2% |
+| After a typing mistake, the right word was among the first three choices | 85.4% |
+| Of sentences with English words in them, every word was told apart correctly | 93.3% |
 
-<!-- /numbers:speed -->
-
-<!-- numbers:size -->
-
-| Size | |
-| --- | --- |
-| Memory, history of 100,000 | 30.1 MB |
-| Memory, history of 1,000,000 | 74.8 MB |
-| Size of the app | 21 MB |
-| Processor while nobody types | 0.03% |
-
-<!-- /numbers:size -->
-
-<!-- numbers:accuracy -->
-
-| Accuracy | |
-| --- | --- |
-| Of mozc's own examples that mozc converts, converted the same way | 95.7% |
-| Of 10,000 sentences written by people (Tatoeba, not used to make the tables of the dictionary), converted without a wrong word | 91.2% |
-| After a mistake, the right word was among the first three | 85.4% |
-| Mixed sentences told apart correctly as a whole | 93.3% |
-| English words placed in Japanese sentences stayed in letters | 99.4% |
-| Japanese that wrongly turned into letters | 0.1% |
-
-<!-- /numbers:accuracy -->
+<!-- /numbers -->
 
 ## Install
 
