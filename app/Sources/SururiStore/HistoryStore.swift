@@ -66,6 +66,9 @@ public final class HistoryStore: Sendable {
         var unsaved: [UInt8] = []
         var unsavedCount = 0
         var saveFailed = false
+        var retryScheduled = false
+        /// How often it has been tried again since all was well.
+        var retries = 0
         /// What was the newest record has been deleted, so the next one has nothing to carry on.
         var isCut = false
         var damaged = 0
@@ -76,7 +79,6 @@ public final class HistoryStore: Sendable {
         var limitsAreNew = false
         /// Keys, and the files of each, that are of no use any more and could not be removed yet.
         var leftovers: Set<[UInt8]> = []
-        var lastCleaning: UInt32 = 0
         /// One for each time that the records were numbered anew.
         var renumberings: [Renumbering] = []
 
@@ -121,6 +123,7 @@ public final class HistoryStore: Sendable {
     /// Loads in the background. `past` and `add` work before it is done.
     public func start() {
         queue.async(qos: .userInitiated, flags: .enforceQoS) { self.ensureLoaded() }
+        watchLimits()
     }
 
     public var past: Past { live.past }
@@ -182,6 +185,7 @@ public final class HistoryStore: Sendable {
                     self.ensureLoaded()
                 }
                 self.save()
+                if isLast { self.removeLeftovers() }
                 try? self.disk.generation?.syncJournal()
                 self.report()
                 continuation.resume()
@@ -211,8 +215,9 @@ public final class HistoryStore: Sendable {
         }
     }
 
-    /// Notes what there is now for the other threads.
+    /// Notes what there is now for the other threads. Everything on the queue ends with this.
     func report() {
+        retryLater()
         var status = Status()
         if disk.loaded {
             status.state = switch disk.problem {

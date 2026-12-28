@@ -29,8 +29,43 @@ extension HistoryStore {
         if passed, disk.problem == nil, disk.damaged == 0 {
             try? rewrite { _, _, _ in true }
         }
-        if now() &- disk.limitsApplied >= 24 * Self.hour { applyLimits() }
+        applyLimitsDaily()
         report()
+    }
+
+    /// What could not be saved or removed does not wait until somebody types again, but twice as long each
+    /// time, up to an hour. If the key of the history cannot be read, saving has to wait for the person:
+    /// the system may ask them about it.
+    func retryLater() {
+        let maySave = !disk.unsaved.isEmpty && disk.problem != .unreadable && disk.problem != .locked
+        guard maySave || !disk.leftovers.isEmpty else { return disk.retries = 0 }
+        guard !disk.retryScheduled else { return }
+        disk.retryScheduled = true
+        let pause = patience.retry * Double(1 << min(disk.retries, 6))
+        disk.retries += 1
+        queue.asyncAfter(deadline: .now() + pause) { [weak self] in
+            guard let self else { return }
+            self.disk.retryScheduled = false
+            self.ensureLoaded()
+            self.save()
+            self.removeLeftovers()
+            self.report()
+        }
+    }
+
+    private func applyLimitsDaily() {
+        if now() &- disk.limitsApplied >= 24 * Self.hour { applyLimits() }
+    }
+
+    /// Nobody may type for weeks, and what is too old by then goes all the same. The time that the Mac
+    /// sleeps counts too.
+    func watchLimits() {
+        queue.asyncAfter(wallDeadline: .now() + patience.limits) { [weak self] in
+            guard let self else { return }
+            self.applyLimitsDaily()
+            self.report()
+            self.watchLimits()
+        }
     }
 
     /// Appends what is not written yet, and makes blocks when there is enough.
@@ -84,15 +119,21 @@ extension HistoryStore {
         removeLeftovers()
     }
 
-    /// The key goes first: without it the files say nothing. What fails is tried again later.
-    private func removeLeftovers() {
+    /// The key goes first: without it the files say nothing. What fails is tried again later. As long as
+    /// a key is there, its folder stays, empty, to tell the next process that the key has to go.
+    func removeLeftovers() {
         guard !disk.leftovers.isEmpty else { return }
-        disk.lastCleaning = now()
+        let manager = FileManager.default
         for id in disk.leftovers {
-            let files = Generation.directory(directory, id)
-            let isKeyGone = (try? keys.remove(id)) != nil
-            try? FileManager.default.removeItem(at: files)
-            if isKeyGone, !FileManager.default.fileExists(atPath: files.path) { disk.leftovers.remove(id) }
+            let folder = Generation.directory(directory, id)
+            if (try? keys.remove(id)) != nil {
+                try? manager.removeItem(at: folder)
+                if !manager.fileExists(atPath: folder.path) { disk.leftovers.remove(id) }
+            } else if let names = try? manager.contentsOfDirectory(atPath: folder.path) {
+                for name in names { try? manager.removeItem(at: folder.appending(path: name)) }
+            } else {
+                try? Files.makeDirectory(folder)
+            }
         }
         Files.syncDirectory(directory)
     }
@@ -109,11 +150,6 @@ extension HistoryStore {
         queue.asyncAfter(deadline: .now() + 1) {
             self.disk.syncScheduled = false
             try? self.disk.generation?.syncJournal()
-            // The system may ask the person about a key, so that is not done all the time.
-            if !self.disk.leftovers.isEmpty, self.now() &- self.disk.lastCleaning >= 60 {
-                self.removeLeftovers()
-                self.report()
-            }
         }
     }
 

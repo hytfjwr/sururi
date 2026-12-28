@@ -47,11 +47,14 @@ extension HistoryStore {
             self.disk = Disk()
             self.disk.lock = old.lock
             self.disk.loaded = true
+            self.disk.retryScheduled = old.retryScheduled
             self.disk.leftovers = old.leftovers
             self.disk.renumberings = old.renumberings + [Renumbering()]
             self.live.replaceMain(.empty, removes: true)
             self.discard(stored + ((try? self.generationIDs()) ?? []))
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: self.directory.path)) ?? [] {
+            let kept = Set(self.disk.leftovers.map(Hex.string))
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: self.directory.path)) ?? []
+            where !kept.contains(name) {
                 try? FileManager.default.removeItem(at: self.directory.appending(path: name))
             }
             Files.syncDirectory(self.directory)

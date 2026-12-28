@@ -229,14 +229,12 @@ import Testing
         // Records go on in files of their own, and what is left does not come back.
         await add([entry(9000)], to: store)
         #expect(store.count == 1 && place.generation != old)
-        let again = await place.reopen()
+        let again = await place.reopen(patience: .init(retry: 0.02))
         #expect(try await texts(again) == [entry(9000).text] && again.hasLeftovers)
         #expect(chmod(old.path, 0o700) == 0)
-        // A minute later it is tried again.
-        place.clock.set(baseTime + 60)
-        await add([entry(9001)], to: again)
+        // It is tried again, though nobody types.
         try await wait { !again.hasLeftovers }
-        #expect(!FileManager.default.fileExists(atPath: old.path) && again.count == 2)
+        #expect(!FileManager.default.fileExists(atPath: old.path) && again.count == 1)
     }
 
     /// Nothing at all could be removed but the file that says which files are the history.
@@ -260,21 +258,58 @@ import Testing
         #expect(try place.files().isEmpty)
     }
 
+    /// The same, but it could be removed again before the process ends.
+    @Test func theLastTryToRemoveEverything() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add([entry(0)], to: store)
+        let old = place.generation
+        #expect(chmod(old.path, 0o500) == 0)
+        place.keys.state.withLock { $0.failsRemove = true }
+        try await store.deleteAll()
+        #expect(chmod(old.path, 0o700) == 0)
+        place.keys.state.withLock { $0.failsRemove = false }
+        await store.flush()
+        #expect(store.hasLeftovers && place.keys.all.count == 1)
+        await store.close()
+        #expect(!store.hasLeftovers && place.keys.all.isEmpty && !FileManager.default.fileExists(atPath: old.path))
+        #expect(await place.reopen().state == .ready)
+    }
+
     /// The old key of a rewrite cannot be removed at once.
     @Test func aKeyThatStays() async throws {
         let place = Place()
         defer { place.remove() }
-        let store = place.store()
+        let store = place.store(patience: .init(retry: 0.02))
         await add(entries, to: store)
         let old = place.currentID
         place.keys.state.withLock { $0.failsRemove = true }
         try await store.delete(try await all(store)[3])
         #expect(store.count == 699 && store.state == .ready && store.hasLeftovers && place.keys.all.count == 2)
         place.keys.state.withLock { $0.failsRemove = false }
-        place.clock.set(baseTime + 60)
-        await add([entry(9000)], to: store)
         try await wait { !store.hasLeftovers }
         #expect(place.keys.all.count == 1 && place.keys.all[0].id != old)
+    }
+
+    /// The process ends before the old key can be removed. The next one still knows that it has to go.
+    @Test(arguments: [false, true]) func aKeyThatStaysUntilTheNextStart(_ isAll: Bool) async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add(entries, to: store)
+        let old = place.generation
+        place.keys.state.withLock { $0.failsRemove = true }
+        if isAll { try await store.deleteAll() } else { try await store.delete(try await all(store)[3]) }
+        #expect(store.hasLeftovers && place.keys.all.count == (isAll ? 1 : 2))
+        #expect(!FileManager.default.fileExists(atPath: Generation.historyURL(old).path))
+        #expect(!FileManager.default.fileExists(atPath: Generation.journalURL(old).path))
+        #expect(await place.reopen().hasLeftovers)
+
+        place.keys.state.withLock { $0.failsRemove = false }
+        let again = await place.reopen()
+        #expect(again.state == .ready && !again.hasLeftovers && again.count == (isAll ? 0 : 699))
+        #expect(place.keys.all.count == (isAll ? 0 : 1) && !FileManager.default.fileExists(atPath: old.path))
     }
 
     /// A keychain that does not answer keeps nothing from being deleted.

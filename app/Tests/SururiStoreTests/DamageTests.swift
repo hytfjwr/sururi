@@ -56,6 +56,19 @@ import Testing
         }
     }
 
+    /// The length of a block says that it goes on to the end of the file.
+    @Test func aLengthThatTakesInAllThatFollows() async throws {
+        let place = try await filled()
+        defer { place.remove() }
+        let frame = try place.frames()[1]
+        var data = try Data(contentsOf: place.history)
+        var length: [UInt8] = []
+        length.appendU32(UInt32(data.count - frame.offset - Format.frameHeader))
+        data.replaceSubrange(frame.offset + 4..<frame.offset + 8, with: length)
+        try data.write(to: place.history)
+        try await check(place, lost: frame.records, damaged: 1...2)
+    }
+
     @Test func aFlippedByteInTheDictionary() async throws {
         let place = try await filled()
         defer { place.remove() }
@@ -257,7 +270,9 @@ import Testing
         }
     }
 
-    @Test(arguments: ["key gone", "key unreadable", "another history", "another journal", "current", "history gone"])
+    @Test(arguments: [
+        "key gone", "key unreadable", "another key", "another history", "another journal", "current", "history gone",
+    ])
     func whatCannotBeOpenedIsLeftAlone(_ how: String) async throws {
         let place = Place()
         defer { place.remove() }
@@ -265,6 +280,8 @@ import Testing
         switch how {
         case "key gone": try place.keys.remove(try #require(place.currentID))
         case "key unreadable": place.keys.state.withLock { $0.unreadable = Set($0.keys.map(\.id)) }
+        case "another key":
+            place.keys.state.withLock { $0.keys = $0.keys.map { DataKey(id: $0.id, key: DataKey.random().key) } }
         case "another history": try Data(count: 5000).write(to: place.history)
         case "another journal": try Data(count: 5000).write(to: place.journal)
         case "current": try Data("nothing".utf8).write(to: place.directory.appending(path: "current"))

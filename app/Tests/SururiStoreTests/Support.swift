@@ -114,6 +114,7 @@ final class Running: Sendable {
             store.queue.sync {
                 store.disk.lock = nil
                 store.disk.generation = nil
+                store.disk.leftovers = []
                 store.disk.loaded = true
                 store.disk.problem = .unreadable
             }
@@ -138,16 +139,20 @@ struct Place: Sendable {
     }
 
     /// The store of a process that is started when the one before it has ended.
-    func store(_ limits: HistoryStore.Limits = .init(), start: Bool = true) -> HistoryStore {
-        let store = another(limits)
+    func store(
+        _ limits: HistoryStore.Limits = .init(), patience: HistoryStore.Patience = .init(), start: Bool = true
+    ) -> HistoryStore {
+        let store = another(limits, patience: patience)
         running.start(store)
         if start { store.start() }
         return store
     }
 
     /// A new store, after it has loaded.
-    func reopen(_ limits: HistoryStore.Limits = .init()) async -> HistoryStore {
-        let store = store(limits)
+    func reopen(
+        _ limits: HistoryStore.Limits = .init(), patience: HistoryStore.Patience = .init()
+    ) async -> HistoryStore {
+        let store = store(limits, patience: patience)
         await store.flush()
         return store
     }
