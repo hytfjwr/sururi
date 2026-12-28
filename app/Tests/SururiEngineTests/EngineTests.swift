@@ -86,6 +86,22 @@ let dictionary = try! DictionaryFile(
         #expect(dictionary.step(0, UInt8(ascii: "1")).codes == Array("1".utf8))
     }
 
+    /// What is left when a part of a kana is deleted has to be spelled anew.
+    @Test func everyKanaThatKeysMakeCanBeSpelled() {
+        var seen: Set<UInt8> = [0]
+        var left: [UInt8] = [0]
+        while let state = left.popLast() {
+            var made = dictionary.flush(state)
+            for key in UInt8(0x20)...0x7E {
+                let step = dictionary.step(state, key)
+                made += step.codes
+                if seen.insert(step.state).inserted { left.append(step.state) }
+            }
+            #expect(made.allSatisfy { !dictionary.spelling($0).isEmpty })
+        }
+        #expect(seen.count > 50)
+    }
+
     @Test func kana() {
         #expect(Kana.encode("ゔぁー、。「」") != nil && Kana.encode("漢") == nil)
         #expect(Kana.hiragana(Kana.encode("らーめん")!) == "らーめん")
