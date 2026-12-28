@@ -12,8 +12,8 @@ struct Look {
     let name, ground, line, text: String
 }
 
-let light = Look(name: "light", ground: "#17795A", line: "#FFFFFF", text: "#14261F")
-let dark = Look(name: "dark", ground: "#0C2B21", line: "#A6EBCB", text: "#E9F2EE")
+let light = Look(name: "light", ground: "#D23047", line: "#FFF4F1", text: "#40292D")
+let dark = Look(name: "dark", ground: "#38282C", line: "#FFA3AA", text: "#FDEEEA")
 
 func color(_ hex: String) -> CGColor {
     let value = Int(hex.dropFirst(), radix: 16)!

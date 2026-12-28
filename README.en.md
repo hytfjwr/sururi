@@ -5,7 +5,7 @@
 </picture>
 </h1>
 
-Sururi is a Japanese input method for the Mac.
+Sururi is a Japanese input method for the Mac, with its conversion engine written in [Blood](https://blood-lang.org/).
 You can type a sentence that mixes Japanese with English words, names or URLs in one go, without switching between kana and letters.
 Speed and lightness come first: a key takes <!-- number:key -->0.1 ms<!-- /number --> (median) even with a million records in its history, and the app is <!-- number:app -->23 MB<!-- /number -->.
 What you commit is encrypted and kept as a history on your Mac.
@@ -23,6 +23,13 @@ The menus and settings are in Japanese.
   <img src="docs/images/demo-en-light.png" width="100%" alt="The keys that are pressed and the text that appears: a sentence with an English word in it, a typing mistake, an address, and at last a sentence that is found in the history and pasted.">
 </picture>
 
+## The engine is written in Blood
+
+Conversion, telling English from Japanese, suggestions and the search of the history are all written in [Blood](https://blood-lang.org/), a young language.
+
+- **It touches neither files nor the network.** The engine declares no access at all (`caps: []`), and code that tries does not compile.
+- **It runs in the browser too.** The [site](https://hytfjwr.github.io/sururi/en/) runs WebAssembly made from the same source.
+
 ## No switching
 
 Japanese is typed on a Mac in Latin letters, which the input method turns into kana and kanji: `kaigi` becomes 会議, “meeting”.
@@ -32,6 +39,7 @@ Sururi works out from the keys which parts are which.
 | You type | You get | Meaning |
 | --- | --- | --- |
 | `konoapurike-syonharustdekaite` | このアプリケーションはRustで書いて | write this application in Rust |
+| `konoenjinhaBlooddekaita` | このエンジンはBloodで書いた | this engine is written in Blood |
 | `pullrequestworebyu-site` | Pull Requestをレビューして | review the pull request |
 | `kaigihaZoomde15:00karadesu` | 会議はZoomで15:00からです | the meeting is on Zoom from 15:00 |
 | `README.mdwonaosita` | README.mdを直した | fixed README.md |
@@ -142,7 +150,7 @@ The history search, the switch for recording and the settings are in the input m
 
 ## How it works
 
-The conversion engine is written in [Blood](https://blood-lang.org/); everything that touches macOS is Swift and AppKit.
+Everything that touches macOS is Swift and AppKit.
 [docs/design.md](docs/design.md) explains the design and each part, in Japanese.
 
 ## License

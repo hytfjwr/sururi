@@ -85,7 +85,7 @@ const pages = [...files].filter(f => f.endsWith('.html'))
 check(pages.length === 3, `there are ${pages.length} pages`)
 for (const page of pages) {
   const html = read(page).toString()
-  check(!/{{|<!-- (draw|choices|if|end)|v=dev/.test(html), `${page}: something was not filled in`)
+  check(!/{{|<!-- (draw|choices|source|if|end)|v=dev/.test(html), `${page}: something was not filled in`)
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? ''
   check(policy.startsWith("default-src 'none'") && !/https?:|\*|unsafe-inline|'unsafe-eval'|data:/.test(policy), `${page}: the security policy is too wide`)
   check(!/<style|\sstyle="|\son\w+="|<script(?![^>]*\ssrc=)/.test(html), `${page}: a style or a script is written into the page, which the policy stops`)

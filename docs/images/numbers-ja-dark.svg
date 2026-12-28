@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Segoe UI', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif">
 <!-- Made by tools/draw-numbers.swift from docs/numbers.json. -->
-<text x="0" y="50" font-size="60" fill="#e9f2ee" font-weight="600" letter-spacing="-1">0.10<tspan dx="6" font-size="24">ms</tspan></text>
-<text x="0" y="80" font-size="17" fill="#e9f2ee">1 打鍵の処理</text>
-<text x="0" y="102" font-size="14" fill="#9db5ab">中央値、履歴 100 万件</text>
-<text x="246" y="50" font-size="60" fill="#e9f2ee" font-weight="600" letter-spacing="-1">23<tspan dx="6" font-size="24">MB</tspan></text>
-<text x="246" y="80" font-size="17" fill="#e9f2ee">アプリの大きさ</text>
-<text x="430" y="50" font-size="60" fill="#e9f2ee" font-weight="600" letter-spacing="-1">35.4<tspan dx="6" font-size="24">MB</tspan></text>
-<text x="430" y="80" font-size="17" fill="#e9f2ee">メモリ</text>
-<text x="430" y="102" font-size="14" fill="#9db5ab">履歴 10 万件</text>
-<rect y="140" width="640" height="26" fill="#1c3b30"/>
-<rect y="132" width="3.84" height="42" fill="#6fd9b0"/>
-<text x="0" y="192" font-size="15" fill="#e9f2ee" font-weight="600">1 打鍵の処理</text>
-<text x="640" y="192" font-size="15" fill="#9db5ab" text-anchor="end">60 Hz の画面が 1 回書き換わる時間、16.7 ms</text>
+<text x="0" y="50" font-size="60" fill="#fdeeea" font-weight="600" letter-spacing="-1">0.10<tspan dx="6" font-size="24">ms</tspan></text>
+<text x="0" y="80" font-size="17" fill="#fdeeea">1 打鍵の処理</text>
+<text x="0" y="102" font-size="14" fill="#d3b7b6">中央値、履歴 100 万件</text>
+<text x="246" y="50" font-size="60" fill="#fdeeea" font-weight="600" letter-spacing="-1">23<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="246" y="80" font-size="17" fill="#fdeeea">アプリの大きさ</text>
+<text x="430" y="50" font-size="60" fill="#fdeeea" font-weight="600" letter-spacing="-1">35.4<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="430" y="80" font-size="17" fill="#fdeeea">メモリ</text>
+<text x="430" y="102" font-size="14" fill="#d3b7b6">履歴 10 万件</text>
+<rect y="140" width="640" height="26" fill="#4d3a40"/>
+<rect y="132" width="3.84" height="42" fill="#ffa3aa"/>
+<text x="0" y="192" font-size="15" fill="#fdeeea" font-weight="600">1 打鍵の処理</text>
+<text x="640" y="192" font-size="15" fill="#d3b7b6" text-anchor="end">60 Hz の画面が 1 回書き換わる時間、16.7 ms</text>
 </svg>

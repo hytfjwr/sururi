@@ -49,13 +49,13 @@ let story = [
     Scene(
         id: "mixed",
         caption: [.ja: "英単語が混ざっても、切り替えずに打つ", .en: "Japanese and English, no switching"],
-        meaning: "“This app is written in Rust.”",
+        meaning: "“This engine is written in Blood.”",
         beats: [
-            .type("konoapurike-syonharustdekaiteimasu.", rest: 900),
+            .type("konoenjinhaBlooddekaiteimasu.", rest: 900),
             .press(.space, rest: 900),
             .press(.enter, rest: 500),
         ],
-        result: "このアプリケーションはRustで書いています。"),
+        result: "このエンジンはBloodで書いています。"),
     Scene(
         id: "correction",
         caption: [.ja: "打ち間違えても、直した候補が出る", .en: "A typo still finds the right word"],

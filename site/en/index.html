@@ -6,10 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Sururi: type English and Japanese in one go</title>
-<meta name="description" content="A Japanese input method for the Mac. Type sentences that mix Japanese with English words and addresses, without switching. Try the app's own conversion engine on this page.">
+<meta name="description" content="A Japanese input method for the Mac, with its engine written in Blood. Type sentences that mix Japanese with English words and addresses, without switching. Try the app's own conversion engine on this page.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Sururi">
-<meta property="og:description" content="Type English and Japanese in one go. A Japanese input method for the Mac.">
+<meta property="og:description" content="Type English and Japanese in one go. A Japanese input method for the Mac, with its engine written in Blood.">
 <meta property="og:url" content="https://hytfjwr.github.io/sururi/en/">
 <meta property="og:image" content="https://hytfjwr.github.io/sururi/social-preview.png">
 <meta property="og:locale" content="en_US">
@@ -34,7 +34,7 @@
 <div class="hero" id="hero">
   <header>
     <h1>Type English and Japanese in one go.</h1>
-    <p class="lead">Sururi is a Japanese input method for the Mac. On this page the app's own conversion engine runs in your browser. <span data-for="keys">Type Japanese in Latin letters, with English in it.</span><span data-for="touch">Touch the drawing below, and type Japanese in Latin letters.</span></p>
+    <p class="lead">Sururi is a Japanese input method for the Mac, with its engine written in <a href="https://blood-lang.org/">Blood</a>. On this page the same engine runs in your browser. <span data-for="keys">Type Japanese in Latin letters, with English in it.</span><span data-for="touch">Touch the drawing below, and type Japanese in Latin letters.</span></p>
   </header>
   <p class="done" id="done" lang="ja"></p>
   <div class="surface">
@@ -53,9 +53,19 @@
   </div>
 </div>
 
+<section class="side engine">
+  <div class="words"><h2>The engine is written in Blood</h2>
+  <p>Conversion, telling English from Japanese, suggestions and the search of the history are all written in <a href="https://blood-lang.org/">Blood</a>, a young language. The same source makes the library in the app and the WebAssembly on this page.</p>
+  <p><code>caps: []</code> in the engine's manifest means that it can touch neither files nor the network. Code that tries does not compile.</p>
+  <p class="small">The <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md" hreflang="ja">design document</a> (in Japanese) says how it works.</p></div>
+  <figure><figcaption>engine/conv/package.blood</figcaption>
+<!-- source engine/conv/package.blood caps -->
+  </figure>
+</section>
+
 <section>
   <div class="words"><h2>English words and addresses stay as typed</h2>
-  <p>Japanese is typed on a Mac in Latin letters, which an input method turns into kana and kanji. An English word in the middle normally means one key to leave Japanese and another to come back. Sururi works out from the keys which parts are which. The yellow bands are the keys that passed through as English.</p>
+  <p>Japanese is typed on a Mac in Latin letters, which an input method turns into kana and kanji. An English word in the middle normally means one key to leave Japanese and another to come back. Sururi works out from the keys which parts are which. The pink bands are the keys that passed through as English.</p>
   <p>Some English words, such as demo and node, are Japanese syllables too, and Sururi can take them the wrong way. The plain letters are always among the choices.</p></div>
   <figure aria-label="Keys and their conversion. siraberutokihagooglewotukau becomes 調べるときはGoogleを使う, “I use Google to look things up”. siryouhahttps://example.com/kaiginiokimasita becomes 資料はhttps://example.com/kaigiに置きました, “I put the material at” that address.">
     <!-- draw word -->
@@ -74,7 +84,7 @@
 
 <section>
   <div class="words"><h2>What one key takes</h2>
-  <p>Each bar is 16.7 milliseconds wide, the time in which a 60 Hz screen is drawn once. The green at its left end is the time that Sururi needs for one key.</p></div>
+  <p>Each bar is 16.7 milliseconds wide, the time in which a 60 Hz screen is drawn once. The thin line at its left end is the time that Sururi needs for one key.</p></div>
   <ul class="scale">
     <li><i class="key"></i><span><b>{{key-median}} ms</b>median, with a history of 1,000,000 records</span></li>
     <li><i class="most"></i><span><b>{{key-most}} ms</b>99% of the keys take no longer, with the same history</span></li>
@@ -117,14 +127,11 @@
   <p class="small">GitHub, which serves this page, keeps a log of visits.</p></div>
 </section>
 
-<section class="two">
-  <div><h2>The engine and the dictionary</h2>
-  <p>The conversion engine is written in <a href="https://blood-lang.org/">Blood</a>, a young language, and the front in Swift. The dictionary is never read into memory as a whole, but used where it lies in its file.</p>
-  <p>There is more in the <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md" hreflang="ja">design document</a> (in Japanese).</p></div>
-  <div id="install"><h2>Install it with Homebrew</h2>
+<section class="side" id="install">
+  <div><h2>Install it with Homebrew</h2>
   <p>Sururi runs on Macs with Apple silicon and macOS 15 or later. The menus and settings are in Japanese.</p>
-<pre tabindex="0" aria-label="Command for installing"><code>brew install --cask hytfjwr/tap/sururi</code></pre>
-  <ol class="steps"><li>Log out and in again.</li><li>Open Keyboard in System Settings, and click Edit… beside Input Sources.</li><li>Click +, and choose <span lang="ja">するり</span> under Japanese.</li></ol>
+<pre tabindex="0" aria-label="Command for installing"><code>brew install --cask hytfjwr/tap/sururi</code></pre></div>
+  <div><ol class="steps"><li>Log out and in again.</li><li>Open Keyboard in System Settings, and click Edit… beside Input Sources.</li><li>Click +, and choose <span lang="ja">するり</span> under Japanese.</li></ol>
   <p class="small">You can also <a href="https://github.com/hytfjwr/sururi/blob/main/README.en.md#build-it-yourself">build it yourself</a>.</p></div>
 </section>
 </main>

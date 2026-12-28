@@ -6,10 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>するり：英字も日本語も、ひと続きに打てる日本語入力</title>
-<meta name="description" content="Mac 専用の日本語入力です。英単語やアドレスが混ざった文も、切り替えずに続けて打てます。アプリと同じ変換エンジンを、このページで試せます。">
+<meta name="description" content="変換エンジンを Blood で書いた、Mac 専用の日本語入力です。英単語やアドレスが混ざった文も、切り替えずに続けて打てます。アプリと同じ変換エンジンを、このページで試せます。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="するり">
-<meta property="og:description" content="英字も日本語も、ひと続きに打てる。Mac 専用の日本語入力です。">
+<meta property="og:description" content="英字も日本語も、ひと続きに打てる。変換エンジンを Blood で書いた、Mac 専用の日本語入力です。">
 <meta property="og:url" content="https://hytfjwr.github.io/sururi/">
 <meta property="og:image" content="https://hytfjwr.github.io/sururi/social-preview.png">
 <meta property="og:locale" content="ja_JP">
@@ -34,7 +34,7 @@
 <div class="hero" id="hero">
   <header>
     <h1>英字も日本語も、ひと続きに打てる。</h1>
-    <p class="lead">するりは、Mac 専用の日本語入力です。このページでは、アプリと同じ変換エンジンがブラウザの中で動きます。<span data-for="keys">キーボードから、ローマ字で打ってみてください。</span><span data-for="touch">下の絵に触れて、ローマ字で打ってみてください。</span></p>
+    <p class="lead">するりは、変換エンジンを <a href="https://blood-lang.org/">Blood</a> で書いた、Mac 専用の日本語入力です。このページでは、アプリと同じエンジンがブラウザの中で動きます。<span data-for="keys">キーボードから、ローマ字で打ってみてください。</span><span data-for="touch">下の絵に触れて、ローマ字で打ってみてください。</span></p>
   </header>
   <p class="done" id="done"></p>
   <div class="surface">
@@ -53,9 +53,19 @@
   </div>
 </div>
 
+<section class="side engine">
+  <div class="words"><h2>変換エンジンは Blood 製</h2>
+  <p>かな漢字変換、英単語の見分け、予測、履歴の検索は、すべて <a href="https://blood-lang.org/">Blood</a> という新しい言語で書いています。同じソースから、アプリの部品と、このページで動く WebAssembly を作っています。</p>
+  <p>エンジンの宣言にある <code>caps: []</code> は、ファイルにも通信にも触れないという意味です。触ろうとすると、コンパイルが通りません。</p>
+  <p class="small">仕組みは<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md">設計の文書</a>に書いています。</p></div>
+  <figure><figcaption>engine/conv/package.blood</figcaption>
+<!-- source engine/conv/package.blood caps -->
+  </figure>
+</section>
+
 <section>
   <div class="words"><h2>英単語もアドレスも、打ったまま残る</h2>
-  <p>黄色の帯は、英字のまま通り抜けた打鍵です。どこからどこまでが英字なのかは、前後の言葉と合わせて見分けます。</p>
+  <p>桃色の帯は、英字のまま通り抜けた打鍵です。どこからどこまでが英字なのかは、前後の言葉と合わせて見分けます。</p>
   <p>demo や node のように、かなとしても読める英単語は取り違えることがあります。その場合も、打ったままの英字を候補から選べます。</p></div>
   <figure aria-label="打鍵が変換される様子。siraberutokihagooglewotukau は「調べるときはGoogleを使う」に、siryouhahttps://example.com/kaiginiokimasita は「資料はhttps://example.com/kaigiに置きました」になる。">
     <!-- draw word -->
@@ -74,7 +84,7 @@
 
 <section>
   <div class="words"><h2>1 打鍵にかかる時間</h2>
-  <p>帯の幅は、60 Hz の画面が 1 回書き換わる 16.7 ミリ秒です。左端の緑が、するりが 1 打鍵の処理に使う時間です。</p></div>
+  <p>帯の幅は、60 Hz の画面が 1 回書き換わる 16.7 ミリ秒です。左端の細い線が、するりが 1 打鍵の処理に使う時間です。</p></div>
   <ul class="scale">
     <li><i class="key"></i><span><b>{{key-median}} ミリ秒</b>中央値。履歴が 100 万件あるとき</span></li>
     <li><i class="most"></i><span><b>{{key-most}} ミリ秒</b>99% の打鍵が収まる時間。同じく 100 万件</span></li>
@@ -117,14 +127,11 @@
   <p class="small">ページを配信している GitHub には、アクセスの記録が残ります。</p></div>
 </section>
 
-<section class="two">
-  <div><h2>変換エンジンと辞書</h2>
-  <p>変換エンジンは <a href="https://blood-lang.org/">Blood</a> という新しい言語で、画面は Swift で書いています。辞書はメモリに読み込まず、ファイルのまま参照します。</p>
-  <p>くわしくは<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md">設計の文書</a>に書いています。</p></div>
-  <div id="install"><h2>Homebrew で入れる</h2>
+<section class="side" id="install">
+  <div><h2>Homebrew で入れる</h2>
   <p>macOS 15 以降の、Apple シリコンの Mac で動きます。</p>
-<pre tabindex="0" aria-label="入れるためのコマンド"><code>brew install --cask hytfjwr/tap/sururi</code></pre>
-  <ol class="steps"><li>一度ログアウトして、入り直します。</li><li>システム設定の「キーボード」を開き、入力ソースの「編集…」を押します。</li><li>「＋」を押し、「日本語」から「するり」を選びます。</li></ol>
+<pre tabindex="0" aria-label="入れるためのコマンド"><code>brew install --cask hytfjwr/tap/sururi</code></pre></div>
+  <div><ol class="steps"><li>一度ログアウトして、入り直します。</li><li>システム設定の「キーボード」を開き、入力ソースの「編集…」を押します。</li><li>「＋」を押し、「日本語」から「するり」を選びます。</li></ol>
   <p class="small"><a href="https://github.com/hytfjwr/sururi#ソースから作る">ソースから作って入れる</a>こともできます。</p></div>
 </section>
 </main>

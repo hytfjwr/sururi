@@ -5,7 +5,7 @@ cask "sururi" do
   url "https://github.com/hytfjwr/sururi/releases/download/v#{version}/Sururi.zip"
   name "Sururi"
   name "するり"
-  desc "Japanese input method that takes English words without switching"
+  desc "Japanese input method with an engine written in Blood"
   homepage "https://github.com/hytfjwr/sururi"
 
   depends_on arch: :arm64

@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Segoe UI', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif">
 <!-- Made by tools/draw-numbers.swift from docs/numbers.json. -->
-<text x="0" y="50" font-size="60" fill="#e9f2ee" font-weight="600" letter-spacing="-1">0.10<tspan dx="6" font-size="24">ms</tspan></text>
-<text x="0" y="80" font-size="17" fill="#e9f2ee">to handle one key</text>
-<text x="0" y="102" font-size="14" fill="#9db5ab">median, 1,000,000 records</text>
-<text x="246" y="50" font-size="60" fill="#e9f2ee" font-weight="600" letter-spacing="-1">23<tspan dx="6" font-size="24">MB</tspan></text>
-<text x="246" y="80" font-size="17" fill="#e9f2ee">size of the app</text>
-<text x="430" y="50" font-size="60" fill="#e9f2ee" font-weight="600" letter-spacing="-1">35.4<tspan dx="6" font-size="24">MB</tspan></text>
-<text x="430" y="80" font-size="17" fill="#e9f2ee">of memory</text>
-<text x="430" y="102" font-size="14" fill="#9db5ab">with 100,000 records</text>
-<rect y="140" width="640" height="26" fill="#1c3b30"/>
-<rect y="132" width="3.84" height="42" fill="#6fd9b0"/>
-<text x="0" y="192" font-size="15" fill="#e9f2ee" font-weight="600">one key</text>
-<text x="640" y="192" font-size="15" fill="#9db5ab" text-anchor="end">one refresh of a 60 Hz screen, 16.7 ms</text>
+<text x="0" y="50" font-size="60" fill="#fdeeea" font-weight="600" letter-spacing="-1">0.10<tspan dx="6" font-size="24">ms</tspan></text>
+<text x="0" y="80" font-size="17" fill="#fdeeea">to handle one key</text>
+<text x="0" y="102" font-size="14" fill="#d3b7b6">median, 1,000,000 records</text>
+<text x="246" y="50" font-size="60" fill="#fdeeea" font-weight="600" letter-spacing="-1">23<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="246" y="80" font-size="17" fill="#fdeeea">size of the app</text>
+<text x="430" y="50" font-size="60" fill="#fdeeea" font-weight="600" letter-spacing="-1">35.4<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="430" y="80" font-size="17" fill="#fdeeea">of memory</text>
+<text x="430" y="102" font-size="14" fill="#d3b7b6">with 100,000 records</text>
+<rect y="140" width="640" height="26" fill="#4d3a40"/>
+<rect y="132" width="3.84" height="42" fill="#ffa3aa"/>
+<text x="0" y="192" font-size="15" fill="#fdeeea" font-weight="600">one key</text>
+<text x="640" y="192" font-size="15" fill="#d3b7b6" text-anchor="end">one refresh of a 60 Hz screen, 16.7 ms</text>
 </svg>
