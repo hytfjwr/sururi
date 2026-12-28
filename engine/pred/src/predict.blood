@@ -208,7 +208,7 @@ pub fn run(
     }
     if whole.len() > conv.lattice.MAX_KEY { return }
     let cut = conv.convert.cut(x, d, main, recent, p, whole, [], before)
-    let lists = conv.convert.write(cut, x, d, main, recent, p, whole, 10)
+    let lists = conv.convert.best(cut, x, d, main, recent, p, whole)
     let v = Input { cut: move cut, lists: move lists }
 
     let sheet = Sheet { lines: [], seen: [] }

@@ -84,6 +84,33 @@ pub fn apply(
     }
 }
 
+/// Whether `apply` would leave the first candidate where it is, whatever others there are: the past
+/// knows no other way to write `key`, or the start of it, that is as strong.
+pub fn stays_first(
+    main: [u8], recent: [u8], p: conv.past.Past, key: [u8], chosen: [u8], c: conv.nbest.Cands,
+) -> bool {
+    if main.is_empty() && recent.is_empty() { return true }
+    let text = c.text_of(0)
+    if !chosen.is_empty() { return chosen == text }
+    let first = c.list[0]
+    let own = conv.past.NEVER
+    let other = WEAK
+    let olds: Vec<conv.past.Old> = []
+    for len in 1..key.len() + 1 {
+        olds.clear()
+        p.exact(main, recent, key[..len], hist.index.SEGMENT | hist.index.CONTENT, mut olds)
+        let whole = len == key.len()
+        for o in olds {
+            let strength = if whole { o.strength } else { o.strength - OTHER_TAIL }
+            let same = if whole { o.text(main, recent) == text } else {
+                len == first.key_head && o.text(main, recent) == text[..first.head]
+            }
+            if same { own = std.f32.max(own, strength) } else { other = std.f32.max(other, strength) }
+        }
+    }
+    other <= WEAK || own > other
+}
+
 fn keep_strongest(mut olds: Vec<conv.past.Old>) {
     if olds.len() <= MOST { return }
     std.slice.sort_unstable_by(mut olds.view_of_mut()) { a, b => b.strength.cmp(a.strength) }
