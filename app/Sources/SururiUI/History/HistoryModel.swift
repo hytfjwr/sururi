@@ -59,6 +59,8 @@ final class HistoryModel {
     /// The next result is that of a new query.
     private var selectsFirst = true
     private var isSearching = false
+    /// What a key asked for before the search had an answer.
+    private var waiting: (() -> Void)?
     /// Counts openings and closings, so that nothing late comes through.
     private var session = 0
 
@@ -119,6 +121,7 @@ final class HistoryModel {
         limit = Self.firstLimit
         selectsFirst = true
         isSearching = false
+        waiting = nil
         isDeleting = false
     }
 
@@ -161,11 +164,19 @@ final class HistoryModel {
         sentences = result?.sentences ?? []
         revision += 1
         isComplete = result?.isComplete ?? true
-        outcome = result == nil || store.state == .unreadable ? .unreadable : .answered(queryWasEmpty: queryWasEmpty)
+        outcome = result == nil ? .unreadable : .answered(queryWasEmpty: queryWasEmpty)
         let isNew = selectsFirst
         selectsFirst = false
         selection = sentences.isEmpty ? nil : isNew ? 0 : min(selection ?? 0, sentences.count - 1)
         onChange(isNew)
+        let action = waiting
+        waiting = nil
+        action?()
+    }
+
+    /// Does something with the selection: now, or as soon as the list belongs to what has been typed.
+    func whenAnswered(_ action: @escaping () -> Void) {
+        if isSearching { waiting = action } else { action() }
     }
 
     /// The selection or the scrolling has come to this row.
@@ -201,8 +212,9 @@ final class HistoryModel {
         onChange(true)
     }
 
-    /// Takes back the question, or the note that deleting did not work.
+    /// Takes back the question, the note that deleting did not work, and what has not been done yet.
     func dismiss() {
+        waiting = nil
         guard footer != .hints else { return }
         footer = .hints
         onChange(false)

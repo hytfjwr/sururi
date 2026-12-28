@@ -63,6 +63,11 @@ private final class Fixture {
 
     func makeWindow() -> SettingsWindow { SettingsWindow(preferences, store, environment: environment) }
 
+    /// The next start of the app on the same files, before it has read them.
+    func restart() {
+        store = HistoryStore(directory: history, keys: keys, seed: Array("かいぎ会議".utf8), now: { now })
+    }
+
     /// Records made-up sentences as if typed at `time`.
     func record(_ sentences: [String], at time: UInt32) async {
         let session = Session(dictionary: dictionary) { time }
@@ -110,7 +115,7 @@ private func open<Pane: SettingsPane>(_ pane: KeyPath<SettingsTabs, Pane>, of wi
 @MainActor
 private func choose(_ popUp: PopUp, _ title: String) throws {
     let index = popUp.indexOfItem(withTitle: title)
-    try #require(index >= 0)
+    try #require(popUp.isEnabled && index >= 0)
     popUp.menu?.performActionForItem(at: index)
 }
 
@@ -210,9 +215,10 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         }
     }
 
-    @Test func controlsWriteAndShowPreferences() throws {
+    @Test func controlsWriteAndShowPreferences() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
+        await fixture.store.flush()
         let window = fixture.makeWindow()
         let input = open(\.input, of: window)
         #expect(input.digits.titleOfSelectedItem == "半角" && input.symbols.titleOfSelectedItem == "全角")
@@ -265,6 +271,34 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         try choose(history.count, "1 万件")
         #expect(fixture.asked.count == 2 && fixture.preferences.historyDays == 365)
         #expect(fixture.preferences.historyCount == 10_000)
+    }
+
+    @Test func limitsWaitUntilItIsKnownWhatTheyDelete() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        await fixture.record(sentences, at: now - 100 * 86400)
+        fixture.restart()
+        var window = fixture.makeWindow()
+        var history = open(\.history, of: window)
+        #expect(history.amount.stringValue == "読み込み中")
+        #expect(!history.count.isEnabled && !history.days.isEnabled && !history.deletePeriod.isEnabled)
+        #expect(history.deleteAll.isEnabled)
+
+        await fixture.store.flush()
+        window.refresh()
+        #expect(history.count.isEnabled && history.days.isEnabled && history.deletePeriod.isEnabled)
+        fixture.yes = false
+        try choose(history.days, "1 か月")
+        #expect(fixture.asked == [.shorterTime])
+
+        // A history that cannot be read can only be deleted as a whole.
+        for id in fixture.keys.ids() { fixture.keys.remove(id) }
+        fixture.restart()
+        await fixture.store.flush()
+        window = fixture.makeWindow()
+        history = open(\.history, of: window)
+        #expect(!history.count.isEnabled && !history.days.isEnabled && !history.deletePeriod.isEnabled)
+        #expect(history.deleteAll.isEnabled)
     }
 
     @Test func aLowerCountIsNotWrittenWhenCancelled() async throws {
@@ -332,7 +366,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
 
         history.delete(.lastHour)
         await history.deletion?.value
-        #expect(fixture.failures == 1 && history.deletePeriod.isEnabled)
+        #expect(fixture.failures == 1 && history.deleteAll.isEnabled)
 
         history.deleteAll.performClick(nil)
         await history.deletion?.value

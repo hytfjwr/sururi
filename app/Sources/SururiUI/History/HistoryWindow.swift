@@ -133,7 +133,7 @@ public final class HistoryWindow {
         case .right: model.edit { $0.right() }
         case .home: model.edit { $0.home() }
         case .end: model.edit { $0.end() }
-        case .enter: if isEnter { paste() }
+        case .enter: if isEnter { model.whenAnswered { [weak self] in self?.paste() } }
         case .escape: hide()
         default: break
         }
@@ -151,10 +151,10 @@ public final class HistoryWindow {
         switch event.keyCode {
         case 126: model.select(0)
         case 125: model.select(model.sentences.count - 1)
-        case 51: model.askToDelete()
+        case 51: model.whenAnswered { [weak self] in self?.model.askToDelete() }
         default:
             switch event.charactersIgnoringModifiers?.lowercased() {
-            case "c": copy()
+            case "c": model.whenAnswered { [weak self] in self?.copy() }
             case "v": if let text = pasteboard.string(forType: .string) { model.edit { $0.paste(text) } }
             case "w": hide()
             default: break

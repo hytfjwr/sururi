@@ -47,8 +47,8 @@ public final class HistoryStore: Sendable {
     /// What only the queue touches.
     struct Disk {
         var loaded = false
-        /// `.unreadable` or `.failed` if loading did not work. Nothing is written then.
-        var problem: State?
+        /// Why loading did not work. Nothing is written then.
+        var problem: StoreError?
         /// Nil until there is something to write.
         var generation: Generation?
         /// Rows that are not written yet.
@@ -144,14 +144,17 @@ public final class HistoryStore: Sendable {
         }
     }
 
-    /// The matching sentences, newest first.
+    /// The matching sentences, newest first. If there are none because the history could not be
+    /// loaded, it throws the reason.
     public func search(_ query: SearchQuery, limit: Int) async throws -> SearchResult {
-        let snapshot = try await onQueue {
+        let (snapshot, problem) = try await onQueue {
             self.ensureLoaded()
-            return try self.snapshot()
+            return (try self.snapshot(), self.disk.problem)
         }
         try Task.checkCancellation()
-        return try snapshot.search(query, limit: limit)
+        let result = try snapshot.search(query, limit: limit)
+        if result.sentences.isEmpty, let problem { throw problem }
+        return result
     }
 
     func onQueue<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
@@ -165,7 +168,13 @@ public final class HistoryStore: Sendable {
     /// Notes what there is now for the other threads.
     func report() {
         var status = Status()
-        if disk.loaded { status.state = disk.problem ?? (disk.saveFailed ? .failed : .ready) }
+        if disk.loaded {
+            status.state = switch disk.problem {
+            case .unreadable: .unreadable
+            case .failed: .failed
+            case nil: disk.saveFailed ? .failed : .ready
+            }
+        }
         status.count = disk.count
         var oldest = disk.generation?.blocks.map(\.oldest).min() ?? .max
         for rows in [disk.generation?.journalRows ?? [], disk.unsaved] {

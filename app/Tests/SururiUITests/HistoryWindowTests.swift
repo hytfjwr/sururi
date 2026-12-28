@@ -9,13 +9,19 @@ private final class HistoryKeys: KeyKeeper {
     struct State {
         var keys: [DataKey] = []
         var isLost = false
+        var failsKeys = false
         var failsCreate = false
     }
     struct Failure: Error {}
 
     let state = Mutex(State())
 
-    func keys() throws -> [DataKey] { state.withLock { $0.isLost ? [] : $0.keys } }
+    func keys() throws -> [DataKey] {
+        try state.withLock {
+            if $0.failsKeys { throw Failure() }
+            return $0.isLost ? [] : $0.keys
+        }
+    }
     func ids() throws -> [[UInt8]] { state.withLock { $0.keys.map(\.id) } }
 
     func create() throws -> DataKey {
@@ -264,6 +270,60 @@ private final class Search {
         #expect(search.calls.last == "paste 明日の会議はオンラインでお願いします")
     }
 
+    /// What was found for less than what has been typed is still in the list then.
+    @Test func keysForTheSelectionWaitForTheAnswer() async throws {
+        let search = await Search()
+        await search.open()
+        try search.type("sanpo")
+        try search.enter()
+        #expect(search.window.isOpen && search.calls.isEmpty)
+        await search.settle()
+        #expect(search.calls == ["close", "paste 天気がよいので散歩します"])
+
+        await search.open()
+        try search.type("sanpo")
+        try search.command("c")
+        await search.settle()
+        #expect(search.pasteboard.string(forType: .string) == "天気がよいので散歩します")
+
+        try search.command("v")
+        for _ in 0..<20 { try search.backspace() }
+        await search.settle()
+        try search.type("sanpo")
+        try search.commandBackspace()
+        #expect(!search.model.isAsking)
+        await search.settle()
+        #expect(search.model.isAsking)
+        try search.enter()
+        await search.settle()
+        let left = try await search.store.search(SearchQuery("", dictionary: dictionary), limit: .max).sentences
+        #expect(left.map(\.text) == meetings.reversed().map(\.text).filter { $0 != "天気がよいので散歩します" })
+    }
+
+    @Test func aKeyThatWaitsIsTakenBackByTheNextOne() async throws {
+        let search = await Search()
+        await search.open()
+        try search.type("kaigi")
+        try search.enter()
+        try search.down()
+        await search.settle()
+        #expect(search.window.isOpen && search.calls.isEmpty)
+
+        // Nor does it wait for something to be found.
+        try search.type("zzz")
+        try search.enter()
+        await search.settle()
+        for _ in 0..<3 { try search.backspace() }
+        await search.settle()
+        #expect(search.window.isOpen && search.calls.isEmpty && search.texts.count == 6)
+
+        try search.type("s")
+        try search.enter()
+        try search.escape()
+        await search.open()
+        #expect(search.window.isOpen && search.calls == ["close"])
+    }
+
     @Test func returnWithNothingSelectedDoesNothing() async throws {
         let search = await Search()
         await search.open()
@@ -376,6 +436,15 @@ private final class Search {
         await lost.open()
         #expect(lost.texts.isEmpty && lost.model.message == .unreadable)
         #expect(lost.window.view.message == "履歴を読めません。設定の「履歴」で確かめられます。")
+
+        let locked = await Search()
+        locked.keys.state.withLock { $0.failsKeys = true }
+        await locked.start()
+        await locked.open()
+        #expect(locked.store.state == .failed && locked.model.message == .unreadable)
+        try locked.type("a")
+        await locked.settle()
+        #expect(locked.model.message == .unreadable)
     }
 
     @Test func loadingIsSaidOnlyWhenItTakesLong() async throws {

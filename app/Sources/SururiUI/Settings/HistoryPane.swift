@@ -57,7 +57,9 @@ final class HistoryPane: SettingsPane {
         amount.stringValue = HistoryRules.amount(count: store.count, size: store.size, loading: store.state == .loading)
 
         let idle = deletion == nil
-        for control in [count, days, deletePeriod, deleteAll] as [NSControl] { control.isEnabled = idle }
+        // What a limit or a period deletes is known only once the history has been loaded.
+        for control in [count, days, deletePeriod] as [NSControl] { control.isEnabled = idle && store.state == .ready }
+        deleteAll.isEnabled = idle
         // A title with a colour of its own does not dim by itself.
         deleteAll.attributedTitle = NSAttributedString(string: deleteAll.title, attributes: [
             .foregroundColor: idle ? NSColor.systemRed : .disabledControlTextColor,

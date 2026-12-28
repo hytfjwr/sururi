@@ -7,10 +7,8 @@ extension HistoryStore {
         guard !disk.loaded else { return }
         do {
             try load()
-        } catch StoreError.unreadable {
-            disk.problem = .unreadable
         } catch {
-            disk.problem = .failed
+            disk.problem = error as? StoreError ?? .failed
         }
         disk.loaded = true
         save()

@@ -49,7 +49,7 @@ extension HistoryStore {
 
     private func requireHistory() throws {
         ensureLoaded()
-        if let problem = disk.problem { throw problem == .unreadable ? StoreError.unreadable : StoreError.failed }
+        if let problem = disk.problem { throw problem }
     }
 }
 

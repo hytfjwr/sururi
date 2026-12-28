@@ -146,6 +146,7 @@ import Testing
 
         let store = await place.reopen()
         #expect(store.state == .unreadable)
+        await #expect(throws: StoreError.unreadable) { try await all(store) }
         await add([entry(2)], to: store)
         #expect(try await texts(store) == [entry(2).text])
         await #expect(throws: StoreError.unreadable) { try await store.delete(from: 0, through: .max) }
@@ -172,6 +173,7 @@ import Testing
         #expect(store.state == .failed)
         #expect(try place.files() == before)
         await #expect(throws: StoreError.failed) { try await store.delete(from: 0, through: .max) }
+        await #expect(throws: StoreError.failed) { try await all(store) }
     }
 }
 
