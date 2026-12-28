@@ -188,7 +188,7 @@ private final class Performance {
         let (kind, count): (String, Int)
         switch stage.choices.panel {
         case nil, .hidden: return nil
-        case .suggestions(let list, _): (kind, count) = ("suggestions", list.count)
+        case .suggestions(let list, _, _): (kind, count) = ("suggestions", list.count)
         case .candidates(let list, _): (kind, count) = ("candidates", list.count)
         }
         let content = stage.choices.view.content
