@@ -276,10 +276,29 @@ final class Desk {
         }
     }
 
-    @Test func anAppThatIsNotKnownYetMayBeOneThatIsLeftOut() async throws {
+    /// The key that ends one text begins the next. While the app takes the first, recording is allowed again.
+    @Test func whatBeginsWhereItMustNotBeIsNotRecorded() async throws {
+        let desk = Desk()
+        try desk.type("ka ")
+        desk.preferences.recordsHistory = false
+        desk.field.onInsert = { [unowned desk] in
+            desk.field.onInsert = {}
+            desk.preferences.recordsHistory = true
+        }
+        try desk.type("i")
+        try desk.enter()
+        await desk.store.flush()
+        #expect(desk.store.count == 0 && desk.field.text.hasSuffix("い"))
+        try desk.type("i")
+        try desk.enter()
+        await desk.store.flush()
+        #expect(desk.store.count == 1)
+    }
+
+    @Test(arguments: [nil, ""]) func anAppThatIsNotKnownYetMayBeOneThatIsLeftOut(_ unknown: String?) async throws {
         let desk = Desk()
         desk.preferences.excludedApps = ["com.example.secrets"]
-        desk.field.app = nil
+        desk.field.app = unknown
         try desk.type("kaigi")
         // It must not change its mind in the middle of a word.
         desk.field.app = "com.example.secrets"
@@ -290,7 +309,7 @@ final class Desk {
         #expect(desk.store.count == 0 && desk.typing.obstacle == .excluded)
 
         let other = Desk()
-        other.field.app = nil
+        other.field.app = unknown
         try other.type("kaigi")
         try other.enter()
         other.field.app = "com.example.editor"
