@@ -80,7 +80,8 @@ let dictionary = try! DictionaryFile(
         #expect(try HistoryRows.unpack(block, dictionary: words) == rows)
         // Term 0, in the readings, かい.
         let found = try HistoryRows.find([0, 0, 2] + Kana.encode("かい")!, block: block, dictionary: words, limit: 5)
-        #expect(found.u32(12) == 6 && String(decoding: found[16..<22], as: UTF8.self) == "会議")
+        #expect(found.u32(12) == 6 && String(decoding: found[20..<26], as: UTF8.self) == "会議")
+        #expect(found.u32(16) == 1 && found.u32(26) == 0 && found.u32(30) == 6)
         #expect(try HistoryRows.find([0, 0, 1] + Kana.encode("ぬ")!, block: block, dictionary: words, limit: 5).isEmpty)
         #expect(throws: EngineError.malformed) { try HistoryRows.count([1]) }
     }

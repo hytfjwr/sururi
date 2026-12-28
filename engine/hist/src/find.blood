@@ -5,7 +5,10 @@
 /// needles means everything matches. Matches may span rows of one sentence, never sentences.
 ///
 /// The result is the matching sentences from last to first, at most `limit`: `u32` index of the
-/// first row, `u32` number of rows, `u32` time of the first row, `u32` surface length, surface bytes.
+/// first row, `u32` number of rows, `u32` time of the first row, `u32` surface length, `u32` number
+/// of marks, surface bytes, marks. A mark is a part of the surface that a needle found, `u32` from,
+/// `u32` to; they are in order and do not touch. What a needle finds in a reading marks the
+/// surface of those codes, or the whole word where that is not known.
 ///
 /// Both sources are searched as a raw image (see `hist.block`), one scan per needle over a whole
 /// column.
@@ -26,12 +29,22 @@ struct Needle {
     len: u64
 }
 
-/// A matching sentence; `from..to` is its surface inside the image.
+/// A matching sentence. In the image, `from..to` is its surface, `reading..reading_end` its
+/// readings, and its shapes start at `shapes`.
 @derive(Copy)
 struct Hit {
     first: u64
     rows: u64
     time: u32
+    from: u64
+    to: u64
+    reading: u64
+    reading_end: u64
+    shapes: u64
+}
+
+@derive(Copy)
+struct Mark {
     from: u64
     to: u64
 }
@@ -101,11 +114,17 @@ pub fn find_image(img: [u8], query: [u8], limit: u64) -> Option<Vec<u8>> {
         left -= 1
         taken += 1
         let h = hits[left]
+        let marks = marks_of(img, im, h, query, needles, lower)
         out.push_u32_le(h.first.to_u32())
         out.push_u32_le(h.rows.to_u32())
         out.push_u32_le(h.time)
         out.push_u32_le((h.to - h.from).to_u32())
+        out.push_u32_le(marks.len().to_u32())
         out.push_bytes(img[h.from..h.to])
+        for m in marks {
+            out.push_u32_le(m.from.to_u32())
+            out.push_u32_le(m.to.to_u32())
+        }
     }
     .Some(std.bytes.Bytes.into_vec(move out))
 }
@@ -174,46 +193,153 @@ fn collect(img: [u8], im: hist.block.Image, stamp: Vec<u16>, want: u16) -> Optio
     let hits: Vec<Hit> = []
     let t = im.times
     let s = im.shapes
+    let r = im.readings
     let f = im.surfaces
     let time: i64 = 0
     let sentence: u64 = 0
+    // Where the sentence starts.
     let first: u64 = 0
     let first_time: u32 = 0
+    let shapes = s
+    let reading = r
     let from = f
     for i in 0..(im.rows + 1) {
         let flags: u8 = 0
+        let reading_len: u64 = 0
         let surface_len: u64 = 0
+        let row_shape = s
         if i < im.rows {
             let .Some(delta) = hist.block.varint(img, mut t, im.shapes) else { return .None }
             let .Some(next) = hist.block.add_time(time, delta) else { return .None }
             time = next
             let .Some(shape) = hist.block.shape(img, mut s, im.readings) else { return .None }
             flags = shape.flags
+            reading_len = shape.reading_len
             surface_len = shape.surface_len
         }
         if i == im.rows || i == 0 || (flags & hist.record.CONTINUES) == 0 {
             // The sentence before this row is complete.
             if i > 0 {
-                if sentence >= stamp.len() || f >= im.end || img[f] != 0 {
+                if sentence >= stamp.len() || r >= im.surfaces || img[r] != 0 || f >= im.end || img[f] != 0 {
                     return .None
                 }
                 if stamp[sentence] == want {
-                    hits.push(Hit { first, rows: i - first, time: first_time, from, to: f })
+                    hits.push(Hit { first, rows: i - first, time: first_time, from, to: f, reading, reading_end: r, shapes })
                 }
                 sentence += 1
+                r += 1
                 f += 1
             }
             first = i
             first_time = time.to_u32()
+            shapes = row_shape
+            reading = r
             from = f
         }
-        if surface_len > im.end - f {
+        if reading_len > im.surfaces - r || surface_len > im.end - f {
             return .None
         }
+        r += reading_len
         f += surface_len
     }
     if sentence != stamp.len() {
         return .None
     }
     .Some(hits)
+}
+
+/// What the needles found in a sentence, as parts of its surface. `lower` is the lower-case
+/// surfaces if a needle asks for them.
+fn marks_of(img: [u8], im: hist.block.Image, h: Hit, query: [u8], needles: Vec<Needle>, lower: Vec<u8>) -> Vec<Mark> {
+    let found: Vec<Mark> = []
+    let codes: Vec<Mark> = []
+    for n in needles {
+        let needle = query[n.from..(n.from + n.len)]
+        if n.kind == READING {
+            occurrences(img[h.reading..h.reading_end], needle, mut codes)
+        } else if n.kind == SURFACE {
+            occurrences(img[h.from..h.to], needle, mut found)
+        } else {
+            occurrences(lower[(h.from - im.surfaces)..(h.to - im.surfaces)], needle, mut found)
+        }
+    }
+    if codes.len() > 0 {
+        surfaces_of(img, im, h, codes, mut found)
+    }
+
+    std.slice.sort_unstable_by(mut found.view_of_mut()) { a, b => a.from.cmp(b.from) }
+    let out: Vec<Mark> = []
+    for m in found {
+        let last = out.len()
+        if last > 0 && m.from <= out[last - 1].to {
+            out[last - 1].to = std.num.max(out[last - 1].to, m.to)
+        } else {
+            out.push(m)
+        }
+    }
+    out
+}
+
+fn occurrences(text: [u8], needle: [u8], mut out: Vec<Mark>) {
+    if needle.len() == 0 {
+        return
+    }
+    let from: u64 = 0
+    loop {
+        let p = std.bytes.find(text, from, text.len(), needle)
+        if p == text.len() {
+            break
+        }
+        out.push(Mark { from: p, to: p + needle.len() })
+        from = p + 1
+    }
+}
+
+/// Adds the surface of each run of codes, going through the words of the sentence and what follows
+/// them.
+fn surfaces_of(img: [u8], im: hist.block.Image, h: Hit, codes: Vec<Mark>, mut out: Vec<Mark>) {
+    let s = h.shapes
+    let reading: u64 = 0
+    let surface: u64 = 0
+    for _ in 0..h.rows {
+        let .Some(shape) = hist.block.shape(img, mut s, im.readings) else { return }
+        for k in 0..shape.count {
+            let p = shape.segs + k * hist.record.SEG_BYTES
+            let reading_len = img[p].to_u64()
+            let surface_len = std.bytes.load_u16_le(img, p + 2).to_u64()
+            let word_codes = std.num.min(img[p + 1].to_u64(), reading_len)
+            let word_bytes = std.num.min(std.bytes.load_u16_le(img, p + 4).to_u64(), surface_len)
+            let text = img[(h.from + surface)..(h.from + surface + surface_len)]
+            part(text[0..word_bytes], surface, reading, word_codes, codes, mut out)
+            part(text[word_bytes..surface_len], surface + word_bytes, reading + word_codes, reading_len - word_codes, codes, mut out)
+            reading += reading_len
+            surface += surface_len
+        }
+    }
+}
+
+/// `text` is at `surface` in its sentence, and stands for `count` codes from `reading` on.
+fn part(text: [u8], surface: u64, reading: u64, count: u64, codes: Vec<Mark>, mut out: Vec<Mark>) {
+    if text.len() == 0 || count == 0 {
+        return
+    }
+    // One character of three bytes for each code, as kana are.
+    let even = text.len() == count * 3
+    for i in 0..count {
+        if even && (text[i * 3] & 0xF0) != 0xE0 {
+            even = false
+        }
+    }
+    for c in codes {
+        let from = std.num.max(c.from, reading)
+        let to = std.num.min(c.to, reading + count)
+        if from >= to {
+            continue
+        }
+        if even {
+            out.push(Mark { from: surface + (from - reading) * 3, to: surface + (to - reading) * 3 })
+        } else {
+            out.push(Mark { from: surface, to: surface + text.len() })
+        }
+    }
 }

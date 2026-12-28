@@ -17,6 +17,7 @@ import Testing
                 record(3, "きょうはてんき", "今日は天気"),
                 record(4, "かいだんをのぼる", "階段を上る"),
                 record(5, "ほんをよむ", "本を読む"),
+                record(6, "12がつ3.5", "１２月３．５"),
             ], to: place.store())
         return place
     }
@@ -25,13 +26,25 @@ import Testing
         ("会議", [0]), ("かいぎ", [0]), ("カイギ", [0]), ("kaigi", [0]), ("KAIGI", [0]), ("kaig", [4, 0]),
         ("ka", [4, 0]), ("ら-めん", [Int]()), ("ra-men", [1]), ("ラーメン", [1]), ("らーめん", [1]), ("hon", [5]),
         ("swift", [2]), ("SWIFT", [2]), ("api", [2]), ("会議 資料", [0]), ("会議　しりょう", [0]), ("会議 天気", []),
-        ("てんき 今日", [3]), ("", [5, 4, 3, 2, 1, 0]), ("   ", [5, 4, 3, 2, 1, 0]), ("zzz", []), ("q", []),
+        ("てんき 今日", [3]), ("", [6, 5, 4, 3, 2, 1, 0]), ("   ", [6, 5, 4, 3, 2, 1, 0]), ("zzz", []), ("q", []),
+        ("12", [6]), ("12gatu", [6]), ("3.5", [6]), ("13", []), ("-", [2, 1]), ("...", []),
     ])
     func terms(_ text: String, _ expected: [Int]) async throws {
         let place = await filled()
         defer { place.remove() }
         let found = try await find(text, in: place.store())
         #expect(found.map { Int($0.time - baseTime) } == expected)
+    }
+
+    @Test(arguments: [
+        ("議の", ["議の"]), ("SWIFT", ["Swift"]), ("WIF", ["wif"]), ("てんき", ["今日は天気"]), ("", []),
+        ("天気 今日", ["今日", "天気"]),
+    ])
+    func marks(_ text: String, _ expected: [String]) async throws {
+        let place = await filled()
+        defer { place.remove() }
+        let found = try await find(text, in: place.store())
+        #expect(found.last.map { sentence in sentence.marks.map { String(sentence.text[$0]) } } == expected)
     }
 
     @Test func longTerms() {

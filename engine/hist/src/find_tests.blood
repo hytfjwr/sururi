@@ -11,6 +11,8 @@ struct Results {
     found: Vec<Found>
     /// The surfaces, each with a '|' after it.
     text: str
+    /// The marked parts, each in brackets, with a '|' after each sentence.
+    marks: str
 }
 
 fn bytes(s: str) -> Vec<u8> {
@@ -43,7 +45,7 @@ fn corpus() -> Vec<u8> {
 }
 
 fn read(out: [u8]) -> Results {
-    let r = Results { found: [], text: "" }
+    let r = Results { found: [], text: "", marks: "" }
     let at: u64 = 0
     while at < out.len() {
         r.found.push(Found {
@@ -52,9 +54,23 @@ fn read(out: [u8]) -> Results {
             time: std.bytes.load_u32_le(out, at + 8),
         })
         let len = std.bytes.load_u32_le(out, at + 12).to_u64()
-        r.text.push(std.bytes.to_str(out[(at + 16)..(at + 16 + len)]) catch { std.Malformed {} => "?" })
+        let count = std.bytes.load_u32_le(out, at + 16).to_u64()
+        let text = out[(at + 20)..(at + 20 + len)]
+        r.text.push(std.bytes.to_str(text) catch { std.Malformed {} => "?" })
         r.text.push("|")
-        at += 16 + len
+        at += 20 + len
+        let end: u64 = 0
+        for k in 0..count {
+            let from = std.bytes.load_u32_le(out, at).to_u64()
+            let to = std.bytes.load_u32_le(out, at + 4).to_u64()
+            assert from < to && to <= len && (k == 0 || from > end)
+            r.marks.push("[")
+            r.marks.push(std.bytes.to_str(text[from..to]) catch { std.Malformed {} => "?" })
+            r.marks.push("]")
+            end = to
+            at += 8
+        }
+        r.marks.push("|")
     }
     r
 }
@@ -67,6 +83,61 @@ fn search(query: [u8], limit: u64) -> str {
     let b = find_rows(rows, query, limit) ?? []
     assert a == b
     read(a).text
+}
+
+/// What one needle marks in "会議の" + "しりょう" + "と" and, as the next row, "手紙" + "を".
+fn marked(kind: u8, text: [u8]) -> str {
+    let w = hist.record.Writer.new()
+    // かいぎ の, with the codes 1 2 3 and 4.
+    w.seg([0x81, 0x82, 0x83, 0x84], bytes("会議の"), 3, 6)
+    // Four codes for four kana, and one after them.
+    w.seg([0x85, 0x86, 0x87, 0x88, 0x89], bytes("しりようと"), 4, 12)
+    w.end(10, 0)
+    w.seg([0x8A, 0x8B, 0x8C, 0x8D], bytes("手紙を"), 3, 6)
+    w.end(11, hist.record.CONTINUES)
+    w.word([0x8E], bytes("ABC"))
+    w.end(12, 0)
+    let q: Vec<u8> = []
+    needle(mut q, 0, kind, text)
+    read(find_rows(w.rows, q, 10) ?? []).marks
+}
+
+test "marks in the surface" {
+    assert marked(SURFACE, bytes("議の")) == "[議の]|"
+    assert marked(SURFACE, bytes("と手")) == "[と手]|"
+    assert marked(SURFACE_LOWER, bytes("bc")) == "[BC]|"
+    // Nothing to look for marks nothing.
+    assert marked(SURFACE, []) == "||"
+}
+
+test "marks from the reading" {
+    // A part of a word marks all of it.
+    assert marked(READING, [0x81]) == "[会議]|"
+    assert marked(READING, [0x81, 0x82, 0x83]) == "[会議]|"
+    // What follows the word is marked on its own.
+    assert marked(READING, [0x84]) == "[の]|"
+    assert marked(READING, [0x83, 0x84]) == "[会議の]|"
+    // Kana are marked one by one.
+    assert marked(READING, [0x86, 0x87]) == "[りよ]|"
+    assert marked(READING, [0x84, 0x85]) == "[のし]|"
+    // On into the next row.
+    assert marked(READING, [0x88, 0x89, 0x8A]) == "[うと手紙]|"
+    assert marked(READING, [0x8D]) == "[を]|"
+}
+
+test "marks that meet become one" {
+    let q: Vec<u8> = []
+    needle(mut q, 0, SURFACE, bytes("山"))
+    needle(mut q, 1, SURFACE, bytes("C山"))
+    needle(mut q, 2, SURFACE, bytes("川"))
+    needle(mut q, 3, SURFACE, bytes("A"))
+    assert read(find_rows(corpus(), q, 10) ?? []).marks == "[A][C山川]|"
+    let twice: Vec<u8> = []
+    needle(mut twice, 0, SURFACE, bytes("bb"))
+    let w = hist.record.Writer.new()
+    w.word([0x80], bytes("abbbcbb"))
+    w.end(10, 0)
+    assert read(find_rows(w.rows, twice, 10) ?? []).marks == "[bbb][bb]|"
 }
 
 test "a match may cross rows of a sentence" {

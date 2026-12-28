@@ -37,7 +37,7 @@ public struct SearchQuery: Sendable, Equatable {
 
     private static func lowercased(_ c: UInt8) -> UInt8 { (0x41...0x5A).contains(c) ? c + 32 : c }
 
-    /// The codes to look for in readings, if the term is kana or romaji that gives some.
+    /// The codes to look for in readings, if the term is kana, a number or romaji that gives kana.
     private static func reading(_ term: Substring, _ dictionary: DictionaryFile) -> [UInt8]? {
         let scalars = term.unicodeScalars
         if scalars.allSatisfy(isKana) {
@@ -53,7 +53,11 @@ public struct SearchQuery: Sendable, Equatable {
             return Kana.encode(String(hiragana))
         }
         let keys = Array(term.utf8)
-        guard let start = keys.first, isLetter(start), keys.allSatisfy({ (0x21...0x7E).contains($0) }) else { return nil }
+        guard keys.allSatisfy({ (0x21...0x7E).contains($0) }) else { return nil }
+        // A number is typed as it is, whatever its digits look like in the text.
+        if keys.allSatisfy({ (0x30...0x39).contains($0) || [0x2C, 0x2D, 0x2E].contains($0) }), keys.contains(where: { $0 >= 0x30 }) {
+            return keys
+        }
         var state: UInt8 = 0
         var codes: [UInt8] = []
         for key in keys {
@@ -79,6 +83,8 @@ public struct Sentence: Sendable, Equatable {
     /// Seconds since 1970 of the first record.
     public let time: UInt32
     public let text: String
+    /// The parts of the text that the search found, in order.
+    public let marks: [Range<String.Index>]
     /// The key id of the files that `first` refers to.
     let generation: [UInt8]
 }
@@ -152,13 +158,26 @@ struct Snapshot: Sendable {
     private func sentences(_ out: [UInt8], from first: UInt64) -> [Sentence] {
         var sentences: [Sentence] = []
         var at = 0
-        while at + 16 <= out.count {
-            let length = Int(out.u32(at + 12))
+        while at + 20 <= out.count {
+            let start = at + 20
+            let end = start + Int(out.u32(at + 12))
+            let marks = (0..<Int(out.u32(at + 16))).map { end + $0 * 8 }
+            let text = String(decoding: out[start..<end], as: UTF8.self)
+            // The places are good only if nothing had to be repaired.
+            let isWhole = text.utf8.count == end - start
             sentences.append(Sentence(
-                first: first + UInt64(out.u32(at)), count: Int(out.u32(at + 4)), time: out.u32(at + 8),
-                text: String(decoding: out[at + 16..<at + 16 + length], as: UTF8.self), generation: id))
-            at += 16 + length
+                first: first + UInt64(out.u32(at)), count: Int(out.u32(at + 4)), time: out.u32(at + 8), text: text,
+                marks: isWhole ? marks.map { text.range(utf8: Int(out.u32($0)), Int(out.u32($0 + 4))) } : [],
+                generation: id))
+            at = end + marks.count * 8
         }
         return sentences
+    }
+}
+
+extension String {
+    fileprivate func range(utf8 from: Int, _ to: Int) -> Range<String.Index> {
+        let start = utf8.index(startIndex, offsetBy: from)
+        return start..<utf8.index(start, offsetBy: to - from)
     }
 }
