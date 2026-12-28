@@ -5,6 +5,10 @@ set -eu
 VER=0.0.25
 SUM=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
 ROOT="${SURURI_CACHE:-$HOME/.cache/sururi}"
+case "$ROOT" in
+/*) ;;
+*) ROOT="$(cd "$(dirname "$0")/.." && pwd)/$ROOT" ;;
+esac
 DIR="$ROOT/blood-$VER"
 if [ ! -x "$DIR/blood" ]; then
   mkdir -p "$ROOT"
@@ -14,6 +18,9 @@ if [ ! -x "$DIR/blood" ]; then
   echo "$SUM  $TMP/blood.tar.gz" | shasum -a 256 -c - >&2
   mkdir "$TMP/out"
   tar -xzf "$TMP/blood.tar.gz" -C "$TMP/out"
-  mv "$TMP/out" "$DIR"
+  # Another process may have got there first.
+  [ -x "$DIR/blood" ] || mv "$TMP/out" "$DIR"
+  # One that did so after the check has taken ours inside its folder.
+  rm -rf "${DIR:?}/out"
 fi
 echo "$DIR"

@@ -9,5 +9,11 @@ SCOWL="$(tools/fetch-scowl.sh)"
 mkdir -p build
 (cd engine && "$BLOOD" build tools.mkdic.main -o ../build/mkdic)
 (cd engine && "$BLOOD" build tools.mkseed.main -o ../build/mkseed)
-build/mkdic "$DATA" engine/tools/english.tsv "$SCOWL" build/sururi.dic
-build/mkseed engine/tools/phrases.tsv build/history.seed
+# Both are put in place only when both are whole, so that a failure leaves the old ones.
+DIC=build/sururi.dic.$$
+SEED=build/history.seed.$$
+trap 'rm -f "$DIC" "$SEED"' EXIT
+build/mkdic "$DATA" engine/tools/english.tsv "$SCOWL" "$DIC"
+build/mkseed engine/tools/phrases.tsv "$SEED"
+mv "$DIC" build/sururi.dic
+mv "$SEED" build/history.seed

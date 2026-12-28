@@ -49,7 +49,14 @@ line() {
             'BEGIN { exit !(v != "" && (how == "least" ? v + 0 >= g + 0 : v + 0 <= g + 0)) }' ||
             { missed=1; goal="$goal MISSED"; }
     fi
-    printf '%-66s %6s%% %s\n' "$1" "${value:-?}" "$goal"
+    # No value means that the program failed, which fails also a line without a goal.
+    if [ -n "$value" ]; then
+        value="$value%"
+    else
+        missed=1
+        value=FAILED
+    fi
+    printf '%-66s %7s %s\n' "$1" "$value" "$goal"
 }
 echo "Converted as they were meant:"
 line "  mozc's own examples that mozc converts" eval "mozc gets right: " least 80

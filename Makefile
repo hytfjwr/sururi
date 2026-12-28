@@ -4,6 +4,9 @@
 # ~/.cache/sururi when they are first used.
 
 .DEFAULT_GOAL := help
+# The recipes share build/, so they run one at a time.
+.NOTPARALLEL:
+.DELETE_ON_ERROR:
 .PHONY: help build install uninstall restart status log try dictionary test test-engine test-app lint \
 	quality check measure pictures clean
 
@@ -15,8 +18,9 @@ INSTALL_DIR ?= $(HOME)/Library/Input Methods
 SIGN_IDENTITY ?=
 export CONFIG INSTALL_DIR SIGN_IDENTITY
 
-# The Blood compiler, for commands that run in engine/.
-BLOOD = "$$(../tools/fetch-blood.sh)/blood"
+# The Blood compiler, for commands that run in engine/. It is assigned on its own, so that a failed
+# download stops the recipe there.
+BLOOD = blood=$$(../tools/fetch-blood.sh) && "$$blood/blood"
 
 # The sources of some packages of the engine: $(call sources,api base ...)
 sources = $(foreach p,$(1),engine/$(p)/package.blood $(wildcard engine/$(p)/src/*.blood))
