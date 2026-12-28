@@ -15,10 +15,7 @@ APP=build/Sururi.app
 
 tools/build-engine.sh
 [ -f build/sururi.dic ] && [ -f build/history.seed ] || tools/build-dictionary.sh
-[ -f build/icons/AppIcon.icns ] || {
-    swift tools/make-icons.swift build/icons
-    iconutil -c icns build/icons/AppIcon.iconset -o build/icons/AppIcon.icns
-}
+[ -f build/icons/AppIcon.icns ] || swift tools/make-icons.swift app build/icons
 (cd app && swift build -c "$CONFIG" --product Sururi)
 
 rm -rf build/Sururi.app
@@ -31,6 +28,8 @@ cp build/sururi.dic build/history.seed "$APP/Contents/Resources/"
 # Every account of this Mac may start it from /Library/Input Methods.
 chmod 644 "$APP/Contents/Resources/sururi.dic" "$APP/Contents/Resources/history.seed"
 cp build/icons/AppIcon.icns build/icons/hiragana.pdf build/icons/katakana.pdf build/icons/roman.pdf "$APP/Contents/Resources/"
+# The icon for macOS 26 and later. Missing when Xcode could not compile it; AppIcon.icns is shown then.
+[ ! -f build/icons/Assets.car ] || cp build/icons/Assets.car "$APP/Contents/Resources/"
 
 # Parts of the engine follow mozc's program. The dictionary comes from mozc's data, the word lists of
 # SCOWL and the sentences of Tatoeba, and the runtime and standard library of Blood are linked in.

@@ -7,7 +7,7 @@
 # The recipes share build/, so they run one at a time.
 .NOTPARALLEL:
 .DELETE_ON_ERROR:
-.PHONY: help build install uninstall restart status log try dictionary test test-engine test-app lint \
+.PHONY: help build install uninstall restart status log try dictionary mark test test-engine test-app lint \
 	quality check measure pictures clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
@@ -87,6 +87,9 @@ pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into bui
 
 dictionary: build/sururi.dic ## Build the dictionary, if what it is made from has changed
 
+mark: ## Draw the mark and the wordmark in art/mark again from strokes.svg
+	@swift tools/make-icons.swift web art/mark
+
 clean: ## Remove what was built; the fetched data and the installed app stay
 	rm -rf ./build ./app/.build
 
@@ -98,6 +101,5 @@ build/sururi.dic: $(call sources,base conv hist tools) $(wildcard engine/tools/*
 	@tools/build-dictionary.sh
 	@touch $@
 
-build/icons/AppIcon.icns: tools/make-icons.swift
-	@swift tools/make-icons.swift build/icons
-	@iconutil -c icns build/icons/AppIcon.iconset -o $@
+build/icons/AppIcon.icns: tools/make-icons.swift art/mark/strokes.svg
+	@swift tools/make-icons.swift app build/icons
