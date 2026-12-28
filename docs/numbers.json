@@ -1,6 +1,5 @@
 {
-  "date": "2026-12-28",
-  "commit": "8379ad8",
+  "date": "2026-12-29",
   "machine": { "ja": "MacBook Pro（M4 Pro、メモリ 48 GB）、macOS 27.3", "en": "MacBook Pro (M4 Pro, 48 GB of memory), macOS 27.3" },
   "groups": [
     {
@@ -8,16 +7,16 @@
       "ja": "速さ", "en": "Speed",
       "rows": [
         { "id": "key", "ja": "1 打鍵、履歴 100 万件", "en": "One key, history of 1,000,000", "unit": "ms",
-          "median": { "result": 0.10 }, "p99": { "result": 0.43 } },
+          "median": { "result": 0.09 }, "p99": { "result": 0.35 } },
         { "ja": "1 打鍵、履歴なし", "en": "One key, no history", "unit": "ms",
-          "median": { "result": 0.05 }, "p99": { "result": 0.23 } },
+          "median": { "result": 0.04 }, "p99": { "result": 0.11 } },
         { "ja": "1 打鍵、アプリに渡す文字ができるまで（アプリとのやり取りと、候補の窓を描く時間は含まない）、履歴 10 万件", "en": "One key until the text for the app is ready (without handing it over, and without drawing the window of choices), history of 100,000", "unit": "ms",
-          "median": { "result": 0.25 }, "p99": { "result": 1.58 } },
+          "median": { "result": 0.24 }, "p99": { "result": 1.03 } },
         { "ja": "20 文字の変換", "en": "Converting 20 characters", "unit": "ms",
-          "p99": { "result": 0.36 } },
+          "p99": { "result": 0.40 } },
         { "readme": { "ja": "約 60 文字の文を変換する", "en": "Convert a sentence of about 60 characters" },
           "ja": "約 60 文字の変換", "en": "Converting about 60 characters", "unit": "ms",
-          "p99": { "result": 1.83 } },
+          "p99": { "result": 1.80 } },
         { "ja": "履歴 100 万件から候補を探す", "en": "Suggestions from a history of 1,000,000", "unit": "ms",
           "p99": { "result": 0.004 } },
         { "readme": { "ja": "履歴 100 万件から文を探す", "en": "Search a history of 1,000,000 records" },
@@ -33,10 +32,10 @@
       "ja": "軽さ", "en": "Size",
       "rows": [
         { "id": "memory", "ja": "メモリ、履歴 10 万件", "en": "Memory, history of 100,000", "unit": "MB",
-          "single": { "result": 35.4 } },
+          "single": { "result": 43.2 } },
         { "readme": { "ja": "メモリ（履歴 100 万件）", "en": "Memory with a history of 1,000,000 records" },
           "ja": "メモリ、履歴 100 万件", "en": "Memory, history of 1,000,000", "unit": "MB",
-          "single": { "result": 77.4 } },
+          "single": { "result": 97.9 } },
         { "id": "app", "ja": "アプリの大きさ", "en": "Size of the app", "unit": "MB",
           "single": { "result": 23 } },
         { "ja": "打っていない間の CPU", "en": "Processor while nobody types", "unit": "%",

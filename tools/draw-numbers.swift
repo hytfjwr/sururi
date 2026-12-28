@@ -18,7 +18,7 @@ struct Numbers: Decodable {
         var median: Value?, p99: Value?, single: Value?
     }
     struct Group: Decodable { var id: String, ja: String, en: String, rows: [Row] }
-    var date: String, commit: String, machine: Text, groups: [Group]
+    var date: String, machine: Text, groups: [Group]
 }
 
 struct Failure: Error { var what: String }
