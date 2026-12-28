@@ -3,9 +3,9 @@
 <text x="0" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">0.10<tspan dx="6" font-size="24">ms</tspan></text>
 <text x="0" y="80" font-size="17" fill="#14261f">1 打鍵の処理</text>
 <text x="0" y="102" font-size="14" fill="#4a6158">中央値、履歴 100 万件</text>
-<text x="246" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">21<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="246" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">23<tspan dx="6" font-size="24">MB</tspan></text>
 <text x="246" y="80" font-size="17" fill="#14261f">アプリの大きさ</text>
-<text x="430" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">30.1<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="430" y="50" font-size="60" fill="#14261f" font-weight="600" letter-spacing="-1">35.4<tspan dx="6" font-size="24">MB</tspan></text>
 <text x="430" y="80" font-size="17" fill="#14261f">メモリ</text>
 <text x="430" y="102" font-size="14" fill="#4a6158">履歴 10 万件</text>
 <rect y="140" width="640" height="26" fill="#d5e6de"/>

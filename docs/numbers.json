@@ -1,6 +1,6 @@
 {
   "date": "2026-12-28",
-  "commit": "1a6c758",
+  "commit": "8379ad8",
   "machine": { "ja": "MacBook Pro（M4 Pro、メモリ 48 GB）、macOS 27.3", "en": "MacBook Pro (M4 Pro, 48 GB of memory), macOS 27.3" },
   "groups": [
     {
@@ -8,24 +8,24 @@
       "ja": "速さ", "en": "Speed",
       "rows": [
         { "id": "key", "ja": "1 打鍵、履歴 100 万件", "en": "One key, history of 1,000,000", "unit": "ms",
-          "median": { "result": 0.10 }, "p99": { "result": 0.42 } },
+          "median": { "result": 0.10 }, "p99": { "result": 0.43 } },
         { "ja": "1 打鍵、履歴なし", "en": "One key, no history", "unit": "ms",
           "median": { "result": 0.05 }, "p99": { "result": 0.23 } },
         { "ja": "1 打鍵、アプリに渡す文字ができるまで（アプリとのやり取りと、候補の窓を描く時間は含まない）、履歴 10 万件", "en": "One key until the text for the app is ready (without handing it over, and without drawing the window of choices), history of 100,000", "unit": "ms",
           "median": { "result": 0.25 }, "p99": { "result": 1.58 } },
         { "ja": "20 文字の変換", "en": "Converting 20 characters", "unit": "ms",
-          "p99": { "result": 0.35 } },
+          "p99": { "result": 0.36 } },
         { "readme": { "ja": "約 60 文字の文を変換する", "en": "Convert a sentence of about 60 characters" },
           "ja": "約 60 文字の変換", "en": "Converting about 60 characters", "unit": "ms",
-          "p99": { "result": 1.68 } },
+          "p99": { "result": 1.83 } },
         { "ja": "履歴 100 万件から候補を探す", "en": "Suggestions from a history of 1,000,000", "unit": "ms",
-          "p99": { "result": 0.007 } },
+          "p99": { "result": 0.004 } },
         { "readme": { "ja": "履歴 100 万件から文を探す", "en": "Search a history of 1,000,000 records" },
           "ja": "履歴 100 万件の文を検索する", "en": "Searching the text of 1,000,000", "unit": "ms",
-          "p99": { "result": 16.7 } },
+          "p99": { "result": 17.3 } },
         { "readme": { "ja": "起動してから最初の変換が出るまで（履歴 10 万件）", "en": "From starting up to the first conversion (history of 100,000 records)" },
           "ja": "起動から最初の変換まで、履歴 10 万件", "en": "Start to first conversion, history of 100,000", "unit": "ms",
-          "single": { "result": 98 } }
+          "single": { "result": 107 } }
       ]
     },
     {
@@ -33,14 +33,14 @@
       "ja": "軽さ", "en": "Size",
       "rows": [
         { "id": "memory", "ja": "メモリ、履歴 10 万件", "en": "Memory, history of 100,000", "unit": "MB",
-          "single": { "result": 30.1 } },
+          "single": { "result": 35.4 } },
         { "readme": { "ja": "メモリ（履歴 100 万件）", "en": "Memory with a history of 1,000,000 records" },
           "ja": "メモリ、履歴 100 万件", "en": "Memory, history of 1,000,000", "unit": "MB",
-          "single": { "result": 74.8 } },
+          "single": { "result": 77.4 } },
         { "id": "app", "ja": "アプリの大きさ", "en": "Size of the app", "unit": "MB",
-          "single": { "result": 21 } },
+          "single": { "result": 23 } },
         { "ja": "打っていない間の CPU", "en": "Processor while nobody types", "unit": "%",
-          "single": { "result": 0.03 } }
+          "single": { "result": 0.09 } }
       ]
     },
     {
@@ -48,10 +48,10 @@
       "ja": "正しさ", "en": "Accuracy",
       "rows": [
         { "ja": "mozc が自分で変換できる mozc の例文を、同じように変換できた", "en": "Of mozc's own examples that mozc converts, converted the same way", "unit": "%",
-          "single": { "result": 95.7 } },
+          "single": { "result": 95.9 } },
         { "readme": { "ja": "人が書いた 1 万の文のうち、違う語が混ざらずに変換できた文", "en": "Of 10,000 sentences written by people, converted without a wrong word" },
           "ja": "人が書いた例文（Tatoeba の 1 万文、辞書の表を作るのに使っていないもの）を、語を取り違えずに変換できた", "en": "Of 10,000 sentences written by people (Tatoeba, not used to make the tables of the dictionary), converted without a wrong word", "unit": "%",
-          "single": { "result": 91.2 } },
+          "single": { "result": 91.3 } },
         { "readme": { "ja": "打ち間違えたとき、正しい語が候補の 3 番目までに出た割合", "en": "After a typing mistake, the right word was among the first three choices" },
           "ja": "打ち間違いに対して、正しい語が 3 番目までに出た", "en": "After a mistake, the right word was among the first three", "unit": "%",
           "single": { "result": 85.4 } },
