@@ -40,6 +40,7 @@ priv fn inputs() -> Inputs {
             single_kanji: "ん\t無\nかお\t貌\n",
             symbol: "POS\tCHAR\tReading\n記号\t※\tんん こめ\n",
         },
+        collocations: [],
         english: tools.english.Texts {
             own: "# comment\nRust\t2\nWi-Fi\t1\twifi,wi_fi\nMA\t1\n",
             common: [tools.english.Common { text: b"rust\nrusts\nrust's\nx\ncaf\xE9\nCrate\ncrates\nmas\n".to_vec(), cost: 8200 }],
@@ -104,6 +105,19 @@ test "English words are found in small letters, and the own list comes first" {
     // Nor behind two letters.
     assert words_of(d, "ma") == "MA:4300:0 " && words_of(d, "mas") == "mas:8200:0 "
     assert words_of(d, "crate") == "Crate:8200:0 " && words_of(d, "crates") == "crates:8200:0 "
+}
+
+test "words that go together are counted, and those that are missing too" {
+    let i = inputs()
+    i.collocations = [
+        tools.collocations.Table { name: "one", text: "顔\tに\t蚊 無い\n" },
+        tools.collocations.Table { name: "two", text: "顔 蚊\t\t顔\n" },
+    ]
+    let c = compose(i)?
+    assert c.counts.contains("words that go together 4") && c.counts.contains("of them not in the dictionary 1")
+    tools.check.verify(c.file, c.model)?
+    i.collocations.push(tools.collocations.Table { name: "three", text: "顔\n" })
+    assert (try compose(i)).is_err()
 }
 
 test "an English list with a mistake is refused" {

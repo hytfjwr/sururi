@@ -68,6 +68,11 @@ fn romaji() -> str {
 
 /// The dictionary file.
 pub fn dic() -> Vec<u8> fails { tools.source.Bad } {
+    dic_with("", "")?
+}
+
+/// The same with more words, and with a table of words that go together.
+pub fn dic_with(more: str, together: str) -> Vec<u8> fails { tools.source.Bad } {
     let id_def = "0 BOS/EOS,*,*\n1 名詞,一般,*,*,*,*,*\n2 記号,一般,*,*,*,*,*\n3 助詞,格助詞,*\n4 名詞,サ変接続,*\n5 名詞,数,アラビア数字\n6 名詞,接尾,助数詞\n7 動詞,自立,*,*,五段,基本形\n8 形容詞,自立,*,*,*,基本形\n9 名詞,固有名詞,人名,姓,*,*,*\n"
     let matcher = "Unknown 名詞,サ変接続\nFunctional 助詞\nCounterSuffixWord 名詞,接尾,助数詞\nContentNoun 名詞,一般\nNumber 名詞,数\n"
     for name in [
@@ -83,11 +88,13 @@ pub fn dic() -> Vec<u8> fails { tools.source.Bad } {
         let text = std.bytes.of_str(WORDS)[line.from..line.to]
         if !text.is_empty() { words.push("${tools.source.owned(text)}\n") }
     }
+    words.push(more)
     let c = tools.mkdic.compose(tools.mkdic.Inputs {
         id_def, special_pos: "", pos_matcher: matcher,
         boundary: "PREFIX 助詞 2000\n",
         segmenter: "* 助詞 false\n名詞,数 名詞,数 false\n名詞,サ変接続 名詞,サ変接続 false\n* * true\n",
         connection: connection(), romaji: romaji(),
+        collocations: [tools.collocations.Table { name: "together", text: together.clone() }],
         english: tools.english.Texts {
             own: ENGLISH, common: [tools.english.Common { text: b"machine\nlearning\nerror\nthis\nis\na\npen\n".to_vec(), cost: 8000 }],
         },

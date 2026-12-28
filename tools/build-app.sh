@@ -32,13 +32,14 @@ cp build/sururi.dic build/history.seed "$APP/Contents/Resources/"
 chmod 644 "$APP/Contents/Resources/sururi.dic" "$APP/Contents/Resources/history.seed"
 cp build/icons/AppIcon.icns build/icons/hiragana.pdf build/icons/katakana.pdf build/icons/roman.pdf "$APP/Contents/Resources/"
 
-# Parts of the engine follow mozc's program. The dictionary comes from mozc's data and the word lists
-# of SCOWL, and the runtime and standard library of Blood are linked in.
+# Parts of the engine follow mozc's program. The dictionary comes from mozc's data, the word lists of
+# SCOWL and the sentences of Tatoeba, and the runtime and standard library of Blood are linked in.
 cp LICENSE "$APP/Contents/Resources/Licenses/Sururi.txt"
 cp licenses/mozc.txt "$APP/Contents/Resources/Licenses/mozc-program.txt"
 cp "$MOZC/LICENSE" "$APP/Contents/Resources/Licenses/mozc.txt"
 cp "$MOZC/src/data/dictionary_oss/README.txt" "$APP/Contents/Resources/Licenses/mozc-dictionary.txt"
 cp "$SCOWL/Copyright" "$APP/Contents/Resources/Licenses/SCOWL.txt"
+cp licenses/tatoeba.txt "$APP/Contents/Resources/Licenses/Tatoeba.txt"
 cp "$BLOOD/LICENSE" "$APP/Contents/Resources/Licenses/Blood.txt"
 cp "$BLOOD/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/Licenses/Blood-third-party.md"
 cp "$BLOOD/UNICODE-LICENSE.txt" "$APP/Contents/Resources/Licenses/Unicode.txt"

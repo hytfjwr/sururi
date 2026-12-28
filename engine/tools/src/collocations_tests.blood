@@ -1,0 +1,51 @@
+namespace tools.collocations
+
+priv fn stem_of(s: str) -> str {
+    let (name, tail) = stem(std.bytes.of_str(s))
+    "${tools.source.owned(name)}:$tail"
+}
+
+test "the stem of a word ends with its last kanji" {
+    assert stem_of("磨く") == "磨:1" && stem_of("降っ") == "降:1" && stem_of("乗りこむ") == "乗:3"
+    assert stem_of("乗り込む") == "乗り込:1" && stem_of("食べ物") == "食べ物:0" && stem_of("お茶") == "お茶:0"
+    assert stem_of("人々") == "人々:0" && stem_of("時々は") == "時々:1"
+    // Without a kanji, or with anything but hiragana behind it, a word is its own stem.
+    assert stem_of("いい") == "いい:0" && stem_of("カメラ") == "カメラ:0" && stem_of("紙コップ") == "紙コップ:0"
+}
+
+/// The lines of a table in the form `<slots in front>-<length of the kana between>-<slots behind>`.
+priv fn parsed(text: str) -> str fails { tools.source.Bad } {
+    let lefts = Named.new()
+    let rights = Named.new()
+    let lines: Vec<Line> = []
+    parse(Table { name: "table", text: text.clone() }, mut lefts, mut rights, mut lines)?
+    let out = ""
+    for l in lines {
+        for i in l.lefts { out.push("$i,") }
+        out.push("-${l.gap.len()}-")
+        for i in l.rights { out.push("$i,") }
+        out.push(" ")
+    }
+    out
+}
+
+test "the lines of a table" {
+    assert parsed("歯\tを\t磨\n")? == "0,-1-0, "
+    assert parsed("# comment\n\n歯\tを\t磨\n歯 髪/かみ\tには\t磨 切\n")? == "0,-1-0, 0,1,-2-0,1, "
+    // Words that begin a sentence have nothing in front.
+    assert parsed("\t\t昨日/きのう 地震\n")? == "-0-0,1, "
+}
+
+test "a table with a mistake is refused, and the message says where" {
+    for (text, why) in [
+        ("歯\tを\n", "table line 1: expected words, the kana between, and words"),
+        ("# comment\n歯を磨く\n", "table line 2: expected words, the kana between, and words"),
+        ("歯\tを\t磨\t切\n", "table line 1: expected words, the kana between, and words"),
+        ("歯\t葉\t磨\n", "table line 1: only kana can stand between two words"),
+        ("歯\tを\t\n", "table line 1: no word behind"),
+        ("歯\tを\t \n", "table line 1: no word behind"),
+    ] {
+        let said = parsed(text) catch { tools.source.Bad { what } => what }
+        assert said == why
+    }
+}

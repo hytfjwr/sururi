@@ -1,5 +1,5 @@
-/// `mkdic <mozc data> <english.tsv> <SCOWL> <out file>`: turns mozc's open data and lists of English
-/// words into the dictionary file.
+/// `mkdic <mozc data> <own tables> <SCOWL> <out file>`: turns mozc's open data, the tables of this
+/// project and lists of English words into the dictionary file.
 namespace tools.mkdic
 
 /// The text of every input.
@@ -13,6 +13,7 @@ pub struct Inputs {
     romaji: str
     words: tools.words.Texts
     english: tools.english.Texts
+    collocations: Vec<tools.collocations.Table>
 }
 
 /// What the file was made from, for checking it.
@@ -179,6 +180,13 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
     parts[base.dic.S_POS] = pos_section(g)
     parts[base.dic.S_ROMAJI] = romaji
     parts[base.dic.S_SPELL] = spelling
+    // The hashes of the words come from the finished file, which has no sets yet.
+    parts[base.dic.S_LEFTS] = [0, 0]
+    parts[base.dic.S_COUPLES] = [0, 0]
+    let draft = tools.file.assemble(parts)?
+    let together = tools.collocations.sets(t.collocations, draft, gathered.lexicon, book, surfaces)?
+    parts[base.dic.S_LEFTS] = together.lefts.clone()
+    parts[base.dic.S_COUPLES] = together.couples.clone()
 
     let sizes: Vec<u64> = []
     for p in parts {
@@ -190,6 +198,8 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
         "words ${book.order.len()}",
         "English words $english",
         "names in letters $names",
+        "words that go together ${together.pairs}",
+        "of them not in the dictionary ${together.unknown}",
         "key nodes ${keys.labels.len()}",
         "stored surfaces ${surfaces.trie.order.len()}",
         "value nodes ${surfaces.trie.labels.len()}",
@@ -222,6 +232,10 @@ priv fn read(dir: str, name: str) -> str needs { std.sys.Fs } fails { tools.sour
     }
 }
 
+priv fn table(dir: str, name: str) -> tools.collocations.Table needs { std.sys.Fs } fails { tools.source.Bad } {
+    tools.collocations.Table { name: name.clone(), text: read(dir, name)? }
+}
+
 /// The lists of SCOWL that are used, by size, and what a word of each costs. The words of a larger
 /// list are rarer.
 const COMMON: [(i32, i32); 5] = [(10, 7000), (20, 7500), (35, 8200), (40, 8600), (50, 9000)]
@@ -244,10 +258,10 @@ priv fn read_english(own: str, scowl: str) -> tools.english.Texts needs { std.sy
     tools.english.Texts { own: read(".", own)?, common }
 }
 
-/// Where the inputs are: mozc's data, the project's English words, and SCOWL.
+/// Where the inputs are: mozc's data, the folder of the project's own tables, and SCOWL.
 priv struct Places {
     mozc: str
-    english: str
+    own: str
     scowl: str
 }
 
@@ -274,7 +288,8 @@ priv fn read_inputs(places: Places) -> Inputs needs { std.sys.Fs } fails { tools
             single_kanji: read(dir, "single_kanji/single_kanji.tsv")?,
             symbol: read(dir, "symbol/symbol.tsv")?,
         },
-        english: read_english(places.english, places.scowl)?,
+        english: read_english(std.path.join(places.own, "english.tsv"), places.scowl)?,
+        collocations: [table(places.own, "collocations.tsv")?, table(places.own, "tatoeba.tsv")?],
     }
 }
 
@@ -320,10 +335,10 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() != 4 {
-            std.sys.Stdio.eprintln("usage: mkdic <mozc data> <english.tsv> <SCOWL> <out file>")
+            std.sys.Stdio.eprintln("usage: mkdic <mozc data> <folder of the own tables> <SCOWL> <out file>")
             return 2
         }
-        let places = Places { mozc: args[0].clone(), english: args[1].clone(), scowl: args[2].clone() }
+        let places = Places { mozc: args[0].clone(), own: args[1].clone(), scowl: args[2].clone() }
         build(places, args[3]) catch {
             tools.source.Bad { what } => {
                 std.sys.Stdio.eprintln("mkdic: $what")

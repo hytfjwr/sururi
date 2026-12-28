@@ -2,11 +2,11 @@
 namespace tools.file
 
 /// What each section is called in a report, in the order of the `S_*` constants.
-pub const NAMES: [str; 26] = [
+pub const NAMES: [str; 28] = [
     "meta", "key shape", "key heads", "key zeros", "key labels", "key ends", "key end ranks",
     "key best", "word first", "word first ones", "words", "pairs", "value shape", "value ones",
     "value labels", "value ends", "value end ones", "cost rows", "cost bits", "costs",
-    "break right", "break left", "break bits", "pos", "romaji", "spelling",
+    "break right", "break left", "break bits", "pos", "romaji", "spelling", "lefts", "couples",
 ]
 
 priv fn aligned(n: u64) -> u64 {

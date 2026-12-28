@@ -13,6 +13,9 @@ priv fn costs_only(l: Links) -> Vec<u8> fails { tools.source.Bad } {
     parts[base.dic.S_COST_ROWS].append_copy(packed.rows)
     parts[base.dic.S_COST_BITS].append_copy(packed.bits)
     parts[base.dic.S_COSTS].append_copy(packed.costs)
+    // Two empty sets, which a file always has.
+    parts[base.dic.S_LEFTS] = [0, 0]
+    parts[base.dic.S_COUPLES] = [0, 0]
     tools.file.assemble(parts)?
 }
 

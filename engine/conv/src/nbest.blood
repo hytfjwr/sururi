@@ -95,14 +95,18 @@ pub fn list(
     let words: Vec<u32> = []
     let cost: i32 = 0
     let joints: i32 = 0
+    let before = p.from
+    let last = l.nodes[p.to.to_u64()]
     for id in path {
         let v = l.nodes[id.to_u64()]
-        if v.start.to_u64() < p.start || id >= p.to { continue }
-        if !words.is_empty() { joints += v.cost - v.word - l.nodes[v.prev.to_u64()].cost }
+        if v.start.to_u64() < p.start || v.start.to_u64() >= p.end { continue }
+        let link = x.link(d, l.nodes[before.to_u64()].rid, v.lid)
+        cost += link + v.word
+        if !words.is_empty() { joints += link }
         words.push(id)
+        before = id
     }
-    let last = l.nodes[p.to.to_u64()]
-    cost = last.cost - last.word - l.nodes[p.from.to_u64()].cost
+    cost += x.link(d, l.nodes[before.to_u64()].rid, last.lid)
     let go = f.offer(x, d, l, key, words, cost, joints, mut out)
     if go is .Stop || out.list.len() >= limit { return }
 

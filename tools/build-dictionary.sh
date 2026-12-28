@@ -13,7 +13,7 @@ mkdir -p build
 DIC=build/sururi.dic.$$
 SEED=build/history.seed.$$
 trap 'rm -f "$DIC" "$SEED"' EXIT
-build/mkdic "$DATA" engine/tools/english.tsv "$SCOWL" "$DIC"
+build/mkdic "$DATA" engine/tools "$SCOWL" "$DIC"
 build/mkseed engine/tools/phrases.tsv "$SEED"
 mv "$DIC" build/sururi.dic
 mv "$SEED" build/history.seed

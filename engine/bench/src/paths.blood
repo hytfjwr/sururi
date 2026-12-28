@@ -1,0 +1,95 @@
+/// `paths <dictionary> <file>`: each line of the file is a reading and its text. Prints how much more
+/// the text costs than the cheapest way through the lattice, and the words of the text and of the
+/// conversion. `tools/learn-collocations.py` learns from this.
+namespace bench.paths
+
+@derive(Copy)
+struct State {
+    off: u32
+    cost: i32
+    prev: u32
+}
+
+fn starts(s: [u8], at: u64, w: [u8]) -> bool {
+    at + w.len() <= s.len() && s[at..at + w.len()] == w
+}
+
+/// The cheapest path that spells `text`, or nothing.
+fn forced(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], text: [u8], mut total: i32) -> Vec<u32> {
+    let n = l.nodes.len()
+    let states: Vec<State> = Vec.filled(n, State { off: conv.lattice.NONE, cost: conv.lattice.FAR, prev: 0 })
+    states[0] = State { off: 0, cost: 0, prev: 0 }
+    let surf: Vec<u8> = []
+    for id in 1..n {
+        let v = l.nodes[id]
+        let last = id + 1 == n
+        surf.clear()
+        if !last { conv.text.push_surface(x, d, v.value, key[v.start.to_u64()..v.end.to_u64()], mut surf) }
+        let j = l.ends[v.start.to_u64()]
+        while j != conv.lattice.NONE {
+            let s = states[j.to_u64()]
+            let left = l.nodes[j.to_u64()]
+            if s.off != conv.lattice.NONE && starts(text, s.off.to_u64(), surf) && (!last || s.off.to_u64() == text.len()) {
+                let cost = s.cost + x.link(d, left.rid, v.lid) + v.word
+                if cost < states[id].cost {
+                    states[id] = State { off: s.off + surf.len().to_u32(), cost, prev: j }
+                }
+            }
+            j = left.next_end
+        }
+    }
+    let path: Vec<u32> = []
+    total = states[n - 1].cost
+    if states[n - 1].off == conv.lattice.NONE { return path }
+    let i = (n - 1).to_u32()
+    while i != 0 {
+        path.push(i)
+        i = states[i.to_u64()].prev
+    }
+    path.reverse()
+    path
+}
+
+fn show(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], path: Vec<u32>, mut out: Vec<u8>) {
+    for id in path {
+        let v = l.nodes[id.to_u64()]
+        if id.to_u64() + 1 == l.nodes.len() { break }
+        let functional = x.pos(d, v.lid) & base.dic.POS_FUNCTIONAL != 0
+        out.push(' ')
+        out.push_str("${v.start}:${v.end}:")
+        out.push(if functional { 'F' } else { 'C' })
+        out.push(':')
+        conv.text.push_surface(x, d, v.value, key[v.start.to_u64()..v.end.to_u64()], mut out)
+    }
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let text = std.sys.Fs.read(args[1])?
+    let x = base.dic.open(d)
+    let v = text.view_of()
+    let at: u64 = 0
+    let shown: Vec<u8> = []
+    while at < v.len() {
+        let from = at
+        let end = std.bytes.next_line(v, mut at)
+        let tab = std.bytes.find_byte(v, from, end, '\t')
+        let line = std.bytes.to_str(v[from..tab]) ?? ""
+        if base.kana.encode(line) is .Some(key) {
+            let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), []), 0)
+            let total: i32 = 0
+            let path = forced(x, d, l, key, v[tab + 1..end], mut total)
+            if !path.is_empty() {
+                shown.push_str("${total - l.nodes[l.nodes.len() - 1].cost}\t")
+                show(x, d, l, key, path, mut shown)
+                shown.push('\t')
+                let best = l.best_path()
+                conv.collocation.apply(x, d, l, key, mut best)
+                show(x, d, l, key, best, mut shown)
+            }
+        }
+        shown.push('\n')
+    }
+    std.sys.Stdio.write_out(shown.into_str() ?? "")?
+}

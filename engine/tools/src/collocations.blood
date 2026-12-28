@@ -1,0 +1,167 @@
+/// Words that often go together, from tables that are written by hand or learned from sentences.
+///
+/// Each line of a table has three fields: the words in front, the kana between the two, and the stems
+/// of the words behind. Words are separated by spaces, and every one in front goes with every one
+/// behind. A line without a word in front is about the words that often begin a sentence. `*` behind
+/// stands for any word.
+namespace tools.collocations
+
+/// A table, and what to call it in a message.
+pub struct Table {
+    name: str
+    text: str
+}
+
+/// The two sets of `base.dic`.
+pub struct Sets {
+    lefts: Vec<u8>
+    couples: Vec<u8>
+    pairs: u64
+    /// Pairs with a word that the dictionary does not have.
+    unknown: u64
+}
+
+/// The words of the tables, and for each of them the numbers of what it stands for in the dictionary.
+/// A word with several readings can have one of them behind a slash.
+struct Named {
+    slots: Map<str, u64>
+    lists: Vec<Vec<u64>>
+    /// The words that a table has with a reading.
+    read: Map<str, bool>
+}
+
+/// A line of a table, with the slots of its words.
+struct Line {
+    lefts: Vec<u64>
+    gap: Vec<u8>
+    rights: Vec<u64>
+}
+
+fn Named.new() -> Named {
+    Named { slots: Map.new(), lists: [], read: Map.new() }
+}
+
+priv fn Named.want(mut n: Named, name: [u8]) -> u64 {
+    if n.slots.lookup_bytes(name) is .Some(i) { return i }
+    n.slots.insert(tools.source.owned(name), n.lists.len())
+    n.lists.push([])
+    let slash = std.bytes.find_byte(name, 0, name.len(), '/')
+    if slash < name.len() { n.read.insert(tools.source.owned(name[..slash]), true) }
+    n.lists.len() - 1
+}
+
+/// The slots that a word of the dictionary belongs to: without its reading, and with it.
+priv fn Named.slots_of(n: Named, word: [u8], key: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if n.slots.lookup_bytes(word) is .Some(i) { out.push(i) }
+    if n.read.lookup_bytes(word) is .None { return out }
+    let name = word.to_vec()
+    name.push('/')
+    let at = name.len()
+    for _ in 0..key.len() * 3 { name.push(0) }
+    let end = base.kana.put_hiragana(mut name, at, key)
+    if n.slots.lookup_bytes(name.view_of()[..end]) is .Some(i) { out.push(i) }
+    out
+}
+
+priv fn Named.note(mut n: Named, slot: u64, number: u64) {
+    if !n.lists[slot].contains(number) { n.lists[slot].push(number) }
+}
+
+/// The part of a surface that stays when the word is inflected, up to its last kanji, and how many
+/// hiragana come behind it. Any other surface is its own stem.
+fn stem(s: [u8]) -> ([u8], u64) {
+    let end: u64 = 0
+    let tail: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let (c, next) = tools.source.char_at(s, i)
+        i = next
+        if base.dic.is_kanji(c) {
+            end = i
+            tail = 0
+        } else if base.dic.is_hiragana(c) {
+            tail += 1
+        } else {
+            end = 0
+        }
+    }
+    if end == 0 { (s, 0) } else { (s[..end], tail) }
+}
+
+fn parse(
+    t: Table, mut lefts: Named, mut rights: Named, mut out: Vec<Line>,
+) fails { tools.source.Bad } {
+    let d: [u8] = t.text
+    let number: u64 = 0
+    for span in tools.source.lines(d) {
+        number += 1
+        let line = d[span.from..span.to]
+        if tools.source.is_comment(line) { continue }
+        let f = tools.source.tab_fields(line)
+        if f.len() != 3 {
+            fail tools.source.Bad { what: "${t.name} line $number: expected words, the kana between, and words" }
+        }
+        let .Some(gap) = base.kana.encode(tools.source.owned(line[f[1].from..f[1].to])) else {
+            fail tools.source.Bad { what: "${t.name} line $number: only kana can stand between two words" }
+        }
+        let l = Line { lefts: [], gap, rights: [] }
+        let front = line[f[0].from..f[0].to]
+        for w in tools.source.tokens(front) { l.lefts.push(lefts.want(front[w.from..w.to])) }
+        let behind = line[f[2].from..f[2].to]
+        for w in tools.source.tokens(behind) { l.rights.push(rights.want(behind[w.from..w.to])) }
+        if l.rights.is_empty() { fail tools.source.Bad { what: "${t.name} line $number: no word behind" } }
+        out.push(l)
+    }
+}
+
+/// Reads the tables. `d` is the dictionary file without the sets.
+pub fn sets(
+    tables: Vec<Table>, d: [u8], x: tools.words.Lexicon, b: tools.book.Book, s: tools.book.Surfaces,
+) -> Sets fails { tools.source.Bad } {
+    let lefts = Named.new()
+    let rights = Named.new()
+    let lines: Vec<Line> = []
+    for t in tables { parse(t, mut lefts, mut rights, mut lines)? }
+    if rights.slots.lookup("*") is .Some(slot) { rights.note(slot, base.dic.ANY) }
+    let dic = base.dic.open(d)
+    for at in 0..b.order.len() {
+        let e = b.order[at].to_u64()
+        // Single kanji and symbols are never used inside a sentence.
+        if x.list[e].flags & base.dic.EXTRA != 0 { continue }
+        let key = x.key(e)
+        for slot in lefts.slots_of(x.surface(e), key) { lefts.note(slot, at) }
+        let (name, tail) = stem(x.surface(e))
+        for slot in rights.slots_of(name, key[..key.len() - std.num.min(tail, key.len())]) {
+            rights.note(slot, dic.stem(d, s.number[at], key))
+        }
+    }
+    let first: Vec<u64> = []
+    let both: Vec<u64> = []
+    let pairs: u64 = 0
+    let unknown: u64 = 0
+    for l in lines {
+        // The hashes of each word in front. Those of a word of several parts of speech are the same.
+        let fronts: Vec<Vec<u64>> = []
+        if l.lefts.is_empty() { fronts.push([base.dic.left_hash(base.dic.START, [], l.gap)]) }
+        for slot in l.lefts {
+            let hashes: Vec<u64> = []
+            for at in lefts.lists[slot] {
+                let h = base.dic.left_hash(s.number[at], x.key(b.order[at].to_u64()), l.gap)
+                if !hashes.contains(h) { hashes.push(h) }
+            }
+            fronts.push(hashes)
+        }
+        for hashes in fronts {
+            for h in hashes { first.push(h) }
+            for slot in l.rights {
+                pairs += 1
+                if hashes.is_empty() || rights.lists[slot].is_empty() { unknown += 1 }
+                for h in hashes {
+                    for v in rights.lists[slot] { both.push(base.dic.couple_hash(h, v)) }
+                }
+            }
+        }
+    }
+    Sets { lefts: base.tags.build(first), couples: base.tags.build(both), pairs, unknown }
+}

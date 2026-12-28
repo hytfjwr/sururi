@@ -66,6 +66,17 @@ test "a damaged dictionary is refused" {
     let d = tests.small.dic()?
     assert base.dic.check(d)
     assert !base.dic.check([]) && !base.dic.check(d.view_of()[0..d.len() - 1])
+    // A set has a power of two of slots, and never none.
+    for i in [base.dic.S_LEFTS, base.dic.S_COUPLES] {
+        let at = base.dic.HEADER + i * 8 + 4
+        let whole = d[at]
+        for len in [0u8, 1, whole - 2] {
+            d[at] = len
+            assert !base.dic.check(d)
+        }
+        d[at] = whole
+        assert base.dic.check(d)
+    }
     d[0] = 'X'
     assert !base.dic.check(d)
 }

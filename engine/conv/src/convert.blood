@@ -30,6 +30,7 @@ pub fn cut(
     }
     let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), lens), before)
     let path = l.best_path()
+    conv.collocation.apply(x, d, l, key, mut path)
     let phrases = conv.phrase.split(x, d, l, path, lens)
     Cut { lattice: l, path, phrases, same }
 }

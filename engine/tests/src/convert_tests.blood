@@ -28,6 +28,29 @@ test "a sentence is cut into phrases, and the cheapest words come first" {
     assert lines[2].contains(" てんき ") && lines[2].contains(" テンキ ")
 }
 
+test "the cost of the first candidate is that of its words and joints" {
+    let d = tests.small.dic()?
+    let x = base.dic.open(d)
+    for reading in ["きょうはいいてんき", "はしをいくので", "ありがとう", "とうきょうえきでもはし", "2026ねんのてんきです"] {
+        let key = tests.small.codes(reading)
+        let c = conv.convert.cut(x, d, [], [], conv.past.Past.new(NOW), key, [], 0)
+        for p in c.phrases {
+            let out = conv.nbest.Cands.new()
+            conv.nbest.list(x, d, c.lattice, key, c.path, p, 1, mut out)
+            // On the cheapest path it is the difference between the two ends.
+            let last = c.lattice.nodes[p.to.to_u64()]
+            assert out.list[0].cost == last.cost - last.word - c.lattice.nodes[p.from.to_u64()].cost
+        }
+    }
+    let key = tests.small.codes("はしは")
+    let c = conv.convert.cut(x, d, [], [], conv.past.Past.new(NOW), key, [], 0)
+    let out = conv.nbest.Cands.new()
+    conv.nbest.list(x, d, c.lattice, key, c.path, c.phrases[0], 20, mut out)
+    // The start, 橋, the joint, は and the end.
+    assert out.text_of(0) == b"\xE6\xA9\x8B\xE3\x81\xAF" && out.list[0].cost == 200 + 3500 + 100 + 500 + 200
+    assert out.list[0].joints == 100
+}
+
 test "single kanji come last" {
     let d = tests.small.dic()?
     let lines = convert(d, [], "はし", [])

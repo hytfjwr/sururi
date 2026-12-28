@@ -1,0 +1,12 @@
+The table of words that go together (engine/tools/tatoeba.tsv) was made from the Japanese sentences of
+Tatoeba and their readings, by the people who write for it.
+
+    Tatoeba: https://tatoeba.org
+    Export of 28 December 2026: https://tatoeba.org/en/downloads
+
+The sentences and the readings are available under the Creative Commons Attribution 2.0 France
+licence (CC BY 2.0 FR): https://creativecommons.org/licenses/by/2.0/fr/
+
+Changes: the table has none of the sentences. It has pairs of words out of them which a conversion
+from kana to kanji gets wrong without the table, chosen by tools/learn-collocations.py. The table is
+available under the same licence, and comes without any warranty.

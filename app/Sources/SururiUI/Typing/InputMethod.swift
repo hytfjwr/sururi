@@ -138,6 +138,7 @@ public final class InputMethod {
     public func openAbout() {
         let credits = """
             変換の辞書は Mozc のオープンソースのデータから、英単語の表は SCOWL から作りました。
+            よく一緒に使われる語の表には、Tatoeba の例文（CC BY 2.0 FR）を使っています。
             エンジンは Blood で書き、一部は Mozc のプログラムをもとにしています。
             それぞれのライセンスは、アプリの中の Resources/Licenses にあります。
             """

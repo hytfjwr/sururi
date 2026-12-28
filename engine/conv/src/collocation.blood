@@ -1,0 +1,265 @@
+/// Words that often go together: 歯を磨く, and not 葉を磨く.
+///
+/// The costs only say how common a word is and which parts of speech follow each other. So this looks
+/// at every two content words that follow each other on the cheapest path, and takes two that are
+/// known to go together instead if they cost little more.
+namespace conv.collocation
+
+/// How much less two words cost if they are known to go together.
+const BONUS: i32 = 2500
+/// The same for a word that is known to begin a sentence. This says less than a word in front.
+const FIRST: i32 = 1100
+/// The most kana between the two.
+const GAP: u64 = 5
+
+/// A word that could stand in place of the one on the path.
+@derive(Copy)
+struct Right {
+    id: u32
+    cost: i32
+    stem: u64
+}
+
+/// The words at the start of the path that were chosen here: how many, and where they end.
+@derive(Copy)
+struct Held {
+    words: u64
+    end: u64
+    /// They end with a pair, which nothing changes any more. A word that only begins the sentence
+    /// gives way to a pair.
+    firm: bool
+}
+
+/// The best change so far.
+@derive(Copy)
+struct Change {
+    total: i32
+    left: u32
+    /// The particle between the two, or `NONE` if it stays as it is or there is none.
+    link: u32
+    right: u32
+    /// How many words of the path stay in front of `left`, and whether what is between the two stays.
+    keep: u64
+    same_gap: bool
+    /// The left word goes with any word, which says nothing about the right one.
+    any: bool
+}
+
+fn is_content(x: base.dic.Dic, d: [u8], v: conv.lattice.Node) -> bool {
+    x.pos(d, v.lid) & base.dic.POS_FUNCTIONAL == 0 && v.flags & conv.lattice.TAIL == 0
+}
+
+fn left_of(l: conv.lattice.Lattice, key: [u8], id: u32, end: u64) -> u64 {
+    let v = l.nodes[id.to_u64()]
+    base.dic.left_hash(v.value, key[v.start.to_u64()..v.end.to_u64()], key[v.end.to_u64()..end])
+}
+
+/// Whether the surface of `long` ends with that of `short`, which ends at the same place.
+fn ends_with(x: base.dic.Dic, d: [u8], key: [u8], long: conv.lattice.Node, short: conv.lattice.Node) -> bool {
+    let a: Vec<u8> = []
+    let b: Vec<u8> = []
+    conv.text.push_surface(x, d, long.value, key[long.start.to_u64()..long.end.to_u64()], mut a)
+    conv.text.push_surface(x, d, short.value, key[short.start.to_u64()..short.end.to_u64()], mut b)
+    a.view_of().ends_with(b)
+}
+
+/// Whether the word `path[j]` is no part of a longer one with the word in front of it or with `r` behind
+/// it: フラッシュ機能なし stays as it is, and so does 機能 in front of a comma.
+fn alone(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], path: [u32], j: u64, r: conv.lattice.Node) -> bool {
+    let k = key[r.start.to_u64()]
+    if !base.kana.is_kana(k) && !base.kana.is_digit(k) && !base.kana.is_alpha(k) { return false }
+    let before = if j == 0 { 0 } else { path[j - 1] }
+    let v = l.nodes[before.to_u64()]
+    v.rid == 0 || !is_content(x, d, v) || !base.kana.is_kana(key[v.start.to_u64()])
+}
+
+fn known(x: base.dic.Dic, d: [u8], left: u64, stem: u64) -> bool {
+    x.couples.has(d, base.dic.couple_hash(left, stem))
+}
+
+/// The words with the same reading as `r` that could stand in its place. `after` is the left id of
+/// the word behind it.
+fn others(
+    x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], r: conv.lattice.Node, after: u16, mut out: Vec<Right>,
+) {
+    let start = r.start.to_u64()
+    for id in l.first[start]..l.first[start + 1] {
+        let v = l.nodes[id.to_u64()]
+        if v.end == r.end && is_content(x, d, v) {
+            let stem = x.stem(d, v.value, key[start..v.end.to_u64()])
+            out.push(Right { id, cost: v.word + x.link(d, v.rid, after), stem })
+        }
+    }
+}
+
+/// Goes over the path from the start and changes it where that pays.
+pub fn apply(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], mut path: Vec<u32>) {
+    let held = Held { words: 0, end: 0, firm: false }
+    let rights: Vec<Right> = []
+    let i: u64 = 0
+    while i + 1 < path.len() {
+        let here = i
+        i += 1
+        let r = l.nodes[path[here].to_u64()]
+        if !is_content(x, d, r) { continue }
+        let start = r.start.to_u64()
+        let after = l.nodes[path[here + 1].to_u64()].lid
+        if start == 0 {
+            // Behind a word that was committed it does not begin a sentence.
+            if l.nodes[0].rid == 0 && first(x, d, l, key, path[here], after, mut rights) is .Some(id) {
+                path[here] = id
+                held = Held { words: 1, end: r.end.to_u64(), firm: false }
+            }
+            continue
+        }
+        // The content word in front, or the first word of the path if there is none.
+        let j = here - 1
+        while j > 0 && !is_content(x, d, l.nodes[path[j].to_u64()]) { j -= 1 }
+
+        let a = l.nodes[path[j].to_u64()]
+        let best = Change {
+            total: a.cost + between(x, d, l, path[j + 1..here], a.rid, r.lid) + r.word + x.link(d, r.rid, after),
+            left: conv.lattice.NONE, link: conv.lattice.NONE, right: path[here], keep: 0, same_gap: false, any: false,
+        }
+        rights.clear()
+        // The two that are there are among those that are tried.
+        let q = start + 1
+        while q > 0 && q + GAP > start {
+            q -= 1
+            let k = l.ends[q]
+            while k != conv.lattice.NONE {
+                let id = k
+                let v = l.nodes[k.to_u64()]
+                k = v.next_end
+                if v.cost >= best.total + BONUS || !is_content(x, d, v) { continue }
+                let left = left_of(l, key, id, start)
+                if !x.lefts.has(d, left) { continue }
+                // 心肺機能 goes with what 機能 goes with.
+                if v.end == a.end && v.start > a.start && ends_with(x, d, key, a, v) { id = path[j] }
+                let cost = l.nodes[id.to_u64()].cost
+                if rights.is_empty() { others(x, d, l, key, r, after, mut rights) }
+                let any = v.start == a.start && v.end == a.end && known(x, d, left, base.dic.ANY) && alone(x, d, l, key, path, j, r)
+                for w in rights {
+                    if cost + w.cost - BONUS >= best.total { continue }
+                    let pair = known(x, d, left, w.stem)
+                    if !pair && !any { continue }
+                    // 乗りこむ is only another way to write 乗り込む.
+                    if w.id != path[here] && x.begins_with_stem(d, r.value, l.nodes[w.id.to_u64()].value) { continue }
+                    let c = way(x, d, l, path, j, here, id, w.id)
+                    let total = cost + c.total + w.cost - BONUS
+                    if total >= best.total { continue }
+                    let .Some(keep) = joins(l, path, id, held, j) else { continue }
+                    best = Change { total, left: id, keep, right: w.id, any: !pair, ..c }
+                }
+            }
+        }
+        if best.left == conv.lattice.NONE { continue }
+        i = put(l, best, j, here, mut path)
+        held = if best.any {
+            Held { words: i - 1, end: start, firm: true }
+        } else {
+            Held { words: i, end: r.end.to_u64(), firm: true }
+        }
+    }
+}
+
+/// The word to begin a sentence with, if `now` or one with the same reading is known to.
+fn first(
+    x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], now: u32, after: u16, mut words: Vec<Right>,
+) -> Option<u32> {
+    let start = base.dic.left_hash(base.dic.START, [], [])
+    if !x.lefts.has(d, start) { return .None }
+    let r = l.nodes[now.to_u64()]
+    if known(x, d, start, x.stem(d, r.value, key[..r.end.to_u64()])) { return .Some(now) }
+    words.clear()
+    others(x, d, l, key, r, after, mut words)
+    let best: Option<u32> = .None
+    let least = x.link(d, l.nodes[0].rid, r.lid) + r.word + x.link(d, r.rid, after)
+    for w in words {
+        let total = x.link(d, l.nodes[0].rid, l.nodes[w.id.to_u64()].lid) + w.cost - FIRST
+        if w.id != now && x.begins_with_stem(d, r.value, l.nodes[w.id.to_u64()].value) { continue }
+        if total < least && known(x, d, start, w.stem) {
+            best = .Some(w.id)
+            least = total
+        }
+    }
+    best
+}
+
+/// The cost of getting from a word with right id `rid` over `words` to one with left id `lid`.
+fn between(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, words: [u32], rid: u16, lid: u16) -> i32 {
+    let cost: i32 = 0
+    let before = rid
+    for id in words {
+        let v = l.nodes[id.to_u64()]
+        cost += x.link(d, before, v.lid) + v.word
+        before = v.rid
+    }
+    cost + x.link(d, before, lid)
+}
+
+/// The cheapest particles between two words: those of the path, or a single one.
+fn way(
+    x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, path: [u32], j: u64, here: u64, left: u32, right: u32,
+) -> Change {
+    let a = l.nodes[left.to_u64()]
+    let b = l.nodes[right.to_u64()]
+    let none = conv.lattice.NONE
+    let best = Change { total: conv.lattice.FAR, left, link: none, right, keep: 0, same_gap: false, any: false }
+    if a.end == l.nodes[path[j].to_u64()].end {
+        best = Change { total: between(x, d, l, path[j + 1..here], a.rid, b.lid), same_gap: true, ..best }
+    } else if a.end == b.start {
+        best = Change { total: x.link(d, a.rid, b.lid), ..best }
+    }
+    if a.end < b.start {
+        for id in l.first[a.end.to_u64()]..l.first[a.end.to_u64() + 1] {
+            let v = l.nodes[id.to_u64()]
+            if v.end != b.start || is_content(x, d, v) { continue }
+            let total = x.link(d, a.rid, v.lid) + v.word + x.link(d, v.rid, b.lid)
+            if total < best.total { best = Change { total, link: id, same_gap: false, ..best } }
+        }
+    }
+    best
+}
+
+/// How many words of the path stay in front of `left`. None if the cheapest way to it would leave out
+/// a pair.
+fn joins(l: conv.lattice.Lattice, path: [u32], left: u32, held: Held, j: u64) -> Option<u64> {
+    if left == path[j] { return .Some(j) }
+    let p = left
+    while p != 0 {
+        let v = l.nodes[p.to_u64()]
+        // That way knows nothing of what was chosen here, and joins it where that ends.
+        if held.words > 0 && v.start.to_u64() == held.end { return .Some(held.words) }
+        if held.firm && v.start.to_u64() < held.end { return .None }
+        p = v.prev
+        for m in held.words..j {
+            if path[m] == p { return .Some(m + 1) }
+        }
+    }
+    .Some(0)
+}
+
+/// Makes the change and returns how many words of the path there are up to the right one.
+fn put(l: conv.lattice.Lattice, c: Change, j: u64, here: u64, mut path: Vec<u32>) -> u64 {
+    let new: Vec<u32> = []
+    // The way to the left word, backwards.
+    let from = if c.keep == 0 { 0 } else { l.nodes[path[c.keep - 1].to_u64()].end }
+    let p = c.left
+    while p != 0 && l.nodes[p.to_u64()].start >= from {
+        new.push(p)
+        p = l.nodes[p.to_u64()].prev
+    }
+    new.reverse()
+    if c.same_gap {
+        for m in j + 1..here { new.push(path[m]) }
+    } else if c.link != conv.lattice.NONE {
+        new.push(c.link)
+    }
+    new.push(c.right)
+    let size = c.keep + new.len()
+    for m in here + 1..path.len() { new.push(path[m]) }
+    path.truncate(c.keep)
+    for id in new { path.push(id) }
+    size
+}

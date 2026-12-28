@@ -1,0 +1,50 @@
+namespace base.tags
+
+fn opened(file: Vec<u8>) -> Tags {
+    Tags { at: 0, mask: file.len() / 2 - 1 }
+}
+
+test "what was put in is found, and hardly anything else" {
+    let hashes: Vec<u64> = []
+    for i in 0..20000u64 { hashes.push(mix(i, 7)) }
+    let file = build(hashes)
+    assert fits(file.len())
+    let t = opened(file)
+    let lost: u64 = 0
+    let extra: u64 = 0
+    for i in 0..20000u64 {
+        if !t.has(file, mix(i, 7)) { lost += 1 }
+        if t.has(file, mix(i, 8)) { extra += 1 }
+    }
+    assert lost == 0
+    // A wrong yes needs the same 16 bits.
+    assert extra < 5
+}
+
+test "an empty set has nothing" {
+    let file = build([])
+    let t = opened(file)
+    for i in 0..1000u64 { assert !t.has(file, mix(i, i)) }
+    // So has the smallest one that a file can hold.
+    assert !(Tags { at: 0, mask: 0 }).has([0, 0], 12345)
+}
+
+test "a hash of zeros is not taken for a free slot" {
+    let file = build([5])
+    assert opened(file).has(file, 5)
+    assert !opened(file).has(file, 6)
+}
+
+test "a set grows until no hash is far from its slot" {
+    let hashes: Vec<u64> = []
+    // All of them belong in the same slot as long as there are 1,024 slots or fewer.
+    for i in 1..41u64 { hashes.push((i << 48) | (i << 10) | 5) }
+    let file = build(hashes)
+    assert file.len() > 1024 * 2
+    for h in hashes { assert opened(file).has(file, h) }
+}
+
+test "only a power of two of slots can be a set" {
+    for len in [2u64, 4, 8, 4096] { assert fits(len) }
+    for len in [0u64, 1, 3, 6, 4095] { assert !fits(len) }
+}

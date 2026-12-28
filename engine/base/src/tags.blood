@@ -1,0 +1,77 @@
+/// Sets of hashes for which a rare wrong "yes" does no harm, such as the words that often go
+/// together. A slot is 16 bits of a hash, or 0 if it is free.
+namespace base.tags
+
+/// No hash is further than this from the slot where it belongs.
+const PROBES: u64 = 32
+
+/// Where the slots are, and their number less one, which is a power of two less one.
+@derive(Copy)
+pub struct Tags {
+    at: u64
+    mask: u64
+}
+
+/// Joins two numbers into a hash.
+@inline
+@overflow(wrap)
+pub fn mix(a: u64, b: u64) -> u64 {
+    let h = a ^ (b * 0xFF51AFD7ED558CCD)
+    let g = (h ^ (h >> 33)) * 0xC4CEB9FE1A85EC53
+    g ^ (g >> 33)
+}
+
+@inline
+fn tag_of(h: u64) -> u16 {
+    let t = (h >> 48).to_u16()
+    if t == 0 { 1 } else { t }
+}
+
+@inline
+@overflow(wrap)
+pub fn Tags.has(t: Tags, d: [u8], h: u64) -> bool {
+    let tag = tag_of(h)
+    for i in 0..PROBES {
+        let v = std.bytes.load_u16_le(d, t.at + ((h + i) & t.mask) * 2)
+        if v == tag { return true }
+        if v == 0 { return false }
+    }
+    false
+}
+
+/// Whether a section of `len` bytes can hold a set.
+pub fn fits(len: u64) -> bool {
+    len >= 2 && len & (len - 1) == 0
+}
+
+/// The slots for `hashes`, about half of them free.
+@overflow(wrap)
+pub fn build(hashes: Vec<u64>) -> Vec<u8> {
+    let count: u64 = 16
+    while count < hashes.len() * 3 / 2 { count *= 2 }
+    loop {
+        let slots: Vec<u16> = Vec.filled(count, 0)
+        if fill(hashes, mut slots) {
+            let out: Vec<u8> = Vec.with_capacity(count * 2)
+            for s in slots { out.push_u16_le(s) }
+            return out
+        }
+        count *= 2
+    }
+}
+
+@overflow(wrap)
+fn fill(hashes: Vec<u64>, mut slots: Vec<u16>) -> bool {
+    let mask = slots.len() - 1
+    for h in hashes {
+        let placed = for i in 0..PROBES {
+            let at = (h + i) & mask
+            if slots[at] == 0 || slots[at] == tag_of(h) {
+                slots[at] = tag_of(h)
+                break true
+            }
+        } else { false }
+        if !placed { return false }
+    }
+    true
+}

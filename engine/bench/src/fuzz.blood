@@ -136,6 +136,16 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
             at += 12 + std.bytes.load_u32_le(out, at + 8).to_u64()
         }
         if covered != if r.key.len() > conv.lattice.MAX_KEY { 0 } else { r.key.len() } { wrong += 1 }
+        // Every kana belongs to one word.
+        if covered > 0 {
+            let c = conv.convert.cut(x, d, h.main, h.recent, past, r.key, fixed, before)
+            let end: u16 = 0
+            for id in c.path {
+                let v = c.lattice.nodes[id.to_u64()]
+                if v.start != end { wrong += 1 }
+                end = v.end
+            }
+        }
     }
     std.sys.Stdio.write_out("$count inputs, ${h.picks} picks, $wrong wrong results, no trap\n")?
     if wrong > 0 { 1 } else { 0 }

@@ -1,0 +1,204 @@
+namespace tests.collocation
+
+const NOW: u32 = 1_800_000_000
+
+const WORDS: str = "は\t1\t1\t3000\t葉\nは\t1\t1\t4000\t歯\nは\t1\t1\t5600\t刃\n
+みがく\t7\t7\t3000\t磨く\nみがいた\t7\t7\t3000\t磨いた\nとぐ\t7\t7\t3000\t研ぐ\n
+あめ\t1\t1\t3000\t雨\nふる\t7\t7\t3000\t振る\nふる\t7\t7\t3800\t降る\nひ\t1\t1\t3000\t火\nひ\t1\t1\t3500\t日\n
+きる\t7\t7\t3000\t着る\nきる\t7\t7\t3500\t切る\nうえ\t1\t1\t2900\t飢え\nうえ\t1\t1\t3000\t上\nかみ\t1\t1\t3450\t上\nおく\t7\t7\t3000\t置く\n
+くるま\t1\t1\t3000\t車\nくる\t1\t1\t3500\t来る\nまで\t3\t3\t300\tまで\nまつ\t7\t7\t3000\t待つ\n
+いじょう\t3\t3\t100\t以上\nいじょう\t1\t1\t3000\t異常\nえき\t1\t1\t3000\t駅\nえき\t1\t1\t3000\t液\nきのう\t1\t1\t3000\t機能\nきのう\t1\t1\t3800\t昨日\nのりこむ\t7\t7\t3000\t乗り込む\nのりこむ\t7\t7\t3500\t乗りこむ\n"
+
+fn dic(table: str) -> Vec<u8> fails { tools.source.Bad } {
+    dic_and("", table)?
+}
+
+/// The same with more words.
+fn dic_and(more: str, table: str) -> Vec<u8> fails { tools.source.Bad } {
+    let words = more.clone()
+    let text = std.bytes.of_str(WORDS)
+    for line in tools.source.lines(text) {
+        if line.from < line.to { words.push("${tools.source.owned(text[line.from..line.to])}\n") }
+    }
+    tests.small.dic_with(words, table)?
+}
+
+/// All candidates of each phrase of a conversion. `before` is the right id of the word in front.
+fn lists(d: [u8], recent: [u8], reading: str, fixed: [u8], before: u16) -> Vec<str> {
+    let out: Vec<u8> = []
+    let x = base.dic.open(d)
+    conv.convert.run(x, d, [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), fixed, before, 20, mut out)
+    tests.small.conversion(out)
+}
+
+fn top(lines: Vec<str>) -> str {
+    let out = ""
+    for line in lines {
+        let text = std.bytes.of_str(line)
+        out.push("${tools.source.owned(text[..std.bytes.find_byte(text, 0, text.len(), ' ')])}|")
+    }
+    out
+}
+
+fn convert(d: [u8], reading: str) -> str {
+    top(lists(d, [], reading, [], 0))
+}
+
+test "a word that goes with the one behind it comes first" {
+    let none = dic("")?
+    assert convert(none, "はをみがく") == "葉を|磨く|"
+    let d = dic("歯\tを\t磨\n刃\tを\t研\n")?
+    assert convert(d, "はをみがく") == "歯を|磨く|"
+    // The others follow by their cost.
+    assert lists(d, [], "はをみがく", [], 0)[0].starts_with("歯を 葉を 刃を ")
+    // In every form of the verb, but not with other kana between the two.
+    assert convert(d, "はをみがいた") == "歯を|磨いた|"
+    assert convert(d, "はがみがく") == "葉が|磨く|"
+    assert convert(d, "は") == convert(none, "は")
+    // 刃 costs so much more that this does not help.
+    assert convert(d, "はをとぐ") == "葉を|研ぐ|"
+}
+
+test "a word that goes with the one in front of it comes first" {
+    let d = dic("雨\tが\t降\n髪\tを\t切\n")?
+    assert convert(d, "あめがふる") == "雨が|降る|"
+    assert convert(d, "はしがふる") == "橋が|振る|"
+    // Both can be others than the cheapest.
+    assert convert(d, "かみをきる") == "髪を|切る|"
+    assert convert(d, "かみをきょうきる") == "紙を|今日|着る|"
+}
+
+test "a pair is found behind a particle that begins the input as well" {
+    assert convert(dic("")?, "いじょうふる") == "以上|振る|"
+    assert convert(dic("異常\t\t降\n")?, "いじょうふる") == "異常|降る|"
+}
+
+test "where both go together the costs decide" {
+    let d = dic("歯\tを\t磨\n葉\tを\t磨\n")?
+    assert convert(d, "はをみがく") == "葉を|磨く|"
+}
+
+test "words that go together can be cut in another place" {
+    assert convert(dic("")?, "くるまでまつ") == "車で|待つ|"
+    let d = dic("来る\tまで\t待\n")?
+    assert convert(d, "くるまでまつ") == "来るまで|待つ|"
+    assert convert(d, "くるまでいく") == "車で|行く|"
+    // The lengths that the person sets are kept.
+    assert top(lists(d, [], "くるまでまつ", [3, 3], 0)) == "車|で待つ|"
+}
+
+test "a word that is settled is not changed for the next one" {
+    let table = "雨\tが\t降\n振る\t\t日\n"
+    assert convert(dic(table)?, "ふるひ") == "振る|日|"
+    assert convert(dic(table)?, "あめがふるひ") == "雨が|降る|火|"
+    assert convert(dic("${table}降る\t\t日\n")?, "あめがふるひ") == "雨が|降る|日|"
+    // Words in front of it stay as well, also where the next pair changes the word right behind them.
+    let d = dic("${table}歯\tを\t磨\n")?
+    assert convert(d, "はをみがくあめがふる") == "歯を|磨く|雨が|降る|"
+    assert convert(d, "あめがふるはをみがく") == "雨が|降る|歯を|磨く|"
+    assert convert(d, "はをみがくはをみがく") == "歯を|磨く|歯を|磨く|"
+    // 詩 would need 古葉 in front of it, and so no 降る.
+    let more = "ふるは\t1\t1\t3600\t古葉\nし\t1\t1\t3000\t詩\n"
+    assert convert(dic_and(more, "${table}詩\tを\t書\n")?, "あめがふるはしをかいて") == "雨が|降る|橋を|書いて|"
+    assert convert(dic_and(more, "詩\tを\t書\n")?, "あめがふるはしをかいて") == "雨が|古葉|詩を|書いて|"
+}
+
+test "a word can be meant with only one of its readings" {
+    assert convert(dic("上\tに\t置\n")?, "かみにおく") == "上に|置く|"
+    let d = dic("上/うえ\tに\t置\n")?
+    assert convert(d, "かみにおく") == "紙に|置く|"
+    assert convert(d, "うえにおく") == "上に|置く|"
+    assert convert(dic("")?, "うえにおく") == "飢えに|置く|"
+}
+
+test "a word that often begins a sentence comes first only there" {
+    let d = dic("\t\t昨日\n")?
+    assert convert(d, "きのうは") == "昨日は|"
+    assert convert(d, "このきのうは") == "この|機能は|"
+    assert convert(d, "きょうは") == "今日は|"
+    // It stays when the words behind it are changed, but it is no stronger than a pair.
+    let both = dic("\t\t昨日\n雨\tが\t降\n歯\tを\t磨\n機能\tを\t磨\n")?
+    assert convert(both, "きのうあめがふる") == "昨日|雨が|降る|"
+    assert convert(both, "きのうはをみがく") == "昨日|歯を|磨く|"
+    assert convert(both, "きのうをみがく") == "機能を|磨く|"
+    // Behind a word that was committed nothing begins.
+    assert top(lists(d, [], "きのうは", [], 1)) == "機能は|"
+    assert convert(dic("")?, "きのうは") == "機能は|"
+}
+
+test "a word that needs no particle goes with any word right behind it" {
+    let d = dic("昨日\t\t*\n髪\tを\t切\n機能\t\t雨\n")?
+    assert convert(d, "きのうかみをかいて") == "昨日|紙を|書いて|"
+    // What is behind it can still change, and so can what is in front of it.
+    assert convert(d, "きのうかみをきる") == "昨日|髪を|切る|"
+    assert convert(d, "かみをきるのはきのうはし") == "髪を|切るのは|昨日|橋|"
+    // Not with a particle, and not where the other word goes with the one behind it.
+    assert convert(d, "きのうをかいて") == "機能を|書いて|"
+    assert convert(d, "きのうあめ") == "機能|雨|"
+    // Not at the end or in front of a comma, but behind one.
+    assert convert(d, "きのう、かみ") == "機能|、|紙|"
+    assert convert(d, "はし、きのうかみ") == "橋|、|昨日|紙|"
+    // Not where the cheapest words are cut in another place.
+    let longer = dic_and("はきのう\t1\t1\t7500\t葉機能\n", "昨日\t\t*\n")?
+    assert convert(longer, "はきのうかみ") == "葉機能|紙|"
+    // Not as a part of a longer word, but behind a particle.
+    assert convert(d, "はしきのうかみ") == "橋|機能|紙|"
+    assert convert(d, "はしはきのうかみ") == "橋は|昨日|紙|"
+    // The same is true of what was committed in front.
+    assert top(lists(d, [], "きのうかみ", [], 1)) == "機能|紙|"
+    assert top(lists(d, [], "きのうかみ", [], 3)) == "昨日|紙|"
+}
+
+test "a longer word goes with what its end goes with" {
+    let d = dic("駅\tに\t着\n駅\tを\t切\n")?
+    assert convert(d, "とうきょうえきにきる") == "東京駅に|着る|"
+    assert convert(d, "とうきょうえきをきる") == "東京駅を|切る|"
+    // It is still another word if only the reading ends the same way.
+    assert convert(dic("液\tを\t切\n")?, "とうきょうえきをきる") == "東京駅を|着る|"
+}
+
+test "a verb is not written with fewer kanji for this" {
+    assert convert(dic("車\tに\t乗\n")?, "くるまにのりこむ") == "車に|乗り込む|"
+    // At the start of a sentence neither.
+    assert convert(dic("\t\t乗\n")?, "のりこむ") == "乗り込む|"
+}
+
+/// Parts of sentences for the words above, and pairs for most of them.
+const PARTS: [str; 14] = [
+    "はを", "みがく", "あめが", "ふる", "かみを", "きる", "くるまで", "まつ", "きのう", "うえに", "おく", "ひ", "のりこむ", "きょうは",
+]
+const PAIRS: str = "歯\tを\t磨\n刃 紙\tを\t切\n雨\tが\t降\n降る\t\t日\n振る\t\t雨 歯\n髪\tを\t切\n来る\tまで\t待\n車\tで\t待\n待つ\t\t昨日 上\n
+上/うえ 上/かみ\tに\t置 乗\n磨く 切る 置く\t\t車 歯 髪 火\n\t\t昨日 上 歯 日\n"
+
+test "whatever is changed, every kana belongs to exactly one word" (seed: u64) {
+    let d = dic(PAIRS)?
+    let x = base.dic.open(d)
+    let state = seed
+    let changed: u64 = 0
+    for _ in 0..300 {
+        let reading = ""
+        for _ in 0..7 {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+            reading.push(PARTS[(state >> 40) % PARTS.len()])
+        }
+        let key = tests.small.codes(reading)
+        let c = conv.convert.cut(x, d, [], [], conv.past.Past.new(NOW), key, [], 0)
+        let at: u16 = 0
+        for id in c.path {
+            let v = c.lattice.nodes[id.to_u64()]
+            assert v.start == at
+            at = v.end
+        }
+        assert at.to_u64() == key.len()
+        if c.path != c.lattice.best_path() { changed += 1 }
+    }
+    assert changed > 100
+}
+
+test "what the person chose goes before words that go together" {
+    let d = dic("歯\tを\t磨\n")?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "はを", "葉を", "は", "葉")
+    w.end(NOW - 100, 0)
+    assert lists(d, tests.small.index(w), "はをみがく", [], 0)[0].starts_with("*葉を 歯を ")
+}
