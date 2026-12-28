@@ -78,7 +78,8 @@ How often it gets things right:
 
 | What | Goal | Result |
 | --- | --- | --- |
-| Of mozc's own examples that mozc converts, converted the same way | at least 80% | 94.8% |
+| Of mozc's own examples that mozc converts, converted the same way | at least 80% | 95.7% |
+| Of 10,000 sentences written by people (Tatoeba, not used to make the tables of the dictionary), converted without a wrong word | none | 91.2% |
 | After a mistake, the right word was among the first three | at least 80% | 85.4% |
 | Mixed sentences told apart correctly as a whole | at least 90% | 93.3% |
 | English words placed in Japanese sentences stayed in letters | at least 95% | 99.4% |
