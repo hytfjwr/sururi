@@ -8,8 +8,8 @@
 .NOTPARALLEL:
 .DELETE_ON_ERROR:
 .PHONY: help build install uninstall restart status log try dictionary mark test test-engine test-app lint \
-	quality check measure pictures social-preview check-privacy test-check-privacy check-repository site \
-	clean
+	quality check measure pictures social-preview check-privacy test-check-privacy check-repository site demo \
+	numbers clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
 CONFIG ?= release
@@ -95,6 +95,15 @@ measure: build/engine/libsururi.a build/sururi.dic ## Measure speed and memory, 
 pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into build/ui and open it
 	@SURURI_PICTURES=1 swift test --package-path app --filter SururiUITests
 	@open build/ui
+
+##@ README
+
+demo: build/engine/libsururi.a build/sururi.dic ## Play the demo through the real parts and draw it into docs/demo
+	@swift build --package-path app --product Demo > build/demo.log 2>&1 || { cat build/demo.log; exit 1; }
+	@app/.build/debug/Demo docs/demo
+
+numbers: ## Draw docs/numbers.json into docs/numbers, and write its tables into the README
+	@swift tools/draw-numbers.swift
 
 ##@ Other
 
