@@ -1,0 +1,5 @@
+# Lines of the app that tools/check-privacy.sh would stop, and why they are all right.
+# Each is the file, a colon, a space, and the whole line without the spaces in front of it.
+
+# Says why the app cannot start: the dictionary or a folder is missing. Nothing has been typed by then.
+app/Sources/Sururi/main.swift: NSLog("Sururi cannot start: %@", error.localizedDescription)
