@@ -63,73 +63,44 @@ It cannot fully protect you from other programs that run under your own account,
 
 ## Measurements
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-en-dark.svg">
-  <img src="docs/images/numbers-en-light.svg" width="100%" alt="Bar chart of nine measurements of speed and size, each as a share of its goal. All took less than 80 percent of it. The values are in the tables below.">
-</picture>
-
-The goals are the project’s own.
-Measured on 28 December 2026 on a MacBook Pro (M4 Pro, 48 GB of memory, macOS 27.3), at commit `1a6c758`.
-
-How often it gets things right:
-
-<!-- numbers:accuracy -->
-
-| What | Goal | Result |
-| --- | --- | --- |
-| Of mozc's own examples that mozc converts, converted the same way | at least 80% | 95.7% |
-| Of 10,000 sentences written by people (Tatoeba, not used to make the tables of the dictionary), converted without a wrong word | none | 91.2% |
-| After a mistake, the right word was among the first three | at least 80% | 85.4% |
-| Mixed sentences told apart correctly as a whole | at least 90% | 93.3% |
-| English words placed in Japanese sentences stayed in letters | at least 95% | 99.4% |
-| Japanese that wrongly turned into letters | at most 0.5% | 0.1% |
-
-<!-- /numbers:accuracy -->
-
-### Where it falls short, and what was not measured
-
-- After about 200 characters without a commit, a key takes 2.9 ms (median), and 99% take up to 5.4 ms.
-- English words that can also be read as kana, such as `demo` and `node`, are taken as intended in only 73 to 76% of cases.
-- The goal for the processor while nobody types is 0%, and it uses 0.03%.
-- The mixed sentences were written by language models. How well it does on what people really type has not been measured.
-
-<details>
-<summary>All numbers for speed and size</summary>
-
 <!-- numbers:speed -->
 
-| What | Goal | Result |
-| --- | --- | --- |
-| One key, history of 1,000,000 | median 1 ms, 99% within 5 ms | median 0.10 ms, 99% within 0.42 ms |
-| One key, no history | median 1 ms, 99% within 5 ms | median 0.05 ms, 99% within 0.23 ms |
-| One key until the text in the app has changed (the window of choices is drawn after that), history of 100,000 | none | median 0.25 ms, 99% within 1.58 ms |
-| Converting 20 characters | 99% within 5 ms | 99% within 0.35 ms |
-| Converting about 60 characters | 99% within 15 ms | 99% within 1.68 ms |
-| Suggestions from a history of 1,000,000 | 99% within 1 ms | 99% within 0.007 ms |
-| Searching the text of 1,000,000 | 99% within 50 ms | 99% within 16.7 ms |
-| Start to first conversion, history of 100,000 | at most 200 ms | 98 ms |
+| Speed | |
+| --- | --- |
+| One key, history of 1,000,000 | median 0.10 ms, 99% within 0.42 ms |
+| One key, no history | median 0.05 ms, 99% within 0.23 ms |
+| One key until the text in the app has changed (the window of choices is drawn after that), history of 100,000 | median 0.25 ms, 99% within 1.58 ms |
+| Converting 20 characters | 99% within 0.35 ms |
+| Converting about 60 characters | 99% within 1.68 ms |
+| Suggestions from a history of 1,000,000 | 99% within 0.007 ms |
+| Searching the text of 1,000,000 | 99% within 16.7 ms |
+| Start to first conversion, history of 100,000 | 98 ms |
 
 <!-- /numbers:speed -->
 
 <!-- numbers:size -->
 
-| What | Goal | Result |
-| --- | --- | --- |
-| Memory, history of 100,000 | at most 40 MB | 30.1 MB |
-| Memory, history of 1,000,000 | at most 100 MB | 74.8 MB |
-| Size of the app | at most 50 MB | 21 MB |
-| Processor while nobody types | 0% | 0.03% |
+| Size | |
+| --- | --- |
+| Memory, history of 100,000 | 30.1 MB |
+| Memory, history of 1,000,000 | 74.8 MB |
+| Size of the app | 21 MB |
+| Processor while nobody types | 0.03% |
 
 <!-- /numbers:size -->
 
-</details>
+<!-- numbers:accuracy -->
 
-To measure on your own Mac:
+| Accuracy | |
+| --- | --- |
+| Of mozc's own examples that mozc converts, converted the same way | 95.7% |
+| Of 10,000 sentences written by people (Tatoeba, not used to make the tables of the dictionary), converted without a wrong word | 91.2% |
+| After a mistake, the right word was among the first three | 85.4% |
+| Mixed sentences told apart correctly as a whole | 93.3% |
+| English words placed in Japanese sentences stayed in letters | 99.4% |
+| Japanese that wrongly turned into letters | 0.1% |
 
-```sh
-make measure RECORDS=100000   # speed and memory, with a history of this size
-make quality                  # conversion, corrections and English words
-```
+<!-- /numbers:accuracy -->
 
 ## Install
 
@@ -187,15 +158,13 @@ The conversion engine is written in [Blood](https://blood-lang.org/); everything
 ## License
 
 The source of Sururi is under the [MIT License](LICENSE).
-The code that lists and filters candidates and reads the dictionary tables is based on mozc, and is also subject to mozc’s [BSD 3-Clause License](licenses/mozc.txt).
-Each of those files says so at the top.
 
 The app also contains the following.
 The full texts are in `Contents/Resources/Licenses` inside the app.
 
 | What | Used for | License |
 | --- | --- | --- |
-| Dictionary data of [mozc](https://github.com/google/mozc) | Conversion | BSD 3-Clause, and the terms of its sources such as IPAdic |
+| Dictionary data and parts of the program of [mozc](https://github.com/google/mozc) | Conversion | [BSD 3-Clause](licenses/mozc.txt), and the terms of the sources of the dictionary, such as IPAdic |
 | [SCOWL](http://wordlist.aspell.net/) | English words | The terms in SCOWL’s copyright notice |
 | A table made from the sentences of [Tatoeba](https://tatoeba.org) | Words that often go together | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | Standard library of [Blood](https://blood-lang.org/) | The engine | MIT, and the terms of what it includes, such as Zstandard |
