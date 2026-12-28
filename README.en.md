@@ -23,8 +23,6 @@ The menus and settings are in Japanese.
   <img src="docs/images/demo-en-light.png" width="100%" alt="The keys that are pressed and the text that appears: a sentence with an English word in it, a typing mistake, an address, and at last a sentence that is found in the history and pasted.">
 </picture>
 
-<sub>This is not a screen recording. A fixed script of keys went through the real engine and the real views, which were drawn after each key, with a plain colour behind the windows instead of the system’s blur. The history is made up, and so is the typing speed. `make demo` draws it again.</sub>
-
 ## No switching
 
 Japanese is typed on a Mac in Latin letters, which the input method turns into kana and kanji: `kaigi` becomes 会議, “meeting”.
