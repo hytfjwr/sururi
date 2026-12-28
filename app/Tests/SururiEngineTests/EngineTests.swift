@@ -96,7 +96,7 @@ let dictionary = try! DictionaryFile(
     /// A trap must not be taken for "nothing found", and must not stay behind for the next call.
     @Test func anErrorInsideTheEngineIsReported() throws {
         // An index with a good size but nothing sensible in it.
-        let broken = Past(main: HistoryIndex([UInt8](repeating: 0xFF, count: 4096)), recent: .empty)
+        let broken = Past(main: try .copying([UInt8](repeating: 0xFF, count: 4096)), recent: .empty)
         #expect(throws: EngineError.self) { try dictionary.convert(Kana.encode("はし")!, past: broken, now: now) }
         #expect(sururi_last_trap_code() != 0)
         #expect(try dictionary.convert(Kana.encode("はし")!, now: now)[0].candidates.count > 3)

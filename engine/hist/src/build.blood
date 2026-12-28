@@ -13,7 +13,9 @@
 /// - anything with a segment surface over 255 bytes is left out
 ///
 /// The new rows are gathered on their own (a hash table over the entries, whose reading and surface
-/// stay where they lie in the rows), sorted, and merged into the columns of the old index.
+/// stay where they lie in the rows) and sorted. Then it is settled where each goes among the old
+/// entries, and the new index is written straight to where the caller wants it: an index can take
+/// tens of megabytes, and nothing else of that size is needed on the way.
 namespace hist.build
 
 pub const MAX_PHRASE_READING: u64 = 100
@@ -193,14 +195,22 @@ fn note_pair(mut g: Gathered, prev: u32, next: u32, time: u32) {
 
 /// Collects the entries and pairs of rows that have passed `record.check`.
 fn gather(rows: [u8], records: u64) -> Gathered {
+    // Seldom more than this are different, so nothing has to grow and leave memory behind.
+    let expected = records
+    let at: u64 = 0
+    for _ in 0..records {
+        let r = hist.record.row(rows, at)
+        expected += r.count
+        at += r.len
+    }
     let g = Gathered {
-        entries: Vec.with_capacity(records),
-        entry_table: Table.with_capacity(records),
-        pairs: Vec.with_capacity(records),
-        pair_table: Table.with_capacity(records),
+        entries: Vec.with_capacity(expected),
+        entry_table: Table.with_capacity(expected),
+        pairs: Vec.with_capacity(expected),
+        pair_table: Table.with_capacity(expected),
     }
     let ids: [u32; 64] = [NONE; 64]
-    let at: u64 = 0
+    at = 0
     let prev = NONE
     let prev_time: u32 = 0
     for n in 0..records {
@@ -338,111 +348,154 @@ fn order_old(old: [u8], i: u64, rows: [u8], e: New) -> Ordering {
     by_reading
 }
 
-/// The columns of the entries while they are written.
-struct Columns {
-    starts: std.bytes.Bytes
-    scores: std.bytes.Bytes
-    lasts: std.bytes.Bytes
-    pool: std.bytes.Bytes
-}
-
-/// Copies the old entries `from..to` as they are.
-fn copy_old(old: [u8], from: u64, to: u64, mut out: Columns) {
-    if from >= to {
-        return
+/// The first old entry of `from..n` that is not below a new one.
+fn lower_old(old: [u8], from: u64, n: u64, rows: [u8], e: New) -> u64 {
+    // It is rarely far when there are many new ones, so look in growing steps first.
+    let lo = from
+    let hi = from
+    let step: u64 = 1
+    while hi < n && (order_old(old, hi, rows, e) is .Less) {
+        lo = hi + 1
+        hi = lo + step
+        step *= 2
     }
-    let first = hist.index.start(old, from)
-    let pool = hist.index.column(old, hist.index.H_POOL)
-    let moved = out.pool.len()
-    for i in from..to {
-        out.starts.push_u32_le((hist.index.start(old, i) - first + moved).to_u32())
-    }
-    let scores = hist.index.column(old, hist.index.H_SCORES)
-    let lasts = hist.index.column(old, hist.index.H_LASTS)
-    out.scores.push_bytes(old[(scores + from * 4)..(scores + to * 4)])
-    out.lasts.push_bytes(old[(lasts + from * 4)..(lasts + to * 4)])
-    out.pool.push_bytes(old[(pool + first)..(pool + hist.index.start(old, to))])
-}
-
-/// The 4 bytes per segment of a new entry.
-fn put_segments(rows: [u8], e: New, mut pool: std.bytes.Bytes) {
-    for k in 0..e.segment_count.to_u64() {
-        let p = e.segments.to_u64() + k * hist.record.SEG_BYTES
-        let reading = if e.content { rows[p + 1] } else { rows[p] }
-        let surface = if e.content { rows[p + 4] } else { rows[p + 2] }
-        pool.push_byte(reading)
-        pool.push_byte(rows[p + 1])
-        pool.push_byte(surface)
-        pool.push_byte(rows[p + 4])
+    loop (a: u64 = lo, b: u64 = if hi < n { hi } else { n }) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        if order_old(old, m, rows, e) is .Less {
+            continue(m + 1, b)
+        }
+        continue(a, m)
     }
 }
 
-/// Writes a new entry, joined with the old entry `same` if it has the same text.
-fn put_entry(old: [u8], same: Option<u64>, rows: [u8], e: New, mut out: Columns) {
-    let flags = e.flags
-    let last = e.uses.last
-    let value = score_of(e.uses)
-    let keep_old = false
-    if same is .Some(i) {
-        let o = hist.index.entry(old, i)
-        flags |= o.flags
-        value = join_scores(o.score.to_f64(), value)
-        keep_old = o.last > last
-        if keep_old {
-            last = o.last
+/// How the numbers of the old entries change: each added entry moves those behind it by one.
+struct Moves {
+    /// The old entries that the added ones go in front of, in order.
+    places: Vec<u32>
+    /// How many places are below each 64th old entry.
+    ranks: Vec<u32>
+}
+
+fn Moves.rank(mut moves: Moves, n: u64) {
+    let k: u64 = 0
+    for block in 0..(n / 64 + 2) {
+        while k < moves.places.len() && moves.places[k].to_u64() < block * 64 {
+            k += 1
+        }
+        moves.ranks.push(k.to_u32())
+    }
+}
+
+/// The new number of old entry `i`.
+@inline
+fn Moves.moved(moves: Moves, i: u64) -> u64 {
+    let block = i / 64
+    let before = loop (a: u64 = moves.ranks[block].to_u64(), b: u64 = moves.ranks[block + 1].to_u64()) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        if moves.places[m].to_u64() <= i {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+    i + before
+}
+
+/// Set on the place of a new entry whose text the old entry there has too.
+const SAME: u32 = 0x80000000
+
+/// Where everything goes.
+struct Plan {
+    /// For each new entry in order, the first old entry that is not below it.
+    places: Vec<u32>
+    /// The number of each new entry in the new index, by its number among the new ones.
+    ids: Vec<u32>
+    moves: Moves
+    entries: u64
+    pool: u64
+}
+
+/// Whether the segments of the old entry stay, because it was used after the new one.
+@inline
+fn keeps_old(o: hist.index.Entry, e: New) -> bool {
+    o.last > e.uses.last
+}
+
+fn plan(old: [u8], rows: [u8], entries: Vec<New>, keys: Vec<Key>) -> Plan {
+    let n = hist.index.count(old)
+    let p = Plan {
+        places: Vec.with_capacity(keys.len()),
+        ids: Vec.filled(keys.len(), 0),
+        moves: Moves { places: [], ranks: Vec.with_capacity(n / 64 + 2) },
+        entries: 0,
+        pool: if old.len() == 0 { 0 } else { std.bytes.load_u32_le(old, 16).to_u64() },
+    }
+    let next: u64 = 0
+    for key in keys {
+        let e = entries[key.at.to_u64()]
+        let place = lower_old(old, next, n, rows, e)
+        let segments = e.segment_count.to_u64()
+        p.ids[key.at.to_u64()] = (place + p.moves.places.len()).to_u32()
+        if place < n && (order_old(old, place, rows, e) is .Equal) {
+            // Only the number of segments can change.
+            let o = hist.index.entry(old, place)
+            if !keeps_old(o, e) {
+                p.pool = p.pool + segments * 4 - o.segment_count * 4
+            }
+            p.places.push(place.to_u32() | SAME)
+            next = place + 1
+        } else {
+            p.pool += 3 + (e.reading_len + e.surface_len).to_u64() + segments * 4
+            p.places.push(place.to_u32())
+            p.moves.places.push(place.to_u32())
+            next = place
         }
     }
-    out.starts.push_u32_le(out.pool.len().to_u32())
-    out.scores.push_u32_le(std.f32.to_bits(value.to_f32()))
-    out.lasts.push_u32_le(last)
-    let reading = rows[e.reading.to_u64()..(e.reading + e.reading_len).to_u64()]
-    let surface = rows[e.surface.to_u64()..(e.surface + e.surface_len).to_u64()]
-    out.pool.push_byte(flags)
-    out.pool.push_byte(e.reading_len.to_u8())
-    if keep_old && same is .Some(i) {
-        let o = hist.index.entry(old, i)
-        out.pool.push_byte(o.segment_count.to_u8())
-        out.pool.push_bytes(reading)
-        out.pool.push_bytes(old[o.segments..o.surface])
-    } else {
-        out.pool.push_byte(e.segment_count)
-        out.pool.push_bytes(reading)
-        put_segments(rows, e, mut out.pool)
-    }
-    out.pool.push_bytes(surface)
-}
-
-struct PairColumns {
-    prev: std.bytes.Bytes
-    next: std.bytes.Bytes
-    scores: std.bytes.Bytes
+    p.entries = n + p.moves.places.len()
+    p.moves.rank(n)
+    p
 }
 
 @inline
-fn put_pair(mut out: PairColumns, key: u64, bits: u32) {
-    out.prev.push_u32_le((key >> 32).to_u32())
-    out.next.push_u32_le(key.to_u32())
-    out.scores.push_u32_le(bits)
+fn put(mut out: [u8], at: u64, v: u32) {
+    std.bytes.store_u32_le_slice(mut out, at, v)
 }
 
-/// Merges the old pairs, whose entry numbers move by `old_ids`, with the new ones.
-fn merge_pairs(old: [u8], old_ids: Vec<u32>, new_ids: Vec<u32>, pairs: Vec<NewPair>) -> PairColumns {
+fn copy(mut out: [u8], at: u64, bytes: [u8]) {
+    let _ = std.slice.copy_bytes(mut out[at..(at + bytes.len())], bytes)
+}
+
+/// Where the next pair goes in each of the pair columns.
+@derive(Copy)
+struct Pairs {
+    prev: u64
+    next: u64
+    scores: u64
+    count: u64
+}
+
+@inline
+fn put_pair(mut out: [u8], mut to: Pairs, key: u64, bits: u32) {
+    let at = to.count * 4
+    put(mut out, to.prev + at, (key >> 32).to_u32())
+    put(mut out, to.next + at, key.to_u32())
+    put(mut out, to.scores + at, bits)
+    to.count += 1
+}
+
+/// Merges the old pairs with the new ones.
+fn put_pairs(old: [u8], p: Plan, pairs: Vec<NewPair>, mut out: [u8], mut to: Pairs) {
     let keys: Vec<Key> = Vec.with_capacity(pairs.len())
     for i in 0..pairs.len() {
         let k = pairs[i].key
-        let prev = new_ids[k >> 32].to_u64()
-        let next = new_ids[k & 0xFFFFFFFF].to_u64()
+        let prev = p.ids[k >> 32].to_u64()
+        let next = p.ids[k & 0xFFFFFFFF].to_u64()
         keys.push(Key { prefix: (prev << 32) | next, at: i.to_u32() })
     }
     std.slice.sort_unstable_by(mut keys.view_of_mut()) { a, b => a.prefix.cmp(b.prefix) }
 
     let m = hist.index.pair_count(old)
-    let total = m + keys.len()
-    let out = PairColumns {
-        prev: std.bytes.Bytes.with_capacity(total * 4),
-        next: std.bytes.Bytes.with_capacity(total * 4),
-        scores: std.bytes.Bytes.with_capacity(total * 4),
-    }
     let prev_at: u64 = 0
     let next_at: u64 = 0
     let scores_at: u64 = 0
@@ -451,152 +504,202 @@ fn merge_pairs(old: [u8], old_ids: Vec<u32>, new_ids: Vec<u32>, pairs: Vec<NewPa
         next_at = hist.index.column(old, hist.index.H_PAIR_NEXT)
         scores_at = hist.index.column(old, hist.index.H_PAIR_SCORES)
     }
-    let j: u64 = 0
     let i: u64 = 0
-    while j < m || i < keys.len() {
-        let was: u64 = std.u64.MAX
-        if j < m {
-            let prev = old_ids[std.bytes.load_u32_le(old, prev_at + j * 4).to_u64()].to_u64()
-            let next = old_ids[std.bytes.load_u32_le(old, next_at + j * 4).to_u64()].to_u64()
-            was = (prev << 32) | next
+    for j in 0..m {
+        let prev = p.moves.moved(std.bytes.load_u32_le(old, prev_at + j * 4).to_u64())
+        let next = p.moves.moved(std.bytes.load_u32_le(old, next_at + j * 4).to_u64())
+        let key = (prev << 32) | next
+        let bits = std.bytes.load_u32_le(old, scores_at + j * 4)
+        while i < keys.len() && keys[i].prefix < key {
+            put_pair(mut out, mut to, keys[i].prefix, new_bits(pairs, keys[i]))
+            i += 1
         }
-        let now = if i < keys.len() { keys[i].prefix } else { std.u64.MAX }
-        if was < now {
-            put_pair(mut out, was, std.bytes.load_u32_le(old, scores_at + j * 4))
-            j += 1
-            continue
+        if i < keys.len() && keys[i].prefix == key {
+            let value = join_scores(std.f32.from_bits(bits).to_f64(), score_of(pairs[keys[i].at.to_u64()].uses))
+            bits = std.f32.to_bits(value.to_f32())
+            i += 1
         }
-        let value = score_of(pairs[keys[i].at.to_u64()].uses)
-        if was == now {
-            let before = std.f32.from_bits(std.bytes.load_u32_le(old, scores_at + j * 4)).to_f64()
-            value = join_scores(before, value)
-            j += 1
-        }
-        put_pair(mut out, now, std.f32.to_bits(value.to_f32()))
+        put_pair(mut out, mut to, key, bits)
+    }
+    while i < keys.len() {
+        put_pair(mut out, mut to, keys[i].prefix, new_bits(pairs, keys[i]))
         i += 1
     }
-    out
+}
+
+@inline
+fn new_bits(pairs: Vec<NewPair>, key: Key) -> u32 {
+    std.f32.to_bits(score_of(pairs[key.at.to_u64()].uses).to_f32())
+}
+
+/// How far the columns of the entries are written.
+struct Cursor {
+    at: [u64; 8]
+    entry: u64
+    pool: u64
+}
+
+/// Copies the old entries `from..to` as they are.
+fn copy_old(old: [u8], from: u64, to: u64, mut out: [u8], mut c: Cursor) {
+    if from >= to {
+        return
+    }
+    let first = hist.index.start(old, from)
+    let starts = c.at[0] + c.entry * 4
+    for i in from..to {
+        put(mut out, starts + (i - from) * 4, (hist.index.start(old, i) - first + c.pool).to_u32())
+    }
+    let scores = hist.index.column(old, hist.index.H_SCORES)
+    let lasts = hist.index.column(old, hist.index.H_LASTS)
+    let pool = hist.index.column(old, hist.index.H_POOL)
+    let end = hist.index.start(old, to)
+    copy(mut out, c.at[1] + c.entry * 4, old[(scores + from * 4)..(scores + to * 4)])
+    copy(mut out, c.at[2] + c.entry * 4, old[(lasts + from * 4)..(lasts + to * 4)])
+    copy(mut out, c.at[7] + c.pool, old[(pool + first)..(pool + end)])
+    c.entry += to - from
+    c.pool += end - first
+}
+
+/// Writes a new entry, joined with the old entry `same` if it has the same text.
+fn put_entry(old: [u8], same: Option<u64>, rows: [u8], e: New, mut out: [u8], mut c: Cursor) {
+    let flags = e.flags
+    let last = e.uses.last
+    let value = score_of(e.uses)
+    let segments = e.segment_count.to_u64()
+    let reading = rows[e.reading.to_u64()..(e.reading + e.reading_len).to_u64()]
+    let surface = rows[e.surface.to_u64()..(e.surface + e.surface_len).to_u64()]
+    let start = c.at[7] + c.pool
+    let table = start + 3 + reading.len()
+    let is_old = false
+    if same is .Some(i) {
+        let o = hist.index.entry(old, i)
+        flags |= o.flags
+        value = join_scores(o.score.to_f64(), value)
+        if keeps_old(o, e) {
+            is_old = true
+            last = o.last
+            segments = o.segment_count
+            copy(mut out, table, old[o.segments..o.surface])
+        }
+    }
+    if !is_old {
+        for k in 0..segments {
+            // The 4 bytes per segment of the index, from the 6 of the record.
+            let from = e.segments.to_u64() + k * hist.record.SEG_BYTES
+            let to = table + k * 4
+            out[to] = if e.content { rows[from + 1] } else { rows[from] }
+            out[to + 1] = rows[from + 1]
+            out[to + 2] = if e.content { rows[from + 4] } else { rows[from + 2] }
+            out[to + 3] = rows[from + 4]
+        }
+    }
+    out[start] = flags
+    out[start + 1] = e.reading_len.to_u8()
+    out[start + 2] = segments.to_u8()
+    copy(mut out, start + 3, reading)
+    copy(mut out, table + segments * 4, surface)
+    put(mut out, c.at[0] + c.entry * 4, c.pool.to_u32())
+    put(mut out, c.at[1] + c.entry * 4, std.f32.to_bits(value.to_f32()))
+    put(mut out, c.at[2] + c.entry * 4, last)
+    c.entry += 1
+    c.pool += 3 + reading.len() + segments * 4 + surface.len()
 }
 
 /// The maxima above the scores, level by level.
-fn tops(scores: [u8]) -> std.bytes.Bytes {
-    let n = scores.len() / 4
-    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(hist.index.tops_len(n) * 4)
-    let below: Vec<f32> = Vec.with_capacity(n)
-    for i in 0..n {
-        below.push(std.f32.from_bits(std.bytes.load_u32_le(scores, i * 4)))
-    }
+fn put_tops(n: u64, scores: u64, tops: u64, mut out: [u8]) {
+    let below = scores
+    let size = n
+    let at = tops
     let first = true
-    while below.len() > 1 || (first && below.len() > 0) {
+    while size > 1 || (first && size > 0) {
         first = false
-        let size = hist.index.level_size(below.len())
-        let above: Vec<f32> = Vec.with_capacity(size)
-        for b in 0..size {
+        let above = hist.index.level_size(size)
+        for b in 0..above {
             let from = b * hist.index.TOP_WIDTH
-            let to = if from + hist.index.TOP_WIDTH < below.len() { from + hist.index.TOP_WIDTH } else { below.len() }
-            let best = below[from]
+            let to = if from + hist.index.TOP_WIDTH < size { from + hist.index.TOP_WIDTH } else { size }
+            let best = std.f32.from_bits(std.bytes.load_u32_le(out, below + from * 4))
             for k in (from + 1)..to {
-                if below[k] > best {
-                    best = below[k]
+                let score = std.f32.from_bits(std.bytes.load_u32_le(out, below + k * 4))
+                if score > best {
+                    best = score
                 }
             }
-            above.push(best)
-            out.push_u32_le(std.f32.to_bits(best))
+            put(mut out, at + b * 4, std.f32.to_bits(best))
         }
-        below = above
+        below = at
+        at += above * 4
+        size = above
     }
-    out
 }
 
-/// Puts the columns together behind the header.
-fn assemble(mut entries: Columns, pairs: PairColumns) -> Option<Vec<u8>> {
-    let n = entries.scores.len() / 4
-    let m = pairs.scores.len() / 4
-    entries.starts.push_u32_le(entries.pool.len().to_u32())
-    let levels = tops(entries.scores.view_of())
-    let (at, size) = hist.index.layout(n, m, entries.pool.len())
-    if size > 0xFFFFFFFF || n >= hist.index.MAX_ENTRIES {
-        return .None
-    }
-    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(size)
-    out.push_u32_le(hist.index.MAGIC)
-    out.push_u32_le(size.to_u32())
-    out.push_u32_le(n.to_u32())
-    out.push_u32_le(m.to_u32())
-    out.push_u32_le(entries.pool.len().to_u32())
-    for i in 0..8 {
-        out.push_u32_le(at[i].to_u32())
-    }
-    // The first seven columns are already multiples of 4 bytes.
-    out.push_bytes(entries.starts.view_of())
-    out.push_bytes(entries.scores.view_of())
-    out.push_bytes(entries.lasts.view_of())
-    out.push_bytes(levels.view_of())
-    out.push_bytes(pairs.prev.view_of())
-    out.push_bytes(pairs.next.view_of())
-    out.push_bytes(pairs.scores.view_of())
-    out.push_bytes(entries.pool.view_of())
-    while out.len() < size {
-        out.push_byte(0)
-    }
-    .Some(std.bytes.Bytes.into_vec(move out))
-}
-
-/// A new index of everything in `old` (an index, or empty) and `rows`. It equals one built from
-/// all the records at once, apart from the pair from the last record of `old` to the first new one,
-/// which is not there. None if `old` or `rows` is malformed.
-pub fn build(old: [u8], rows: [u8]) -> Option<Vec<u8>> {
+/// Writes a new index of everything in `old` (an index, or empty) and `rows` to `out` and returns
+/// its size. If `out` is too small, it returns a size that is enough and leaves no index there. The
+/// index equals one built from all the records at once, apart from the pair from the last record of
+/// `old` to the first new one, which is not there. None if `old` or `rows` is malformed.
+pub fn write(old: [u8], rows: [u8], mut out: [u8]) -> Option<u64> {
     if !hist.index.check(old) || rows.len() > 0xFFFFFFFF {
         return .None
     }
     let .Some(records) = hist.record.check(rows) else { return .None }
     let g = gather(rows, records)
     let keys = sorted(rows, g.entries)
+    let p = plan(old, rows, g.entries, keys)
+    if p.entries >= hist.index.MAX_ENTRIES {
+        return .None
+    }
 
-    let n = hist.index.count(old)
-    let old_pool: u64 = if old.len() == 0 { 0 } else { std.bytes.load_u32_le(old, 16).to_u64() }
-    let total = n + keys.len()
-    let out = Columns {
-        starts: std.bytes.Bytes.with_capacity((total + 1) * 4),
-        scores: std.bytes.Bytes.with_capacity(total * 4),
-        lasts: std.bytes.Bytes.with_capacity(total * 4),
-        pool: std.bytes.Bytes.with_capacity(old_pool + rows.len() / 2),
+    // How many pairs are new shows when they are merged. Until then there is room for all.
+    let most = hist.index.pair_count(old) + g.pairs.len()
+    let (wide, enough) = hist.index.layout(p.entries, most, p.pool)
+    if enough > out.len() {
+        return .Some(enough)
     }
-    // Where each old entry and each new one end up.
-    let old_ids: Vec<u32> = Vec.with_capacity(n)
-    let new_ids: Vec<u32> = Vec.filled(keys.len(), 0)
+    let pairs = Pairs { prev: wide[4], next: wide[5], scores: wide[6], count: 0 }
+    put_pairs(old, p, g.pairs, mut out, mut pairs)
+    let m = pairs.count
+    let (at, size) = hist.index.layout(p.entries, m, p.pool)
+    if size > 0xFFFFFFFF {
+        return .None
+    }
+    std.slice.copy_within(mut out, at[5], wide[5], m * 4)
+    std.slice.copy_within(mut out, at[6], wide[6], m * 4)
+
+    put(mut out, 0, hist.index.MAGIC)
+    put(mut out, 4, size.to_u32())
+    put(mut out, 8, p.entries.to_u32())
+    put(mut out, 12, m.to_u32())
+    put(mut out, 16, p.pool.to_u32())
+    for i in 0..8 {
+        put(mut out, hist.index.H_STARTS + i * 4, at[i].to_u32())
+    }
+    let c = Cursor { at, entry: 0, pool: 0 }
     let next: u64 = 0
-    let id: u64 = 0
-    for key in keys {
-        let e = g.entries[key.at.to_u64()]
-        // The first old entry that is not below the new one.
-        let p = loop (a: u64 = next, b: u64 = n) {
-            if a >= b { break a }
-            let m = (a + b) / 2
-            if order_old(old, m, rows, e) is .Less {
-                continue(m + 1, b)
-            }
-            continue(a, m)
-        }
-        copy_old(old, next, p, mut out)
-        for i in next..p {
-            old_ids.push((id + i - next).to_u32())
-        }
-        id += p - next
-        next = p
-        let same = if p < n && (order_old(old, p, rows, e) is .Equal) { Option<u64>.Some(p) } else { Option<u64>.None }
-        if same is .Some(_) {
-            old_ids.push(id.to_u32())
-            next += 1
-        }
-        put_entry(old, same, rows, e, mut out)
-        new_ids[key.at.to_u64()] = id.to_u32()
-        id += 1
+    for k in 0..keys.len() {
+        let place = (p.places[k] & (SAME - 1)).to_u64()
+        let same = (p.places[k] & SAME) != 0
+        copy_old(old, next, place, mut out, mut c)
+        put_entry(old, if same { Option<u64>.Some(place) } else { Option<u64>.None }, rows, g.entries[keys[k].at.to_u64()], mut out, mut c)
+        next = if same { place + 1 } else { place }
     }
-    copy_old(old, next, n, mut out)
-    for i in next..n {
-        old_ids.push((id + i - next).to_u32())
+    copy_old(old, next, hist.index.count(old), mut out, mut c)
+    put(mut out, at[0] + p.entries * 4, p.pool.to_u32())
+    put_tops(p.entries, at[1], at[3], mut out)
+    for i in (at[7] + p.pool)..size {
+        out[i] = 0
     }
-    let pairs = merge_pairs(old, old_ids, new_ids, g.pairs)
-    assemble(mut out, pairs)
+    .Some(size)
+}
+
+/// The same in a buffer of its own.
+pub fn build(old: [u8], rows: [u8]) -> Option<Vec<u8>> {
+    let size = old.len() + rows.len() * 2 + 4096
+    loop {
+        let out: Vec<u8> = Vec.filled(size, 0)
+        let .Some(needed) = write(old, rows, mut out.view_of_mut()) else { return .None }
+        if needed <= size {
+            out.truncate(needed)
+            return .Some(out)
+        }
+        size = needed
+    }
 }

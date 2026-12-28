@@ -17,8 +17,6 @@ extension HistoryStore {
         if live.handedCount >= Self.mergeAt { live.merge() }
         applyLimits()
         report()
-        // Loading has freed much more than is in use now.
-        malloc_zone_pressure_relief(nil, 0)
     }
 
     private func load() throws {

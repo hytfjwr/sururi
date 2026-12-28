@@ -62,8 +62,9 @@ public final class HistoryStore: Sendable {
         var count: Int { (generation?.count ?? 0) + unsavedCount }
     }
 
-    /// New recent records that are taken into the large index together.
-    static let mergeAt = 256
+    /// New recent records that are taken into the large index together. That needs the memory of a
+    /// second one for a moment, and the small index is built anew with every commit until then.
+    static let mergeAt = 1024
 
     let directory: URL
     let keys: any KeyKeeper

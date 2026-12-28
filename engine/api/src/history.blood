@@ -53,7 +53,7 @@ pub fn sururi_rows_find(rows: [u8], query: [u8], limit: u32, mut out: [u8]) -> i
 /// A new index of an old one (or none) and rows; see `hist.build`.
 @export("sururi_index_build")
 pub fn sururi_index_build(old: [u8], rows: [u8], mut out: [u8]) -> i64 {
-    give_some(hist.build.build(old, rows), mut out)
+    if hist.build.write(old, rows, mut out) is .Some(n) { n.to_i64() } else { MALFORMED }
 }
 
 /// A compression dictionary of at most `limit` bytes for these rows.

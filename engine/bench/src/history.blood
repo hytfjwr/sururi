@@ -118,11 +118,11 @@ fn tenths(a: u64, b: u64) -> str {
 fn time_build(old: [u8], rows: [u8], runs: u64) -> (u64, u64) {
     let best = std.u64.MAX
     let size: u64 = 0
+    let out: Vec<u8> = Vec.filled(old.len() + rows.len() * 2 + 4096, 0)
     for _ in 0..runs {
         let t = std.perf.now_ns()
-        let d = hist.build.build(old, rows) ?? []
+        size = hist.build.write(old, rows, mut out.view_of_mut()) ?? 0
         let took = std.perf.now_ns() - t
-        size = d.len()
         if took < best { best = took }
     }
     (best, size)

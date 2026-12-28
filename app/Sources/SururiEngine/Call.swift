@@ -6,6 +6,7 @@ public enum EngineError: Error, Equatable {
     case malformed
     /// The engine stopped at an error of its own. The number is Blood's trap code.
     case trapped(Int32)
+    case noMemory
 }
 
 /// Runs an engine function that writes at most `capacity` bytes and returns how many there are.

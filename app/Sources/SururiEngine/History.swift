@@ -49,13 +49,3 @@ public enum HistoryRows {
         try fill(limit) { out, size in rows.pass { sururi_dict_choose($0, $1, UInt32(clamping: limit), out, size) } }
     }
 }
-
-extension HistoryIndex {
-    /// A new index of everything in this one and of more rows.
-    public func adding(_ rows: [UInt8]) throws(EngineError) -> HistoryIndex {
-        // An index takes about 50 to 70 bytes per record, and rows about as much.
-        HistoryIndex(try fill(bytes.count + rows.count * 2 + 4096) { out, size in
-            bytes.pass { b, n in rows.pass { sururi_index_build(b, n, $0, $1, out, size) } }
-        })
-    }
-}

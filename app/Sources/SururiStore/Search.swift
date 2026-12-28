@@ -109,6 +109,10 @@ struct Snapshot: Sendable {
         return Generation.rows(block.frame, data, key, dictionary)
     }
 
+    /// Threads for a search. Each leaves memory behind that the allocator does not give back, and
+    /// these are fast enough.
+    private static let workers = 4
+
     /// The sentences that match, newest first. Blocks are searched side by side, a wave at a time.
     func search(_ query: SearchQuery, limit: Int) throws -> SearchResult {
         let limit = max(0, limit)
@@ -118,8 +122,7 @@ struct Snapshot: Sendable {
         if !tail.isEmpty {
             found = sentences(try HistoryRows.find(query.bytes, rows: tail, limit: wanted), from: tailFirst)
         }
-        let cores = ProcessInfo.processInfo.activeProcessorCount
-        var wave = cores
+        var wave = Self.workers
         var left = blocks.count
         while left > 0, found.count < wanted {
             try Task.checkCancellation()
@@ -127,17 +130,20 @@ struct Snapshot: Sendable {
             let newest = left - 1
             let results = Mutex([[Sentence]](repeating: [], count: count))
             let remaining = wanted - found.count
-            DispatchQueue.concurrentPerform(iterations: count) { i in
-                let block = blocks[newest - i]
-                guard let key, let packed = block.frame.open(data, key),
-                      let out = try? HistoryRows.find(query.bytes, block: packed, dictionary: dictionary, limit: remaining)
-                else { return }
-                let some = sentences(out, from: block.frame.first)
-                results.withLock { $0[i] = some }
+            DispatchQueue.concurrentPerform(iterations: min(Self.workers, count)) { worker in
+                for i in stride(from: worker, to: count, by: Self.workers) {
+                    let block = blocks[newest - i]
+                    guard let key, let packed = block.frame.open(data, key),
+                          let out = try? HistoryRows.find(
+                              query.bytes, block: packed, dictionary: dictionary, limit: remaining)
+                    else { continue }
+                    let some = sentences(out, from: block.frame.first)
+                    results.withLock { $0[i] = some }
+                }
             }
             for some in results.withLock({ $0 }) { found += some }
             left -= count
-            wave = min(wave * 2, cores * 8)
+            wave = min(wave * 2, Self.workers * 16)
         }
         return SearchResult(sentences: Array(found.prefix(limit)), isComplete: found.count <= limit)
     }

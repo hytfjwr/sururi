@@ -156,7 +156,7 @@ func find(_ text: String, in store: HistoryStore) async throws -> [Sentence] {
 func indexHolds(_ store: HistoryStore, _ text: String) -> Bool {
     let past = store.past
     let needle = Data(text.utf8)
-    return Data(past.main.bytes).range(of: needle) != nil || Data(past.recent.bytes).range(of: needle) != nil
+    return [past.main, past.recent].contains { $0.withUnsafeBytes { Data($0) }.range(of: needle) != nil }
 }
 
 func flip(_ url: URL, at: Int) throws {

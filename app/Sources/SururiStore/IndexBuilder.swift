@@ -2,14 +2,16 @@ import SururiEngine
 
 /// Builds an index of many rows a portion at a time, so that only one portion is in memory.
 struct IndexBuilder {
-    private static let portion = 8 << 20
-
     private var index = HistoryIndex.empty
     private var rows: [UInt8] = []
 
+    /// What the engine needs on the way grows with the portion, and the allocator keeps it. Each
+    /// portion makes a new index, so a large index takes larger ones.
+    private var portion: Int { min(max(index.size / 16, 1 << 18), 1 << 20) }
+
     mutating func add(_ more: ArraySlice<UInt8>) {
         rows += more
-        if rows.count >= Self.portion { build() }
+        if rows.count >= portion { build() }
     }
 
     mutating func finish() -> HistoryIndex {

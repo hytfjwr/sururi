@@ -1,13 +1,5 @@
 import CSururi
 
-/// An index of the history in memory. It does not change, so any thread may read it.
-public final class HistoryIndex: Sendable {
-    public let bytes: [UInt8]
-    public static let empty = HistoryIndex([])
-
-    public init(_ bytes: [UInt8]) { self.bytes = bytes }
-}
-
 /// What the person has written before: all but the newest records, and the newest.
 public struct Past: Sendable {
     public var main: HistoryIndex
@@ -132,8 +124,8 @@ extension DictionaryFile {
     ) throws(EngineError) -> [Phrase] {
         let request = Self.request(reading, 0, [], fixed, front, now, limit)
         let out = try fill(1 << 16) { buffer, size in
-            past.main.bytes.pass { main, mainCount in
-                past.recent.bytes.pass { recent, recentCount in
+            past.main.pass { main, mainCount in
+                past.recent.pass { recent, recentCount in
                     request.pass { sururi_convert(start, count, main, mainCount, recent, recentCount, $0, $1, buffer, size) }
                 }
             }
@@ -157,8 +149,8 @@ extension DictionaryFile {
     ) throws(EngineError) -> Candidates {
         let request = Self.request(reading, state, typed, [], front, now, limit)
         let out = try fill(1 << 13) { buffer, size in
-            past.main.bytes.pass { main, mainCount in
-                past.recent.bytes.pass { recent, recentCount in
+            past.main.pass { main, mainCount in
+                past.recent.pass { recent, recentCount in
                     request.pass { sururi_predict(start, count, main, mainCount, recent, recentCount, $0, $1, buffer, size) }
                 }
             }

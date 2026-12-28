@@ -3,9 +3,6 @@ import SururiEngine
 
 /// Reading a generation from disk, block by block, into an index.
 extension Generation {
-    /// How many blocks are unpacked side by side: about 8 MiB of rows.
-    private static let wave = 128
-
     /// `index` receives the rows in the order of their numbers. `damaged` counts the blocks,
     /// entries and holes in the numbering that were met.
     static func load(_ root: URL, key: DataKey, into index: inout IndexBuilder) throws -> (Generation, damaged: Int) {
@@ -38,24 +35,23 @@ extension Generation {
         /// Numbers of blocks that could not be read, which explain holes.
         var failed: [UInt64] = []
         let words = generation.dictionary
-        for start in stride(from: 0, to: frames.count, by: wave) {
-            let some = Array(frames[start..<min(start + wave, frames.count)])
-            for (frame, rows) in zip(some, unpack(some, data, key, words)) {
-                guard let rows else {
-                    damaged += 1
-                    failed.append(frame.first)
-                    continue
-                }
-                // A block that repeats records must not double them.
-                if frame.first < end {
-                    damaged += 1
-                    continue
-                }
-                if isHole(end, frame.first, failed) { damaged += 1 }
-                end = frame.first + UInt64(frame.records)
-                generation.blocks.append(Block(frame, Rows.records(rows)))
-                index.add(rows[...])
+        // One after the other: unpacking takes a small part of the time that the index does, and every
+        // thread would leave memory behind that the allocator does not give back.
+        for frame in frames {
+            guard let rows = rows(frame, data, key, words) else {
+                damaged += 1
+                failed.append(frame.first)
+                continue
             }
+            // A block that repeats records must not double them.
+            if frame.first < end {
+                damaged += 1
+                continue
+            }
+            if isHole(end, frame.first, failed) { damaged += 1 }
+            end = frame.first + UInt64(frame.records)
+            generation.blocks.append(Block(frame, Rows.records(rows)))
+            index.add(rows[...])
         }
 
         let journal = try generation.loadJournal(journalData, end: end)
@@ -70,19 +66,7 @@ extension Generation {
         next > end && !failed.contains { $0 >= end && $0 < next }
     }
 
-    /// The rows of each frame, or nil where one cannot be read.
-    static func unpack(_ frames: [Frame], _ data: Data, _ key: DataKey, _ dictionary: [UInt8]) -> [[UInt8]?] {
-        var results = [[UInt8]?](repeating: nil, count: frames.count)
-        results.withUnsafeMutableBufferPointer { buffer in
-            nonisolated(unsafe) let out = buffer
-            DispatchQueue.concurrentPerform(iterations: frames.count) { i in
-                // Each iteration writes its own element.
-                out[i] = rows(frames[i], data, key, dictionary)
-            }
-        }
-        return results
-    }
-
+    /// The rows of a frame, or nil if it cannot be read.
     static func rows(_ frame: Frame, _ data: Data, _ key: DataKey, _ dictionary: [UInt8]) -> [UInt8]? {
         guard let block = frame.open(data, key),
               let rows = try? HistoryRows.unpack(block, dictionary: dictionary),

@@ -8,7 +8,7 @@ extension HistoryStore {
     typealias Keep = (_ position: Int, _ number: UInt64, _ time: UInt32) -> Bool
 
     /// The most recent rows that a compression dictionary is chosen from.
-    private static let sampleBytes = 2 << 20
+    private static let sampleBytes = 1 << 19
     private static let sampleRecords = 1000
     private static let dictionaryBytes = 32768
 
@@ -61,7 +61,6 @@ extension HistoryStore {
         discard(old.id)
         live.replaceMain(index.finish(), dropHanded: true)
         report()
-        malloc_zone_pressure_relief(nil, 0)
     }
 
     /// New files with the records that stay. The newest sentence goes to the journal, so that
