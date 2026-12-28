@@ -2,19 +2,22 @@
 extension Session {
     /// Converts what has been typed.
     func convert() {
+        let source = composition
         composition.finish()
         let reading = composition.reading(settings.width)
         let clauses = clauses(reading) ?? [plainClause(reading)]
-        stage = .converting(Conversion(reading: reading, clauses: clauses))
+        stage = .converting(Conversion(source: source, reading: reading, clauses: clauses))
     }
 
     /// Makes one phrase of everything and writes it as a function key says.
     func convert(toForm number: Int) {
         guard let form = Form.pressed(number, previous: nil) else { return }
+        let source = composition
         composition.finish()
         let reading = composition.reading(settings.width)
         let clauses = clauses(reading, fixed: [reading.count]) ?? [plainClause(reading)]
-        var conversion = Conversion(reading: reading, clauses: clauses.count == 1 ? clauses : [plainClause(reading)])
+        var conversion = Conversion(
+            source: source, reading: reading, clauses: clauses.count == 1 ? clauses : [plainClause(reading)])
         apply(form, to: &conversion)
         stage = .converting(conversion)
     }
@@ -44,7 +47,10 @@ extension Session {
             commitAll(&reply)
             return
         case .escape, .backspace, .delete:
-            composition.moveToEnd()
+            // Keys that waited at the end go on waiting.
+            composition = conversion.source
+            composition.context = context
+            if !composition.isAtEnd { composition.moveToEnd() }
             stage = .composing
             suggest()
             return

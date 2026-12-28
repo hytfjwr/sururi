@@ -13,6 +13,8 @@ struct Conversion {
         var candidate: Candidate { form?.candidate ?? choices.candidate(selected) }
     }
 
+    /// What had been typed, as it was before nothing more was to come.
+    let source: Composition
     let reading: Reading
     var clauses: [Clause]
     var focus = 0

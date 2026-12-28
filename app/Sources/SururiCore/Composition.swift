@@ -21,8 +21,12 @@ struct Composition {
         var isKana = false
         /// It spells a kana that is shown, and is not what the person has typed. It makes no word.
         var isSpelled = false
+        /// What the person has typed for the kana that begins with this key, if that is known and
+        /// something else. The other keys of the kana have nothing then.
+        var source: [UInt8]?
 
         var use: Split.Use { kept != nil ? .letter : isKana || isSpelled ? .kana : .open }
+        var original: [UInt8] { source ?? [typed] }
     }
 
     private let dictionary: DictionaryFile
@@ -47,8 +51,9 @@ struct Composition {
     var isAtEnd: Bool { cursor == units.count }
     /// Much more could not be read or converted. Waiting keys may become kana first.
     var isFull: Bool {
-        if keys.count >= DictionaryFile.maxKeys - 10 { return true }
-        return !isWaiting && units.reduce(0) { $0 + $1.codes.count } >= DictionaryFile.maxReading - 10
+        if isWaiting { return keys.count >= DictionaryFile.maxKeys - 2 }
+        return keys.count >= DictionaryFile.maxKeys - 10
+            || units.reduce(0) { $0 + $1.codes.count } >= DictionaryFile.maxReading - 10
     }
 
     private var isWaiting: Bool { cursor > 0 && units[cursor - 1].isWaiting }
@@ -91,10 +96,12 @@ struct Composition {
     }
 
     /// The keys as they were typed.
-    var allKeys: [UInt8] { keys.map(\.typed) }
+    var allKeys: [UInt8] { keys.flatMap(\.original) }
 
-    /// The keys behind some of the codes. Waiting keys must have been finished.
-    func keys(in range: Range<Int>) -> [UInt8] {
+    /// The keys that the person has typed for some of the codes. Waiting keys must have been finished.
+    func keys(in range: Range<Int>) -> [UInt8] { keys(in: range, \.original) }
+
+    private func keys(in range: Range<Int>, _ spelling: (Key) -> [UInt8]) -> [UInt8] {
         var out: [UInt8] = []
         var code = 0
         var key = 0
@@ -102,7 +109,7 @@ struct Composition {
             let codes = code..<code + unit.codes.count
             let shared = range.clamped(to: codes)
             if shared == codes {
-                out += keys[key..<key + unit.keys].map(\.typed)
+                out += keys[key..<key + unit.keys].flatMap(spelling)
             } else {
                 for i in shared { out += dictionary.spelling(unit.codes[i - code]) }
             }
@@ -148,7 +155,8 @@ struct Composition {
     }
 
     private func read(_ range: Range<Int>, _ options: Split.Options, before: UInt16 = 0) -> [Split.Unit]? {
-        let keys = keys(in: range)
+        // A word is what has been typed. Kana need the keys that make them without their neighbours.
+        let keys = options.contains(.english) ? keys(in: range) : keys(in: range) { [$0.typed] }
         let units = try? dictionary.split(
             keys, uses: Array(repeating: .open, count: keys.count), cursor: keys.count, options: options.union(.ended),
             before: before, past: context.past, now: context.now
@@ -370,8 +378,9 @@ struct Composition {
 
     /// Kana that owe what they are to the keys around them get their usual keys, so that they stay the
     /// same when those change. An n is enough for ん in front of a consonant, a letter, and at the end.
+    /// It goes backwards, because the new keys of one can be what the one in front of it leans on.
     private mutating func respell() {
-        for i in units.indices where !units[i].isEnglish && !units[i].isWaiting {
+        for i in units.indices.reversed() where !units[i].isEnglish && !units[i].isWaiting {
             let first = units[..<i].reduce(0) { $0 + $1.keys }
             let next = first + units[i].keys
             let state = keys[first..<next].reduce(0) { dictionary.step($0, $1.typed).state }
@@ -440,8 +449,12 @@ struct Composition {
             if keys.isEmpty { restart() }
             return
         }
-        let spelled = codes.flatMap { dictionary.spelling($0) }
-        keys.replaceSubrange(first..<first + old.keys, with: spelled.map { Key(typed: $0, isSpelled: true) })
+        var spelled = codes.flatMap { dictionary.spelling($0) }.map { Key(typed: $0, isSpelled: true) }
+        if codes.elementsEqual(old.codes) {
+            for i in spelled.indices { spelled[i].source = [] }
+            spelled[0].source = keys[first..<first + old.keys].flatMap(\.original)
+        }
+        keys.replaceSubrange(first..<first + old.keys, with: spelled)
         units[index] = Split.Unit(keys: spelled.count, codes: Array(codes))
     }
 
@@ -475,5 +488,9 @@ struct Composition {
         }
         if state == 0 || (inFrontOfLetter && dictionary.flush(state) == unit.codes) { return }
         replace(cursor - 1, with: unit.codes)
+        // The one in front may have leaned on the key that is gone now, like the first of two っ.
+        cursor -= 1
+        settle()
+        cursor += 1
     }
 }

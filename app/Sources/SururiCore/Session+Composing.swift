@@ -84,8 +84,10 @@ extension Session {
             let back = key.key == .up || (key.key != .down && key.shift)
             if !back {
                 stage = .choosing((selected + 1) % count)
+            } else if selected > 0 {
+                stage = .choosing(selected - 1)
             } else {
-                stage = selected == 0 ? .composing : .choosing(selected - 1)
+                stopChoosing()
             }
         case .enter:
             commitAll(&reply)
@@ -95,7 +97,7 @@ extension Session {
         case .character(let c):
             goOn(with: c, &reply)
         case .backspace, .delete, .escape:
-            stage = .composing
+            stopChoosing()
         case .left, .right, .home, .end, .function:
             stage = .composing
             composing(key, &reply)
@@ -103,6 +105,25 @@ extension Session {
             commitAll(&reply)
             switchMode(.roman, &reply)
         case .kana, .pageUp, .pageDown, .foreign, .other:
+            break
+        }
+    }
+
+    private func stopChoosing() {
+        stage = .composing
+        suggest()
+    }
+
+    /// The suggestions are out of date. One that has been chosen is a part of the text by now and stays.
+    func renewSuggestions() {
+        switch stage {
+        case .composing:
+            suggest()
+        case .choosing(let selected):
+            suggestions = ChoiceList([suggestions.candidate(selected)])
+            suggestsTyped = suggestsTyped && selected == 0
+            stage = .choosing(0)
+        case .empty, .converting:
             break
         }
     }
@@ -123,9 +144,12 @@ extension Session {
     }
 
     /// Commits only what is in front of the cursor, so that a key can be typed there. At the very start
-    /// there is nothing to commit, and nothing more can be typed.
+    /// there is nothing to commit, but still room for what will be there next.
     private func makeRoom(for key: UInt8, _ reply: inout Reply) {
-        guard var rest = composition.cutBehindCursor() else { return }
+        guard var rest = composition.cutBehindCursor() else {
+            composition.insert(key)
+            return suggest()
+        }
         commitAll(&reply, goesOn: true)
         reply.isPartial = true
         rest.context = context

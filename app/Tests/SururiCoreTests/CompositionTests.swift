@@ -26,21 +26,50 @@ import Testing
         #expect(shown(keys) == text)
     }
 
-    /// The keys that are left behind spell what is left, which F10 shows.
+    /// F10 shows the keys that were typed for what is left. For a part of a kana those are the usual ones.
     @Test(arguments: [
-        ("kya<bs>", "ki"), ("nka<bs>", "nn"), ("kya<left><del>", "ki"), ("kya<left><bs>", "xya"),
-        ("kan<left><right><bs>a", "kaa"), ("nka<left>a", "nnaka"), ("kka<bs>", "ltu"),
+        ("kya<bs>", "ki"), ("nka<bs>", "n"), ("kya<left><del>", "ki"), ("kya<left><bs>", "xya"),
+        ("kan<left><right><bs>a", "kaa"), ("nka<left>a", "naka"), ("kka<bs>", "k"), ("tta<left><left>", "tta"),
     ])
     func keysFollowAnEdit(keys: String, typed: String) {
+        #expect(shown(keys + "<f10>") == typed)
+    }
+
+    /// Whatever kana the keys have become on the way, they are what was typed. Without the look for
+    /// English words F10 is the way to write one.
+    @Test(arguments: [true, false])
+    func functionKeysShowTheKeysThatWereTyped(findsEnglish: Bool) {
+        var settings = Settings()
+        settings.findsEnglish = findsEnglish
+        for word in [
+            "apple", "attribute", "little", "thinkpad", "commit", "committee", "ttimeline", "unnecessary", "connect", "nn", "n",
+            "hh", "kkk", "tty", "sudo", "xtu", "http", "annotation", "kitte", "kinnnen", "onnna", "zzz", "wwwwww",
+        ] {
+            #expect(shown(word + "<f10>", settings) == word)
+            #expect(shown(word + "<left><home><end><f10>", settings) == word)
+            #expect(shown(word + "<space><esc><f10>", settings) == word)
+            let wide = String(String.UnicodeScalarView(word.unicodeScalars.map { Unicode.Scalar($0.value + 0xFEE0)! }))
+            #expect(shown(word + "<f9>", settings) == wide)
+        }
+        #expect(shown("thinkPad<f10>", settings) == "thinkPad")
+        #expect(shown("preventDefault<f10>", settings) == "preventDefault")
+    }
+
+    /// Each of them leans on the key behind it.
+    @Test(arguments: [
+        ("yattta<bs>ta", "やっった"), ("yattta<bs>", "やっっ"), ("yatttta<left>i<enter>", "やっっっいた"), ("yatttta<left><left>i", "やっっいった"),
+        ("attttta<home><end><bs><bs>", "あっっっ"), ("nntta<left>", "んった"),
+    ])
+    func severalSmallTsu(keys: String, text: String) {
         let t = Typist()
-        t.type(keys + "<f10>")
-        #expect(t.marked == typed || (typed == "ltu" && ["xtu", "ltsu", "xtsu"].contains(t.marked)))
+        t.type(keys)
+        #expect(t.committed + t.marked == text)
     }
 
     /// What the cursor has passed stays what it is, whatever is typed or done after that.
     @Test(arguments: [
         ("mina<left>n<end><space>", "みんな"), ("mina<left>n<end>de", "みんなで"), ("hoya<left>n<end>de", "ほんやで"),
-        ("hoya<left>n<end><f7>", "ホンヤ"), ("hoya<left>n<end><f10>", "honnya"), ("kai<left>n<end>na", "かんいな"),
+        ("hoya<left>n<end><f7>", "ホンヤ"), ("hoya<left>n<end><f10>", "honya"), ("kai<left>n<end>na", "かんいな"),
         ("siai<left><left>n<end>de", "しんあいで"), ("kan<left>k<end>i", "かkんい"), ("kan<left>k<end>de", "かkんで"),
         // The cursor right behind っ.
         ("katte<left><f7>", "カッテ"), ("gakkou<left><left><space>", "学校"), ("zassi<left><space>", "雑誌"), ("katt<bs><f6>", "かっ"),
@@ -90,12 +119,41 @@ import Testing
         #expect(records.map(\.flags) == [2, 3])
         #expect(records.flatMap(\.segments).map(\.text).joined() == t.committed)
 
-        // At the start there is nothing to commit.
+        // At the start there is nothing to commit, but what is typed stays there too.
         let start = Typist()
-        start.type(String(repeating: "a", count: 240) + "<home>k")
-        #expect(start.committed.isEmpty && start.marked == String(repeating: "あ", count: 240))
-        start.type("<right>k")
-        #expect(start.committed == "あ" && start.marked == "ｋ" + String(repeating: "あ", count: 239))
+        start.type(String(repeating: "a", count: 240) + "<home>kya")
+        #expect(start.committed.isEmpty && start.marked == "きゃ" + String(repeating: "あ", count: 240))
+        start.type("k")
+        #expect(start.committed == "きゃ" && start.marked == "ｋ" + String(repeating: "あ", count: 240))
+        start.type("i<enter>")
+        #expect(start.committed == "きゃき" + String(repeating: "あ", count: 240))
+    }
+
+    /// Wherever the cursor is in a text that is as long as it can be, no key is lost.
+    @Test(arguments: [1, 2, 3] as [UInt64])
+    func nothingTypedIntoAFullCompositionIsLost(seed: UInt64) {
+        var random = Seeded(state: seed)
+        for findsEnglish in [true, false] {
+            var settings = Settings()
+            settings.findsEnglish = findsEnglish
+            let t = Typist(settings)
+            t.type(String(repeating: "ka", count: 236))
+            var typed = 236
+            for _ in 0..<60 {
+                switch Int.random(in: 0..<8, using: &random) {
+                case 0: t.type("<home>")
+                case 1: t.type("<end>")
+                case 2...4: for _ in 0..<Int.random(in: 1..<30, using: &random) { t.type(Bool.random(using: &random) ? "<left>" : "<right>") }
+                default:
+                    for _ in 0..<Int.random(in: 1..<8, using: &random) {
+                        t.type("ka")
+                        typed += 1
+                    }
+                }
+            }
+            t.type("<enter>")
+            #expect(t.committed == String(repeating: "か", count: typed))
+        }
     }
 
     @Test func theCursorIsCountedInUTF16() {

@@ -22,9 +22,10 @@ final class Typist {
     private(set) var written = ""
     private(set) var rows: [UInt8] = []
 
-    init() {
+    init(_ settings: Settings = Settings()) {
         let clock = clock
         session = Session(dictionary: dictionary) { clock.time }
+        session.settings = settings
         reply = session.cancel()
     }
 
@@ -123,8 +124,8 @@ final class Typist {
 }
 
 /// What is shown after typing.
-func shown(_ keys: String) -> String {
-    let t = Typist()
+func shown(_ keys: String, _ settings: Settings = Settings()) -> String {
+    let t = Typist(settings)
     t.type(keys)
     return t.marked
 }

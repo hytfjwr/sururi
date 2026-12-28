@@ -13,16 +13,20 @@ public final class Session {
     let now: () -> UInt32
 
     public var past = Past.none {
-        didSet { composition.context.past = past }
+        didSet {
+            composition.context.past = past
+            // Something that is still suggested may have been deleted.
+            if past.main !== oldValue.main || past.recent !== oldValue.recent { renewSuggestions() }
+        }
     }
     public var settings = Settings()
     public private(set) var mode = InputMode.hiragana
     /// A password field: nothing is suggested or recorded.
     public var isPrivate = false {
         didSet {
-            guard isPrivate else { return }
+            guard isPrivate, !oldValue else { return }
             front = .none
-            if case .composing = stage { suggestions = ChoiceList([]) }
+            renewSuggestions()
         }
     }
     /// False in an excluded app or while paused: nothing is recorded.
@@ -150,7 +154,7 @@ public final class Session {
             let candidate = suggestions.candidate(selected)
             let text = composition.lead(candidate.text) + candidate.string
             reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
-            reply.panel = .suggestions(suggestions, selected: selected)
+            if !isPrivate { reply.panel = .suggestions(suggestions, selected: selected) }
         case .converting(let conversion):
             reply.marked = conversion.marked(lead: composition.lead(conversion.clauses[0].candidate.text))
             reply.panel = conversion.panel

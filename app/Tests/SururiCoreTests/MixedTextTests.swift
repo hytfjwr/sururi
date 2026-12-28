@@ -325,23 +325,26 @@ import Testing
         #expect(Double(same) >= 0.85 * Double(total), "\(same) of \(total)")
     }
 
-    /// A conversion that is given up shows the text again, and Enter commits what is shown.
+    /// A conversion that is given up has changed nothing. Only the cursor is at the end then.
     @Test(arguments: seeds(from: 31, 4))
     func convertingAndGoingBack(seed: UInt64) {
         var random = Seeded(state: seed)
         for _ in 0..<60 {
-            let t = Typist()
-            let keys = Self.text(&random, parts: 3)
-            type(keys, into: t)
-            for _ in 0..<Int.random(in: 0..<4, using: &random) { t.type("<left>") }
+            let (t, other) = (Typist(), Typist())
+            let keys = Self.text(&random, parts: 3) + ["", "", "k", "sh", "n", "t"].randomElement(using: &random)!
+            let steps = Int.random(in: 0..<4, using: &random)
+            for each in [t, other] {
+                type(keys, into: each)
+                for _ in 0..<steps { each.type("<left>") }
+            }
             t.type("<space>")
             #expect(!t.segments.isEmpty && t.segments.allSatisfy { !$0.isEmpty }, "\(keys)")
             t.type("<space><down><right><S-left><f7><f10><esc>")
-            if t.isListing { t.type("<esc>") }
-            let text = t.marked
-            #expect(!text.isEmpty, "\(keys)")
-            t.type("<enter>")
-            #expect(t.committed == text, "\(keys)")
+            if steps > 0 { other.type("<end>") }
+            #expect(!t.marked.isEmpty && t.marked == other.marked, "\(keys)")
+            let more = ["", "a", "i", "wo", "tte"].randomElement(using: &random)!
+            for each in [t, other] { each.type(more + "<enter>") }
+            #expect(t.committed == other.committed, "\(keys), then \(more)")
         }
     }
 }
