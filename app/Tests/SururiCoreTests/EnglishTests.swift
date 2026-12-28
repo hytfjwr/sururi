@@ -144,6 +144,8 @@ import Testing
         "https://github.com/example/sururi", "http://localhost:3000/users", "localhost:3000/matome", "example.com/matome",
         "https://example.co.jp/kaigi?q=memo&n=2#sita", "192.168.0.1:8080/kanri", "tanaka@example.com", "info@sururi.jp",
         "h.satou+kaigi@mail.example.co.jp", "git@github.com:example/sururi.git", "~/Dev/sururi", "./sururi", "../kaigi",
+        "tanaka@example.co.uk", "https://sururi.example", "https://example.com/work", "https://example.com/women/",
+        "https://example.com/kaigi.min.js", "~/kaigi.foo", "~/kaigi.tar.gz", "~/.config/kaigi.toml", "tanaka.info@example.com",
     ])
     func addresses(keys: String) {
         #expect(committed(keys + "<enter>") == keys)
@@ -161,6 +163,15 @@ import Testing
         ("~/Dev/sururiniaru", "~/Dev/sururiにある"),
         ("https://example.comwohiraku", "https://example.comを開く"),
         ("(tanaka@example.com)noken", "（tanaka@example.com）の件"),
+        ("https://example.com/womitekudasai", "https://example.com/を見てください"),
+        // A full stop is a part of an address, or the end of a sentence.
+        ("https://example.com/kaigiwomite.yorosiku", "https://example.com/kaigiを見て。よろしく"),
+        ("~/kaigi/memo.yorosiku", "~/kaigi/memo。よろしく"),
+        ("https://example.com.yorosikuonegaisimasu", "https://example.com。よろしくお願いします"),
+        ("tanaka@example.com.yorosikuonegaisimasu", "tanaka@example.com。よろしくお願いします"),
+        ("kotiradesu.info@example.comnirennraku", "こちらです。info@example.comに連絡"),
+        ("yorosikuonegaisimasu.tanaka@example.com", "よろしくお願いします。tanaka@example.com"),
+        ("https://github.com/example/sururi.gitwohiraku", "https://github.com/example/sururi.gitを開く"),
     ])
     func addressesInASentence(keys: String, text: String) {
         #expect(shown(keys + "<space>") == text)

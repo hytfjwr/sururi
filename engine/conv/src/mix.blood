@@ -478,8 +478,10 @@ fn Net.start(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, address: conv.addre
     let r = g.free.reach(d, x.unknown_id)
     if r.node == NONE || name >= conv.lattice.FAR || !is_letter(t.keys[p]) { return NO_RUN }
     let v = g.l.nodes[r.node.to_u64()]
-    if v.start.to_u64() <= address.from || x.pos(d, v.rid) & base.dic.POS_FUNCTIONAL == 0 { return NO_RUN }
-    Run { cost: r.cost + w.mail + name, start: p.to_u32(), prev: r.node, ..NO_RUN }
+    // Or behind a sentence. But most often a full stop stands between two names.
+    let stop = t.keys[p - 1] == '.'
+    if v.start.to_u64() <= address.from || (!stop && x.pos(d, v.rid) & base.dic.POS_FUNCTIONAL == 0) { return NO_RUN }
+    Run { cost: r.cost + w.mail * if stop { 2 } else { 1 } + name, start: p.to_u32(), prev: r.node, ..NO_RUN }
 }
 
 /// For each key of the name in front of an @, what the rest of it costs as names, words and initials.
@@ -1091,13 +1093,26 @@ fn Net.ends_address(g: Net, p: u64) -> bool {
 
 /// Whether the Japanese behind an address starts with the node at `i` of a way through: with the first
 /// word that can follow any name and has a word in front of it and one behind it. The last one is not
-/// needed when the word in front is an English one.
+/// needed when the word in front is an English one. A full stop in front of Japanese ends it as well, but
+/// not while what follows is as short as the ending of a file.
 fn Net.leaves(g: Net, x: base.dic.Dic, d: [u8], t: Typed, path: Vec<u32>, i: u64, a: conv.address.Span) -> bool {
     let v = g.l.nodes[path[i].to_u64()]
     let p = v.start.to_u64()
-    if v.flags & (WORD | MARK | NUMBER) != 0 || g.groups[p].count == 0 || x.pos(d, v.lid) & base.dic.POS_FOLLOWS == 0 { return false }
-    if p == a.to && !base.kana.is_digit(t.keys[p - 1]) { return false }
     let next = v.end.to_u64()
+    if v.flags & (WORD | MARK | NUMBER) != 0 || g.groups[p].count == 0 { return false }
+    if t.keys[p] == '.' {
+        if a.end < p + 6 || g.groups[next].count == 0 || g.l.nodes[path[i + 1].to_u64()].flags & (WORD | MARK) != 0 { return false }
+        // The name goes on in kaigi.min.js.
+        for j in i + 1..path.len() {
+            let last = g.l.nodes[path[j].to_u64()]
+            if last.end.to_u64() >= a.end { return last.flags & WORD == 0 || t.keys[last.start.to_u64()] != '.' }
+        }
+        return false
+    }
+    if x.pos(d, v.lid) & base.dic.POS_FOLLOWS == 0 { return false }
+    // No name starts with を.
+    let wo = next == p + 2 && t.keys[p] == 'w' && t.keys[p + 1] == 'o'
+    if p == a.to && !base.kana.is_digit(t.keys[p - 1]) && !wo { return false }
     // It is a part of the name in nihon-no-rekishi.
     if t.keys[p] == '-' || t.keys[p - 1] == '-' || (next < t.keys.len() && t.keys[next] == '-') { return false }
     (i > 0 && p > a.to && g.l.nodes[path[i - 1].to_u64()].flags & KNOWN != 0) || (next < t.keys.len() && (next >= a.end || g.groups[next].count > 0))

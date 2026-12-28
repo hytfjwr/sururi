@@ -1,6 +1,6 @@
 namespace conv.address
 
-/// The keys with the address in brackets, and a stroke in front of the last word of its path.
+/// The keys with the address in brackets, and a stroke in front of the last name of its path.
 fn show(keys: str) -> str {
     let d: [u8] = keys
     let v = find(d)
@@ -20,8 +20,9 @@ test "pages" {
         "[https://example.com/kaigi/|memo]", "[http://localhost:3000/|users]", "[https://example.com/?q=kaigi&n=2#|sita]",
         "[https://github.com/example/|sururi]", "[https://|sururi]", "[https://ja.example.org/wiki/Sururi_(IME)]", "[vscode://file/|kaigi]",
         "[https://example.co.jp/|kaigi]", "[https://example.io]", "[localhost:3000/|matome]", "[example.com/|matome]",
-        "[192.168.0.1:8080/|kanri]", "[https://example.co].", "[ssh://git@example.com:22/|kaigi]", "[https://example.com/kaigi.|html]",
+        "[192.168.0.1:8080/|kanri]", "[https://example.co].", "[ssh://git@example.com:22/|kaigi]", "[https://example.com/|kaigi.html]",
         "[https://example.com/]", "[https://example.com/a2]", "[https://example.com/|kaisya-annai]", "[https://example.com/2026|-kaigi]", "[https://example.com]?", "[https://]",
+        "[https://sururi.|example]", "[https://sururi.example/|kaigi.txt]",
     ] {
         let keys: Vec<u8> = []
         let text: [u8] = want
@@ -52,14 +53,17 @@ test "mail" {
     assert show("tanaka@example.comniokuru") == "[tanaka@example.com]niokuru"
     assert show("tanaka@example.com.") == "[tanaka@example.com]."
     assert show("kaigiha(tanaka@example.com)") == "kaigiha([tanaka@example.com])"
-    assert show("git@github.com:example/sururi.git") == "[git@github.com:example/sururi.|git]"
+    assert show("git@github.com:example/sururi.git") == "[git@github.com:example/|sururi.git]"
     // While the name goes on, it stays one.
     assert show("tanaka@example.co.j") == "[tanaka@example.co.j]"
+    assert show("tanaka@example.co.uk") == "[tanaka@example.co.uk]"
+    assert show("tanaka@example.com.yorosiku") == "[tanaka@example.com].yorosiku"
+    assert show("tanaka@example.com.jikan") == "[tanaka@example.com].jikan"
 }
 
 test "files" {
     assert show("~/kaigi/memo") == "[~/kaigi/|memo]" && show("./sururi") == "[./|sururi]" && show("../kaigi") == "[../|kaigi]"
-    assert show("../") == "[../]" && show("~/.zshrc") == "[~/.|zshrc]" && show("~/.") == "[~/.]"
+    assert show("../") == "[../]" && show("~/.zshrc") == "[~/|.zshrc]" && show("~/.") == "[~/|.]"
 }
 
 test "sentences are no addresses" {

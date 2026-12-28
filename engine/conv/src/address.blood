@@ -4,8 +4,8 @@ namespace conv.address
 
 /// The keys of an address: those from `from` on, up to the one in front of `to`.
 /// The name in front of the @ of a mail address, which is at `at`, may start later, behind some
-/// Japanese. The letters and hyphens from `to` to `end` are the last word of a path, but behind the
-/// start of them some Japanese may go on, as in https://example.com/kaiginisanka.
+/// Japanese. The letters, hyphens and full stops from `to` to `end` are the last name of a path, but
+/// behind the start of them some Japanese may go on, as in https://example.com/kaiginisanka.
 @derive(Copy)
 pub struct Span {
     from: u64
@@ -23,6 +23,8 @@ const SCHEMES: [[u8]; 8] = [b"https", b"http", b"ftp", b"file", b"ssh", b"git", 
 const ENDS: [[u8]; 12] = [b"com", b"net", b"org", b"jp", b"dev", b"app", b"gov", b"biz", b"xyz", b"info", b"io", b"co"]
 /// These are read as kana where more letters follow.
 const KANA_ENDS: [[u8]; 6] = [b"ai", b"me", b"edu", b"to", b"site", b"tokyo"]
+/// These can stand behind another end, as in example.co.uk.
+const COUNTRIES: [[u8]; 10] = [b"jp", b"uk", b"au", b"kr", b"tw", b"cn", b"br", b"sg", b"nz", b"hk"]
 
 /// The first address, or `NOWHERE`.
 pub fn find(keys: [u8]) -> Span {
@@ -41,7 +43,15 @@ pub fn find(keys: [u8]) -> Span {
         if k == ':' && keys[p..].starts_with(b"://") {
             let from = scheme(keys, word, p)
             if from < p {
-                return if host_end(keys, p + 3) is .Some(end) { behind_host(keys, from, from, end) } else { path(keys, from, from, p + 3) }
+                if host_end(keys, p + 3) is .Some(end) { return behind_host(keys, from, from, end) }
+                // A full stop in a host name is no end, although nobody knows how it ends.
+                let v = path(keys, from, from, p + 3)
+                let q = p + 3
+                while q < v.end && keys[q] != '/' {
+                    if keys[q] == '.' && v.to <= q { v.to = q + 1 }
+                    q += 1
+                }
+                return v
             }
         }
         if k == '@' && name < p {
@@ -85,7 +95,7 @@ fn behind_host(keys: [u8], from: u64, at: u64, end: u64) -> Span {
 fn path(keys: [u8], from: u64, at: u64, p: u64) -> Span {
     let end = path_end(keys, p)
     let to = end
-    while to > p && (is_letter(keys[to - 1]) || keys[to - 1] == '-') { to -= 1 }
+    while to > p && (is_letter(keys[to - 1]) || keys[to - 1] == '-' || keys[to - 1] == '.') { to -= 1 }
     Span { from, at, to, end }
 }
 
@@ -104,8 +114,15 @@ fn host_end(keys: [u8], p: u64) -> Option<u64> {
         let is_end = false
         for name in ENDS { is_end = is_end || part == name }
         for name in KANA_ENDS { is_end = is_end || part == name }
-        // Behind a full stop the name goes on, unless that ends the sentence.
-        if is_end { return .Some(if to < stop && stop > to + 1 { stop } else { to }) }
+        if is_end {
+            // The full stop behind it ends a sentence, unless a country follows.
+            if to + 1 < stop {
+                for name in COUNTRIES {
+                    if name.starts_with(keys[to + 1..stop]) { return .Some(stop) }
+                }
+            }
+            return .Some(to)
+        }
         for name in ENDS {
             if part.starts_with(name) && is_letter(part[name.len()]) { return .Some(from + 1 + name.len()) }
         }
