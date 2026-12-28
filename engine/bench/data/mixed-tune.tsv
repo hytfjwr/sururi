@@ -1,4 +1,5 @@
-# Sentences of people who write English words in Japanese, without knowing how they are told apart.
+# Japanese sentences with English words in them. Language models wrote them, without being told how
+# the two are told apart.
 # Each line: what the sentence is about, its reading with a | on both sides of what is typed in
 # letters, and the text. The weights of conv.mix were set with these.
 daily	line|みたら、れんらくして	LINE見たら、連絡して
