@@ -12,12 +12,18 @@ public final class Session {
     let dictionary: DictionaryFile
     let now: () -> UInt32
 
-    public var past = Past.none
+    public var past = Past.none {
+        didSet { composition.context.past = past }
+    }
     public var settings = Settings()
     public private(set) var mode = InputMode.hiragana
     /// A password field: nothing is suggested or recorded.
     public var isPrivate = false {
-        didSet { if isPrivate { front = .none } }
+        didSet {
+            guard isPrivate else { return }
+            front = .none
+            if case .composing = stage { suggestions = ChoiceList([]) }
+        }
     }
     /// False in an excluded app or while paused: nothing is recorded.
     public var records = true
@@ -50,6 +56,13 @@ public final class Session {
             if key.control {
                 guard let alias = key.alias else { return shown(reply) }
                 key = alias
+            }
+            if key.key == .foreign {
+                // The app writes it behind the text.
+                commitAll(&reply)
+                breakContext()
+                reply.handled = false
+                return shown(reply)
             }
             switch stage {
             case .empty: break

@@ -9,6 +9,9 @@ public struct KeyPress: Equatable, Sendable {
         case function(Int)
         /// The keys beside the space bar of a Japanese keyboard.
         case eisu, kana
+        /// Text that is not ASCII, which only the app can write.
+        case foreign
+        /// A key that writes nothing and has no meaning here.
         case other
     }
 

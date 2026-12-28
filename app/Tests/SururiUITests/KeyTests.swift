@@ -17,7 +17,8 @@ func keyEvent(
         #expect(KeyPress(try keyEvent("A", .shift)) == KeyPress(.character(0x41), shift: true))
         #expect(KeyPress(try keyEvent("¥", code: 93)) == KeyPress(.character(0x5C)))
         #expect(KeyPress(try keyEvent("7", code: 89, .numericPad)) == KeyPress(.character(0x37)))
-        for odd in ["é", "", "あ", "ab", "\u{F704}"] { #expect(KeyPress(try keyEvent(odd))?.key == .other) }
+        for text in ["é", "あ", "ab"] { #expect(KeyPress(try keyEvent(text))?.key == .foreign) }
+        for none in ["", "\u{F704}", "\u{F746}", "\u{7F}", "\u{85}"] { #expect(KeyPress(try keyEvent(none))?.key == .other) }
     }
 
     @Test func theCapsLockChangesNothing() throws {

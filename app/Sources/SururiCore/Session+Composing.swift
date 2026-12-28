@@ -68,7 +68,7 @@ extension Session {
             switchMode(.roman, &reply)
         case .kana:
             if mode == .katakana { switchMode(.hiragana, &reply) }
-        case .up, .pageUp, .pageDown, .other:
+        case .up, .pageUp, .pageDown, .foreign, .other:
             break
         }
     }
@@ -98,7 +98,7 @@ extension Session {
         case .eisu:
             commitAll(&reply)
             switchMode(.roman, &reply)
-        case .kana, .pageUp, .pageDown, .other:
+        case .kana, .pageUp, .pageDown, .foreign, .other:
             break
         }
     }

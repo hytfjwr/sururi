@@ -19,7 +19,8 @@ public final class Typing {
     private let method: InputMethod
     private let client: any TextClient
     private let session: Session
-    private lazy var app = client.app
+    /// The app of the field, once it has said which one it is.
+    private var app: String?
     /// What the field shows inline.
     private var marked = Marked()
     /// Choices that wait to be shown.
@@ -55,7 +56,7 @@ public final class Typing {
             session.breakContext()
             return false
         }
-        if marked.isEmpty { prepare() }
+        prepare()
         let reply = session.handle(key)
         take(reply)
         return reply.handled
@@ -76,12 +77,16 @@ public final class Typing {
 
     /// Commits what is shown.
     public func commit() {
-        if !marked.isEmpty { take(session.commit()) }
+        guard !marked.isEmpty else { return }
+        checkRecording()
+        take(session.commit())
     }
 
     /// The system has switched the mode.
     public func select(_ mode: InputMode) {
-        if mode != session.mode { take(session.select(mode)) }
+        guard mode != session.mode else { return }
+        checkRecording()
+        take(session.select(mode))
     }
 
     public func hide() {
@@ -101,7 +106,9 @@ public final class Typing {
     /// Why nothing that is typed here is recorded, apart from the switch in the menu.
     var obstacle: Obstacle? {
         if method.isSecure() { return .password }
-        if let app, method.preferences.excludedApps.contains(app) { return .excluded }
+        if app == nil { app = client.app }
+        // One that does not say which it is may be one of them.
+        guard let app, !method.preferences.excludedApps.contains(app) else { return .excluded }
         return nil
     }
 
@@ -116,28 +123,37 @@ public final class Typing {
 
     // MARK: To the field
 
-    /// Something may start to be typed: takes over how things are now.
+    /// A key comes: takes over how things are now.
     private func prepare() {
-        let obstacle = obstacle
-        session.past = method.store.past
-        session.settings = method.preferences.session
-        session.isPrivate = obstacle == .password
-        session.records = method.preferences.recordsHistory && obstacle == nil
+        if marked.isEmpty {
+            session.settings = method.preferences.session
+            session.records = true
+        }
+        checkRecording()
+        session.isPrivate = method.isSecure()
+        session.past = session.isPrivate ? .none : method.store.past
+    }
+
+    /// A text of which any part was typed where nothing may be recorded is not, whatever comes later.
+    private func checkRecording() {
+        if session.records { session.records = method.preferences.recordsHistory && obstacle == nil }
     }
 
     private func take(_ reply: Reply) {
         if !reply.commit.isEmpty {
             client.insert(reply.commit)
             marked = Marked()
+            // The key may have begun the next text.
+            session.records = true
+            checkRecording()
         }
         if reply.marked != marked {
             marked = reply.marked
             client.mark(marked)
         }
         if !reply.rows.isEmpty { method.store.add(reply.rows) }
-        // Nothing holds an old index when it is not needed. After a commit in the middle of typing
-        // the next suggestions know it.
-        session.past = marked.isEmpty ? .none : reply.rows.isEmpty ? session.past : method.store.past
+        // There is one of this for every field, and an index that has been replaced is to go.
+        if marked.isEmpty { session.past = .none }
         if let mode = reply.mode { client.select(mode) }
         show(reply.panel)
     }
@@ -164,7 +180,12 @@ public final class Typing {
         isOpen = true
     }
 
-    private func pick(_ index: Int) { take(session.pick(index)) }
+    private func pick(_ index: Int) {
+        // Until it has been drawn anew, the window shows what was there before the last key.
+        guard waiting == nil else { return }
+        checkRecording()
+        take(session.pick(index))
+    }
 
     /// The place of the text that the choices are for. It is asked for once and kept, because some
     /// apps give another answer while the text changes.

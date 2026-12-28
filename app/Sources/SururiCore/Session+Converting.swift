@@ -61,7 +61,7 @@ extension Session {
             commitAll(&reply)
             switchMode(.roman, &reply)
             return
-        case .kana, .other:
+        case .kana, .foreign, .other:
             break
         }
         stage = .converting(conversion)

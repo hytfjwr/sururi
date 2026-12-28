@@ -199,12 +199,147 @@ final class Desk {
         #expect(desk.typing.obstacle == .password)
     }
 
+    /// Pausing, another app in the list, or the protection of a password may come while a word is typed.
+    @Test func whatIsPartlyTypedWhereItMustNotBeIsNotRecorded() async throws {
+        let desk = Desk()
+        func recorded(
+            _ change: () -> Void, back: () -> Void = {}, end: () async throws -> Void
+        ) async throws -> Bool {
+            await desk.store.flush()
+            let before = desk.store.count
+            try desk.type("kai")
+            change()
+            try desk.type("gi")
+            back()
+            try await end()
+            await desk.store.flush()
+            return desk.store.count > before
+        }
+        let enter = { @MainActor () async throws in try desk.enter() }
+        #expect(try await recorded({}, end: enter))
+        #expect(try await !recorded({ desk.preferences.recordsHistory = false }, end: enter))
+        desk.preferences.recordsHistory = true
+        #expect(try await !recorded({ desk.preferences.excludedApps = ["com.example.editor"] }, end: enter))
+        desk.preferences.excludedApps = []
+        #expect(try await !recorded({ desk.isSecure = true }, end: enter))
+        desk.isSecure = false
+        // Allowed again before the end.
+        #expect(try await !recorded(
+            { desk.preferences.recordsHistory = false }, back: { desk.preferences.recordsHistory = true }, end: enter))
+        #expect(try await !recorded({ desk.isSecure = true }, back: { desk.isSecure = false }, end: enter))
+        #expect(try await recorded({}, end: enter))
+
+        // No key comes between the change and the end.
+        #expect(try await !recorded({}) {
+            desk.preferences.recordsHistory = false
+            desk.typing.commit()
+        })
+        desk.preferences.recordsHistory = true
+        #expect(try await !recorded({}) {
+            await desk.settle()
+            desk.preferences.recordsHistory = false
+            desk.choices.onPick(0)
+        })
+        desk.preferences.recordsHistory = true
+        #expect(try await !recorded({}) {
+            desk.isSecure = true
+            desk.typing.select(.roman)
+        })
+    }
+
+    @Test func anAppThatIsNotKnownYetMayBeOneThatIsLeftOut() async throws {
+        let desk = Desk()
+        desk.preferences.excludedApps = ["com.example.secrets"]
+        desk.field.app = nil
+        try desk.type("kaigi")
+        // It must not change its mind in the middle of a word.
+        desk.field.app = "com.example.secrets"
+        try desk.enter()
+        try desk.type("kaigi")
+        try desk.enter()
+        await desk.store.flush()
+        #expect(desk.store.count == 0 && desk.typing.obstacle == .excluded)
+
+        let other = Desk()
+        other.field.app = nil
+        try other.type("kaigi")
+        try other.enter()
+        other.field.app = "com.example.editor"
+        try other.type("kaigi")
+        try other.enter()
+        await other.store.flush()
+        #expect(other.store.count == 1 && other.typing.obstacle == nil)
+    }
+
+    @Test func aPasswordThatBeginsInTheMiddleDropsTheSuggestions() async throws {
+        let desk = Desk()
+        try desk.type("nyororimosse")
+        try desk.enter()
+        try desk.type("nyoro")
+        await desk.settle()
+        #expect(desk.choices.isOpen && desk.choices.texts.first == "にょろりもっせ")
+        desk.isSecure = true
+        try desk.type("r")
+        await desk.settle()
+        #expect(!desk.choices.isOpen && desk.field.marked.attributed.string == "にょろｒ")
+        // Nor does a conversion know the history.
+        try desk.type("imosse  ")
+        await desk.settle()
+        #expect(!desk.choices.texts.dropFirst(2).contains("にょろりもっせ"))
+    }
+
+    @Test func whatHasBeenDeletedIsNotSuggestedAgain() async throws {
+        let desk = Desk()
+        try desk.type("nyororimosse")
+        try desk.enter()
+        try desk.type("nyoro")
+        await desk.settle()
+        #expect(desk.choices.texts.first == "にょろりもっせ")
+        try await desk.store.deleteAll()
+        try desk.type("rim")
+        await desk.settle()
+        #expect(!desk.choices.isOpen || !desk.choices.texts.contains("にょろりもっせ"))
+    }
+
+    /// There is one for every text field that has been used, and an index can be large.
+    @Test func aFieldWithoutTextHoldsNoIndex() async throws {
+        let desk = Desk()
+        for end in [36, 53] as [UInt16] {
+            try desk.type("kaigi")
+            try desk.press(end)
+            weak let index = desk.store.past.recent
+            #expect(index != nil)
+            // Another field adds a record, so that there is a new index.
+            let other = Typing(desk.method, FakeField())
+            for key in "yotei" { _ = other.handle(try keyEvent(String(key))) }
+            other.commit()
+            #expect(index == nil)
+        }
+    }
+
     @Test func aPasswordIsNotSuggestedFor() async throws {
         let desk = Desk()
         desk.isSecure = true
         try desk.type("kaig")
         await desk.settle()
         #expect(desk.choices.shown.isEmpty && desk.field.marked.attributed.string == "かいｇ")
+    }
+
+    /// The app writes it itself.
+    @Test func aCharacterOfAnotherLayoutEndsTheText() throws {
+        let desk = Desk()
+        for (before, text) in [("ka", "か"), ("ka ", "化"), ("ka\t", nil)] as [(String, String?)] {
+            desk.field.text = ""
+            for c in before { _ = try c == "\t" ? desk.press(48) : desk.type(String(c)).first }
+            let shown = desk.field.marked.attributed.string
+            #expect(try desk.type("é") == [false])
+            #expect(desk.field.text == shown && desk.field.marked.isEmpty)
+            if let text { #expect(shown == text || before.hasSuffix(" ")) }
+        }
+        // A key that writes nothing changes nothing.
+        try desk.type("ka")
+        #expect(try desk.press(122, .function, "\u{F704}"))
+        #expect(desk.field.marked.attributed.string == "か")
     }
 
     @Test func modes() throws {
@@ -251,6 +386,20 @@ final class Desk {
         let third = desk.choices.texts[2]
         desk.choices.onPick(2)
         #expect(desk.field.text == second && desk.field.marked.attributed.string == third)
+    }
+
+    /// The window is drawn after the key has been answered, and may be clicked before.
+    @Test func aClickOnChoicesOfThePastIsNotTaken() async throws {
+        let desk = Desk()
+        try desk.type("kaigi")
+        await desk.settle()
+        try desk.type("no")
+        desk.choices.onPick(0)
+        #expect(desk.field.text.isEmpty && desk.field.marked.attributed.string == "かいぎの")
+        await desk.settle()
+        let first = desk.choices.texts[0]
+        desk.choices.onPick(0)
+        #expect(desk.field.text == first)
     }
 
     @Test func theWindowStaysWhereTheTextStarts() async throws {

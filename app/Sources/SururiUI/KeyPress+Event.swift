@@ -23,10 +23,14 @@ extension KeyPress {
     ]
 
     private static func character(_ text: String?, capsLock: Bool) -> Key {
-        guard let text, let scalar = text.unicodeScalars.first, text.unicodeScalars.count == 1 else { return .other }
+        guard let text, let scalar = text.unicodeScalars.first else { return .other }
         // The yen key of a Japanese keyboard stands where others have the backslash.
-        if scalar == "¥" { return .character(UInt8(ascii: "\\")) }
-        guard (0x20...0x7E).contains(scalar.value) else { return .other }
+        if text == "¥" { return .character(UInt8(ascii: "\\")) }
+        guard text.unicodeScalars.count == 1, (0x20...0x7E).contains(scalar.value) else {
+            // The keys that write nothing have characters of their own.
+            let isText = scalar.value >= 0xA0 && !(0xF700...0xF8FF).contains(scalar.value) || (0x20...0x7E).contains(scalar.value)
+            return isText ? .foreign : .other
+        }
         var c = UInt8(scalar.value)
         // Upper case has a meaning here, and the lock alone must not give it.
         if capsLock, (0x41...0x5A).contains(c & 0xDF) { c ^= 0x20 }
