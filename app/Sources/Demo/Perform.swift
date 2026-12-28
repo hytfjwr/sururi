@@ -203,9 +203,8 @@ private final class Performance {
         return .init(
             shown: search.model.query.shown, keys: search.model.query.query, selected: search.model.selection,
             rows: search.model.sentences.map { sentence in
-                let date = Date(timeIntervalSince1970: TimeInterval(sentence.time))
-                return .init(
-                    text: sentence.text, date: DateText.string(date, now: list.now(), calendar: list.calendar),
+                .init(
+                    text: sentence.text, date: list.date(sentence).spoken,
                     found: sentence.marks.map { [$0.lowerBound, $0.upperBound].map { $0.utf16Offset(in: sentence.text) } })
             })
     }

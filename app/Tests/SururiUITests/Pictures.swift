@@ -19,13 +19,12 @@ func picture(_ view: NSView, size: NSSize, look: NSAppearance.Name, name: String
     back.appearance = NSAppearance(named: look)
     back.wantsLayer = true
     view.frame = NSRect(x: 20, y: 20, width: size.width, height: size.height)
-    let box = NSBox(frame: view.frame)
-    box.boxType = .custom
-    box.borderWidth = 0.5
-    box.cornerRadius = 9
-    box.fillColor = look == .aqua ? NSColor(white: 0.96, alpha: 1) : NSColor(white: 0.19, alpha: 1)
-    box.borderColor = .separatorColor
-    back.addSubview(box)
+    // What is behind a window, so that its edge can be seen.
+    let desk = NSBox(frame: back.bounds)
+    desk.boxType = .custom
+    desk.borderWidth = 0
+    desk.fillColor = look == .aqua ? NSColor(white: 0.86, alpha: 1) : NSColor(white: 0.05, alpha: 1)
+    back.addSubview(desk)
     back.addSubview(view)
     let image = try #require(NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: Int(back.bounds.width) * 2, pixelsHigh: Int(back.bounds.height) * 2, bitsPerSample: 8,

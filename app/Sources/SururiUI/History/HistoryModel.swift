@@ -8,14 +8,26 @@ import SururiStore
 final class HistoryModel {
     /// What stands in the middle of an empty list.
     enum Message: Equatable {
-        case noRecords, notFound, unreadable, loading
+        case noRecords, unreadable, loading
+        /// Nothing fits this.
+        case notFound(String)
 
-        var text: String {
+        var title: String {
             switch self {
             case .noRecords: "まだ履歴がありません"
-            case .notFound: "見つかりません"
-            case .unreadable: "履歴を読めません。設定の「履歴」で確かめられます。"
+            case .notFound(let query): "「\(query)」に合う文はありません"
+            case .unreadable: "履歴を読めません"
             case .loading: "読み込み中"
+            }
+        }
+
+        /// What it means, or what to do now.
+        var detail: String? {
+            switch self {
+            case .noRecords: "確定した文が、ここに新しい順で並びます。"
+            case .notFound: "短くするか、別の読みで探してください。"
+            case .unreadable: "設定の「履歴」で確かめられます。"
+            case .loading: nil
             }
         }
     }
@@ -80,13 +92,18 @@ final class HistoryModel {
         query = QueryText(dictionary)
     }
 
+    /// How many have been found. The search stops at its limit, and then there are more. Nil if there are none.
+    var count: String? {
+        sentences.isEmpty ? nil : sentences.count.formatted(.number.locale(Locale(identifier: "ja_JP"))) + (isComplete ? " 件" : " 件以上")
+    }
+
     var selected: Sentence? { selection.map { sentences[$0] } }
 
     var message: Message? {
         if !sentences.isEmpty { return nil }
         switch outcome {
         case .waiting: return isSlow ? .loading : nil
-        case .answered(let queryWasEmpty): return queryWasEmpty ? .noRecords : .notFound
+        case .answered(let queryWasEmpty): return queryWasEmpty ? .noRecords : .notFound(query.shown)
         case .unreadable: return .unreadable
         }
     }

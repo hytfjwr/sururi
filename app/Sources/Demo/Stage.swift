@@ -111,7 +111,7 @@ final class Stage: NSView {
 
     func show(_ view: HistoryView?) {
         history?.removeFromSuperview()
-        history = view.map { Floating($0, radius: 11) }
+        history = view.map { Floating($0, radius: HistoryView.radius) }
         guard let history else { return }
         history.place(NSRect(origin: Look.history, size: HistoryView.size))
         addSubview(history)
@@ -326,7 +326,7 @@ final class Choices: ChoiceWindow {
         let size = view.show(content)
         // The sheet stands for a screen that goes on below it.
         let screen = NSRect(x: 0, y: -400, width: Look.size.width, height: Look.size.height + 400)
-        let frame = CandidateWindow.frame(size, place.rect, screen, CandidateWindow.side(place, screen))
+        let frame = CandidateWindow.frame(size, text: view.textStart, place.rect, screen, CandidateWindow.side(place, screen))
         window.place(NSRect(x: frame.minX, y: Look.size.height - frame.maxY, width: frame.width, height: frame.height))
         window.isHidden = false
     }

@@ -4,9 +4,8 @@ import AppKit
 /// would not be seen.
 @MainActor
 struct RowText {
-    static let font = NSFont.systemFont(ofSize: 14)
-    static let markFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
-    static let selectedMarkFont = NSFont.systemFont(ofSize: 14, weight: .bold)
+    static let font = NSFont.systemFont(ofSize: 14.5)
+    static let markFont = NSFont.systemFont(ofSize: 14.5, weight: .bold)
 
     /// How much of the text stays in front of a find when the start is cut.
     private static let lead = 6
@@ -22,7 +21,7 @@ struct RowText {
         if let first = marks.first {
             let head = RowText(whole, from: start, marks: marks)
             if let mark = head.marks.first, first.upperBound.utf16Offset(in: whole) <= head.text.utf16.count {
-                let line = CTLineCreateWithAttributedString(head.styled(.labelColor, mark: .labelColor, Self.markFont))
+                let line = CTLineCreateWithAttributedString(head.styled(.labelColor, mark: .labelColor))
                 let end = CTLineGetOffsetForStringIndex(line, mark.upperBound, nil)
                 // Room for the … at the end.
                 if end > width - Self.font.pointSize { start = Self.before(first.lowerBound, in: whole) }
@@ -56,9 +55,9 @@ struct RowText {
         }
     }
 
-    func styled(_ color: NSColor, mark: NSColor, _ markFont: NSFont) -> NSAttributedString {
+    func styled(_ color: NSColor, mark: NSColor) -> NSAttributedString {
         let out = NSMutableAttributedString(string: text, attributes: TextLine.attributes(Self.font, color))
-        for range in marks { out.setAttributes(TextLine.attributes(markFont, mark), range: range) }
+        for range in marks { out.setAttributes(TextLine.attributes(Self.markFont, mark), range: range) }
         return out
     }
 }

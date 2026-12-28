@@ -1,52 +1,109 @@
 import AppKit
 
-/// The line at the bottom: the keys that can be pressed, the question before deleting, and the note
-/// that it did not work.
+/// The line at the bottom: how many were found and the keys that can be pressed, the question before
+/// deleting, and what went wrong.
 final class FooterView: NSView {
     enum Content: Equatable {
-        case hints, incomplete, asking, failed
+        /// How many were found, once that is known.
+        case results(String?)
+        /// Nothing is in the list.
+        case empty
+        case incomplete, asking, failed
 
         var note: String? {
             switch self {
-            case .hints: nil
+            case .results, .empty: nil
             case .incomplete: "保存した履歴を読めません。新しい文だけです"
             case .asking: "この文を履歴から消しますか?"
             case .failed: "消せませんでした"
             }
         }
 
+        /// The keys as they are drawn, with what they do.
+        fileprivate var hints: [(key: String, does: String)] {
+            switch self {
+            case .results, .incomplete, .failed: [("⏎", "貼り付け"), ("⌘C", "コピー"), ("⌘⌫", "削除")]
+            case .asking: [("⏎", "消す"), ("esc", "やめる")]
+            case .empty: [("esc", "閉じる")]
+            }
+        }
+
         /// The keys, by their names.
         var keys: String {
-            self == .asking ? "Enter で消す、Esc でやめる" : "Enter で貼り付け、Command-C でコピー、Command-Delete で削除"
+            switch self {
+            case .results, .incomplete, .failed: "Enter で貼り付け、Command-C でコピー、Command-Delete で削除"
+            case .asking: "Enter で消す、Esc でやめる"
+            case .empty: "Esc で閉じる"
+            }
+        }
+
+        /// Everything that stands here, to be read out.
+        fileprivate var spoken: String {
+            var count: String?
+            if case .results(let all) = self { count = all }
+            return [count, note, keys].compactMap { $0 }.joined(separator: "、")
         }
     }
 
-    static let height: CGFloat = 30
+    static let height: CGFloat = 36
     private static let font = NSFont.systemFont(ofSize: 11)
-    private static let margin: CGFloat = 20
-    private static let gap: CGFloat = 18
+    private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    private static let keyFont = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+    private static let noteFont = NSFont.systemFont(ofSize: 12)
+    private static let questionFont = NSFont.systemFont(ofSize: 13, weight: .bold)
+    private static let cap = NSSize(width: 20, height: 18)
+    private static let capGap: CGFloat = 6
+    private static let gap: CGFloat = 16
 
-    var content = Content.hints { didSet { if content != oldValue { needsDisplay = true } } }
+    var content = Content.results(nil) { didSet { if content != oldValue { needsDisplay = true } } }
 
     override var isFlipped: Bool { true }
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
-    override func accessibilityValue() -> Any? { [content.note, content.keys].compactMap { $0 }.joined(separator: "、") }
+    override func accessibilityValue() -> Any? { content.spoken }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.separatorColor.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill(using: .sourceOver)
+        let palette = Palette.current
+        drawHints(palette)
+        let middle = bounds.midY
+        switch content {
+        case .results(let count):
+            guard let count else { return }
+            TextLine(count, Self.countFont, palette.second)
+                .draw(x: HistoryView.margin, baseline: TextLine.baseline(middle, Self.countFont))
+        case .empty:
+            break
+        case .asking:
+            palette.drawSymbol("trash", 13, palette.label, right: HistoryView.columnEnd, middle: middle)
+            let question = TextLine(content.note ?? "", Self.questionFont, palette.label)
+            question.draw(x: HistoryView.axis, baseline: TextLine.baseline(middle, Self.questionFont))
+            TextLine("元には戻せません。", Self.noteFont, palette.second)
+                .draw(x: HistoryView.axis + question.width + 8, baseline: TextLine.baseline(middle, Self.noteFont))
+        case .incomplete, .failed:
+            palette.drawSymbol("exclamationmark.triangle", 13, palette.correction, right: HistoryView.margin + 16, middle: middle)
+            TextLine(content.note ?? "", Self.noteFont, palette.label)
+                .draw(x: HistoryView.margin + 22, baseline: TextLine.baseline(middle, Self.noteFont))
+        }
+    }
 
-        let baseline = TextLine.baseline(Self.height / 2, Self.font)
-        let hints = content == .asking ? ["⏎ 消す", "esc やめる"] : ["⏎ 貼り付け", "⌘C コピー", "⌘⌫ 削除"]
-        var x = bounds.width - Self.margin
-        for hint in hints.reversed() {
-            let line = TextLine(hint, Self.font, .secondaryLabelColor)
-            x -= line.width
-            line.draw(x: x, baseline: baseline)
+    /// From the right edge to the left.
+    private func drawHints(_ palette: Palette) {
+        let middle = bounds.midY
+        var x = bounds.width - HistoryView.margin
+        for hint in content.hints.reversed() {
+            let does = TextLine(hint.does, Self.font, palette.second)
+            x -= does.width
+            does.draw(x: x, baseline: TextLine.baseline(middle, Self.font))
+            let key = TextLine(hint.key, Self.keyFont, palette.second)
+            let width = max(Self.cap.width, key.width + 10)
+            x -= Self.capGap + width
+            let cap = NSBezierPath(
+                roundedRect: NSRect(x: x, y: middle - Self.cap.height / 2, width: width, height: Self.cap.height), xRadius: 4.5, yRadius: 4.5)
+            palette.line.setFill()
+            cap.fill()
+            key.draw(x: x + (width - key.width) / 2, baseline: TextLine.baseline(middle, Self.keyFont))
             x -= Self.gap
         }
-        if let note = content.note { TextLine(note, Self.font, .labelColor).draw(x: Self.margin, baseline: baseline) }
     }
 }

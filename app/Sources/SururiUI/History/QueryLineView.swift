@@ -20,16 +20,15 @@ final class QueryLineView: NSView {
         }
     }
 
-    static let height: CGFloat = 44
+    static let height: CGFloat = 54
     private static let title = "履歴を探す"
-    private static let font = NSFont.systemFont(ofSize: 18)
+    private static let font = NSFont.systemFont(ofSize: 22, weight: .medium)
     private static let keysFont = NSFont.systemFont(ofSize: 12)
-    private static let margin: CGFloat = 20
-    private static let textStart: CGFloat = 50
+    private static let titleFont = NSFont.systemFont(ofSize: 22)
+    private static let textStart = HistoryView.axis
     private static let keysGap: CGFloat = 12
     private static let keysWidth: CGFloat = 200
-    private static let caret = NSSize(width: 2, height: 22)
-    private static let icon = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+    private static let caret = NSSize(width: 2, height: 24)
 
     var content = Content() {
         didSet {
@@ -69,17 +68,18 @@ final class QueryLineView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let middle = Self.height / 2
         let baseline = TextLine.baseline(middle, Self.font)
-        var right = bounds.width - Self.margin
-        drawIcon(middle)
+        let palette = Palette.current
+        var right = bounds.width - HistoryView.margin
+        palette.drawSymbol("magnifyingglass", 17, palette.second, right: HistoryView.columnEnd, middle: middle)
 
         if let keys = content.keys {
-            let line = TextLine(keys, Self.keysFont, .secondaryLabelColor)
-                .fitting(Self.keysWidth, Self.keysFont, .secondaryLabelColor, cut: .start)
+            let line = TextLine(keys, Self.keysFont, palette.second)
+                .fitting(Self.keysWidth, Self.keysFont, palette.second, cut: .start)
             line.draw(x: right - line.width, baseline: baseline)
             right -= line.width + Self.keysGap
         }
 
-        let text = TextLine(content.shown, Self.font, .labelColor)
+        let text = TextLine(content.shown, Self.font, palette.label)
         let cursor = CTLineGetOffsetForStringIndex(text.line, content.cursor, nil)
         let room = right - Self.textStart - Self.caret.width
         // A long line moves left until the cursor is in sight.
@@ -88,28 +88,15 @@ final class QueryLineView: NSView {
         NSGraphicsContext.saveGraphicsState()
         NSRect(x: Self.textStart, y: 0, width: right - Self.textStart, height: Self.height).clip()
         if content.shown.isEmpty {
-            TextLine(Self.title, Self.font, .placeholderTextColor).draw(x: Self.textStart + 3, baseline: baseline)
+            TextLine(Self.title, Self.titleFont, palette.second).draw(x: Self.textStart + 4, baseline: baseline)
         } else {
             text.draw(x: Self.textStart - shift, baseline: baseline)
         }
         if isCaretOn {
-            NSColor.controlAccentColor.setFill()
+            palette.head.setFill()
             NSRect(x: Self.textStart + cursor - shift, y: middle - Self.caret.height / 2,
                    width: Self.caret.width, height: Self.caret.height).fill()
         }
         NSGraphicsContext.restoreGraphicsState()
-
-        NSColor.separatorColor.setFill()
-        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
-    }
-
-    /// Drawn here, so that its colour is that of the appearance like the rest.
-    private func drawIcon(_ middle: CGFloat) {
-        let symbol = NSImage.SymbolConfiguration(pointSize: 17, weight: .medium)
-            .applying(.init(paletteColors: [.systemGray]))
-        guard let image = Self.icon?.withSymbolConfiguration(symbol) else { return }
-        let size = image.size
-        let rect = NSRect(x: Self.margin, y: (middle - size.height / 2).rounded(), width: size.width, height: size.height)
-        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }

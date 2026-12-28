@@ -21,6 +21,9 @@ public final class CandidateWindow {
     private var first = 0
     /// Where the window is, seen from the text. It stays there until it closes.
     private var side: Side?
+    /// How much larger it is drawn, as asked when it opens.
+    private var scale: CGFloat = 1
+    var askScale: () -> CGFloat = { TextSize.scale() }
 
     enum Side {
         case below, above
@@ -46,14 +49,9 @@ public final class CandidateWindow {
         panel.animationBehavior = .none
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
 
-        let background = NSVisualEffectView()
-        background.material = .menu
-        background.state = .active
-        background.maskImage = Self.mask(CandidateView.Metrics.radius)
-        view.autoresizingMask = [.width, .height]
-        view.frame = background.bounds
-        background.addSubview(view)
-        panel.contentView = background
+        // AppKit takes the bounds of the content view for its own.
+        panel.contentView = NSView()
+        panel.contentView?.addSubview(view)
         view.onPick = { [weak self] row in
             guard let self else { return }
             onPick(first + row)
@@ -66,18 +64,21 @@ public final class CandidateWindow {
         guard let (content, first) = Self.content(choices) else { return hide() }
         let anchor = place.rect
         self.first = first
-        let size = view.show(content)
+        if side == nil { scale = askScale() }
+        let plain = view.show(content)
+        let size = NSSize(width: (plain.width * scale).rounded(.up), height: (plain.height * scale).rounded(.up))
         let screen = Self.index(of: anchor, among: NSScreen.screens.map(\.frame)).map { NSScreen.screens[$0] }
         let visible = (screen ?? .main)?.visibleFrame ?? anchor
         // An app that says only later where its text is may say then that it is vertical.
         let kept = side.flatMap { $0.isVertical == place.isVertical ? $0 : nil }
-        let side = kept ?? Self.side(place, visible)
+        let side = kept ?? Self.side(place, visible, scale: scale)
         self.side = side
-        let frame = Self.frame(size, anchor, visible, side)
+        let frame = Self.frame(size, text: view.textStart * scale, anchor, visible, side)
         if panel.frame != frame {
             panel.setFrame(frame, display: false)
             panel.invalidateShadow()
         }
+        TextSize.fit(view, plain)
         panel.level = NSWindow.Level(max(level + 1, NSWindow.Level.popUpMenu.rawValue))
         panel.orderFrontRegardless()
         if speaker.isOn() { announce(choices) }
@@ -126,9 +127,10 @@ public final class CandidateWindow {
         switch choices {
         case .hidden:
             return nil
-        case .suggestions(let all, let at, _):
+        case .suggestions(let all, let at, let next):
             list = all
             selected = at
+            content.next = next
         case .candidates(let all, let at):
             list = all
             selected = at
@@ -149,14 +151,14 @@ public final class CandidateWindow {
 
     /// Where the next lines come, below or on the left, and on the other side only if the largest window
     /// does not fit there, so that it does not jump when it grows.
-    static func side(_ place: TextPlace, _ visible: NSRect) -> Side {
+    static func side(_ place: TextPlace, _ visible: NSRect, scale: CGFloat = 1) -> Side {
         let anchor = place.rect
         if place.isVertical {
             let left = anchor.minX - gap - visible.minX
-            return left < CandidateView.Metrics.maxWidth && visible.maxX - anchor.maxX > left ? .right : .left
+            return left < CandidateView.Metrics.maxWidth * scale && visible.maxX - anchor.maxX > left ? .right : .left
         }
         let below = anchor.minY - gap - visible.minY
-        return below < CandidateView.Metrics.page && visible.maxY - anchor.maxY > below ? .above : .below
+        return below < CandidateView.Metrics.page * scale && visible.maxY - anchor.maxY > below ? .above : .below
     }
 
     /// The screen that the text is on. A place at the edge of one touches the next one too.
@@ -165,14 +167,15 @@ public final class CandidateWindow {
             ?? screens.firstIndex { $0.intersects(anchor.insetBy(dx: -1, dy: -1)) }
     }
 
-    /// The texts start right under the text that they are for, or beside its first character.
-    static func frame(_ size: NSSize, _ anchor: NSRect, _ visible: NSRect, _ side: Side) -> NSRect {
+    /// The texts, which start at `text` in the window, are right under the text that they are for, or beside
+    /// its first character.
+    static func frame(_ size: NSSize, text: CGFloat, _ anchor: NSRect, _ visible: NSRect, _ side: Side) -> NSRect {
         let x: CGFloat
         let y: CGFloat
         // The text may have come close to the edge since the side was chosen.
         switch side {
         case .below, .above:
-            x = min(max(anchor.minX - CandidateView.Metrics.text, visible.minX), visible.maxX - size.width)
+            x = min(max(anchor.minX - text, visible.minX), visible.maxX - size.width)
             y = side == .above
                 ? min(anchor.maxY + gap, visible.maxY - size.height) : max(anchor.minY - gap - size.height, visible.minY)
         case .left, .right:
@@ -181,16 +184,5 @@ public final class CandidateWindow {
             y = max(min(anchor.maxY, visible.maxY) - size.height, visible.minY)
         }
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
-    }
-
-    static func mask(_ radius: CGFloat) -> NSImage {
-        let side = radius * 2 + 1
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        image.resizingMode = .stretch
-        return image
     }
 }

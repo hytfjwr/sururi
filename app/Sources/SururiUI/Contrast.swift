@@ -1,42 +1,36 @@
 import AppKit
 
-/// Colours that say something, such as the accent colour, made fit for small text.
+/// How well a colour can be told from what is behind it, as WCAG defines it.
 enum Contrast {
     /// What WCAG asks for text, and what it asks at the higher level, for increased contrast.
     static let enough = 4.5
     static let increased = 7.0
-    /// The windows let some of what is behind them through. These are the greys, as parts of white, that
-    /// are counted on, a bit worse than the materials are by themselves.
-    static let lightBack = 0.90
-    static let darkBack = 0.25
+    /// For what is not text, such as the head of the band.
+    static let shape = 3.0
 
-    /// The colour, as far as needed darker on a light window and lighter on a dark one. It is that of the
-    /// appearance in which is drawn now. `increases` is whether the person has asked for more contrast.
-    static func text(
-        _ color: NSColor, increases: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    ) -> NSColor {
-        let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let goal = increases ? increased : enough
-        guard let color = color.usingColorSpace(.sRGB) else { return .labelColor }
-        let parts = [color.redComponent, color.greenComponent, color.blueComponent].map(Double.init)
-        let back = luminance([Double](repeating: isDark ? darkBack : lightBack, count: 3))
-        let end = isDark ? 1.0 : 0.0
-        for step in 0...20 {
-            let share = Double(step) / 20
-            let mixed = parts.map { $0 + (end - $0) * share }
-            if ratio(luminance(mixed), back) >= goal {
-                return NSColor(srgbRed: mixed[0], green: mixed[1], blue: mixed[2], alpha: 1)
-            }
+    typealias Parts = SIMD3<Double>
+
+    /// The colour, mixed with black or white (`end`) as far as it needs to be told from all of `backs`.
+    static func reach(_ goal: Double, _ color: Parts, toward end: Double, on backs: [Parts]) -> Parts {
+        for step in 0..<20 {
+            let mixed = mix(color, Parts(repeating: end), Double(step) / 20)
+            if worst(mixed, backs) >= goal { return mixed }
         }
-        return .labelColor
+        return Parts(repeating: end)
     }
 
-    /// The contrast of two luminances, from 1 to 21, as WCAG defines it.
+    static func mix(_ from: Parts, _ to: Parts, _ share: Double) -> Parts { from + (to - from) * share }
+
+    static func worst(_ color: Parts, _ backs: [Parts]) -> Double {
+        backs.map { ratio(luminance(color), luminance($0)) }.min() ?? 21
+    }
+
+    /// The contrast of two luminances, from 1 to 21.
     static func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
 
     /// The luminance of red, green and blue in sRGB.
-    static func luminance(_ parts: [Double]) -> Double {
-        let light = parts.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
-        return 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2]
+    static func luminance(_ parts: Parts) -> Double {
+        func light(_ x: Double) -> Double { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * light(parts.x) + 0.7152 * light(parts.y) + 0.0722 * light(parts.z)
     }
 }

@@ -43,21 +43,76 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         #expect(CandidateWindow.content(.hidden) == nil)
     }
 
+    /// The head of the band stands where Tab goes, which is not the first row if that is what was typed.
+    @Test func theRowThatTabTakes() throws {
+        func content(_ keys: [KeyPress]) throws -> CandidateView.Content { try #require(CandidateWindow.content(panel(keys))).0 }
+        for typed in ["kaigi", "kaigidi", "mozc"] {
+            let before = try content(keys(typed))
+            let after = try content(keys(typed) + [KeyPress(.tab)])
+            let next = try #require(before.next)
+            #expect(after.selected == next && after.next == nil && before.rows[next].text == after.rows[next].text, "\(typed)")
+        }
+        #expect(try content(keys("kikaiwo") + [KeyPress(.space), KeyPress(.space)]).next == nil)
+    }
+
+    /// The text stays where it is when the numbers come, and the window when another row is selected.
+    @Test func whatStaysWhenSomethingIsSelected() throws {
+        let view = CandidateView()
+        var content = CandidateView.Content(rows: [
+            .init(text: "GitHub Actions を設定しました", tag: .used), .init(text: "GitHub Actions is running now", tag: .used), .init(text: "ぎ"),
+        ])
+        _ = view.show(content)
+        #expect(view.textStart == 17)
+        var widths: Set<CGFloat> = []
+        for i in content.rows.indices {
+            content.selected = i
+            widths.insert(view.show(content).width)
+            #expect(view.textStart == 36)
+        }
+        #expect(widths.count == 1)
+        content.rows.append(.init(text: String(repeating: "とても長い文です。", count: 20), tag: .used))
+        #expect(view.show(content).width == CandidateView.Metrics.maxWidth)
+    }
+
+    @Test func largerTextIfThePersonWantsIt() throws {
+        #expect(TextSize.scale(body: 13) == 1 && TextSize.scale(body: 19.5) == 1.5 && TextSize.scale(body: 10) == 1 && TextSize.scale(body: 99) == 2)
+        let window = CandidateWindow(speaker: Speaker(isOn: { false }, say: { _ in }))
+        let screen = try #require(NSScreen.screens.first).visibleFrame
+        window.view.window?.alphaValue = 0
+        defer { window.hide() }
+        let place = TextPlace(NSRect(x: screen.midX, y: screen.midY + 200, width: 1, height: 20))
+        func show(_ scale: CGFloat) throws -> NSRect {
+            window.hide()
+            window.askScale = { scale }
+            window.show(panel(keys("kaigi")), at: place, level: 0)
+            return try #require(window.view.window).frame
+        }
+        let plain = try show(1)
+        let large = try show(1.5)
+        #expect(large.width == (plain.width * 1.5).rounded(.up) && large.height == (plain.height * 1.5).rounded(.up))
+        let bounds = window.view.bounds.size
+        #expect(abs(bounds.width - plain.width) < 0.01 && abs(bounds.height - plain.height) < 0.01 && large.minX == (place.rect.minX - 17 * 1.5).rounded())
+        // The rows are found where they are drawn.
+        let rows = try #require(window.view.accessibilityChildren() as? [NSAccessibilityElement])
+        #expect(rows.allSatisfy { large.contains($0.accessibilityFrame()) } && abs(rows[0].accessibilityFrame().height - 29 * 1.5) < 1)
+        #expect(try show(1) == plain && window.view.bounds.size == plain.size)
+    }
+
     @Test func theTextStartsUnderTheTyping() {
         let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
         let size = NSSize(width: 200, height: 100)
         let anchor = NSRect(x: 300, y: 500, width: 1, height: 20)
-        #expect(CandidateWindow.frame(size, anchor, screen, .below) == NSRect(x: 272, y: 396, width: 200, height: 100))
+        #expect(CandidateWindow.frame(size, text: 28, anchor, screen, .below) == NSRect(x: 272, y: 396, width: 200, height: 100))
         // At the edges of the screen.
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 650, dy: 0), screen, .below).maxX == 1000)
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: -290, dy: 0), screen, .below).minX == 0)
+        #expect(CandidateWindow.frame(size, text: 28, anchor.offsetBy(dx: 650, dy: 0), screen, .below).maxX == 1000)
+        #expect(CandidateWindow.frame(size, text: 28, anchor.offsetBy(dx: -290, dy: 0), screen, .below).minX == 0)
         // A text that has come close to the edge since the window opened.
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: -450), screen, .below).minY == 0)
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: screen.height - 530), screen, .above).maxY == screen.maxY)
+        #expect(CandidateWindow.frame(size, text: 28, anchor.offsetBy(dx: 0, dy: -450), screen, .below).minY == 0)
+        #expect(CandidateWindow.frame(size, text: 28, anchor.offsetBy(dx: 0, dy: screen.height - 530), screen, .above).maxY == screen.maxY)
         #expect(CandidateWindow.side(TextPlace(anchor), screen) == .below)
         let low = anchor.offsetBy(dx: 0, dy: -400)
         #expect(CandidateWindow.side(TextPlace(low), screen) == .above)
-        #expect(CandidateWindow.frame(size, low, screen, .above).minY == 124)
+        #expect(CandidateWindow.frame(size, text: 28, low, screen, .above).minY == 124)
     }
 
     @Test func whatVoiceOverIsTold() throws {
@@ -92,7 +147,7 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         let rows = try #require(window.view.accessibilityChildren() as? [NSAccessibilityElement])
         let whole = try #require(window.view.window).frame
         #expect(rows.allSatisfy { whole.contains($0.accessibilityFrame()) })
-        #expect(rows[0].accessibilityFrame().maxY == whole.maxY - 4 && rows[1].accessibilityFrame().maxY == whole.maxY - 29)
+        #expect(rows[0].accessibilityFrame().maxY == whole.maxY - 6 && rows[1].accessibilityFrame().maxY == whole.maxY - 35)
         // The same one again, in a window that has opened again.
         window.hide()
         show(first + [KeyPress(.space)])
@@ -118,18 +173,18 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         let size = NSSize(width: 200, height: 100)
         let anchor = NSRect(x: 700, y: 500, width: 20, height: 1)
         func side(_ x: CGFloat) -> CandidateWindow.Side {
-            CandidateWindow.side(TextPlace(NSRect(x: x, y: 500, width: 20, height: 1), isVertical: true), screen)
+            CandidateWindow.side(TextPlace(NSRect(x: x, y: 500, width: 20, height: 1), isVertical: true), NSRect(x: 0, y: 0, width: 1200, height: 800))
         }
-        #expect(side(700) == .left && side(960) == .left && side(484) == .left)
+        #expect(side(700) == .left && side(1160) == .left && side(524) == .left)
         // The widest window would not fit on the left, and there is more room on the right.
-        #expect(side(483) == .right && side(0) == .right)
-        let left = CandidateWindow.frame(size, anchor, screen, .left)
+        #expect(side(523) == .right && side(0) == .right)
+        let left = CandidateWindow.frame(size, text: 28, anchor, screen, .left)
         #expect(left == NSRect(x: 496, y: 401, width: 200, height: 100))
-        let right = CandidateWindow.frame(size, anchor, screen, .right)
+        let right = CandidateWindow.frame(size, text: 28, anchor, screen, .right)
         #expect(right == NSRect(x: 724, y: 401, width: 200, height: 100))
         // At the foot of the line and at its head, as the menu bar cuts it.
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: -480), screen, .left).minY == 0)
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: 320), screen, .left).maxY == 800)
+        #expect(CandidateWindow.frame(size, text: 28, anchor.offsetBy(dx: 0, dy: -480), screen, .left).minY == 0)
+        #expect(CandidateWindow.frame(size, text: 28, anchor.offsetBy(dx: 0, dy: 320), screen, .left).maxY == 800)
     }
 
     /// Wherever the line is, no window of any size covers it.
@@ -139,8 +194,8 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
             for y in stride(from: CGFloat(0), through: 799, by: 47) {
                 let place = TextPlace(NSRect(x: x, y: y, width: 24, height: 1), isVertical: true)
                 let side = CandidateWindow.side(place, screen)
-                for size in [NSSize(width: 150, height: 33), NSSize(width: 480, height: CandidateView.Metrics.page)] {
-                    let frame = CandidateWindow.frame(size, place.rect, screen, side)
+                for size in [NSSize(width: 150, height: 33), NSSize(width: CandidateView.Metrics.maxWidth, height: CandidateView.Metrics.page)] {
+                    let frame = CandidateWindow.frame(size, text: 36, place.rect, screen, side)
                     #expect(screen.contains(frame) && (frame.maxX < x || frame.minX > x + 24))
                 }
             }

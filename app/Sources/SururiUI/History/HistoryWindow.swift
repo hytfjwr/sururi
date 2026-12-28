@@ -6,7 +6,6 @@ import SururiStore
 /// middle of the screen.
 @MainActor
 public final class HistoryWindow {
-    private static let radius: CGFloat = 11
     /// How far below the top of the screen it is, as a part of the height.
     private static let drop: CGFloat = 0.22
     private static let page = 9
@@ -47,12 +46,8 @@ public final class HistoryWindow {
         panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
 
-        let background = NSVisualEffectView(frame: view.frame)
-        background.material = .popover
-        background.state = .active
-        background.maskImage = CandidateWindow.mask(Self.radius)
-        background.addSubview(view)
-        panel.contentView = background
+        panel.contentView = NSView(frame: view.frame)
+        panel.contentView?.addSubview(view)
 
         panel.onKey = { [weak self] in self?.key($0) }
         panel.onShortcut = { [weak self] in self?.shortcut($0) ?? false }
@@ -68,7 +63,8 @@ public final class HistoryWindow {
     public func show() {
         open()
         if let visible = NSScreen.main?.visibleFrame {
-            panel.setFrame(Self.frame(visible), display: false)
+            panel.setFrame(Self.frame(visible, scale: TextSize.scale()), display: false)
+            TextSize.fit(view, HistoryView.size)
         }
         view.queryLine.startBlinking()
         panel.displayIfNeeded()
@@ -94,18 +90,23 @@ public final class HistoryWindow {
         onClose()
     }
 
-    static func frame(_ visible: NSRect) -> NSRect {
-        let size = HistoryView.size
+    /// `scale` is how much larger it is drawn, as far as the screen has room.
+    static func frame(_ visible: NSRect, scale: CGFloat = 1) -> NSRect {
+        let plain = HistoryView.size
+        let scale = max(1, min(scale, visible.width * 0.95 / plain.width, visible.height * 0.95 / plain.height))
+        let size = NSSize(width: (plain.width * scale).rounded(), height: (plain.height * scale).rounded())
         let top = visible.maxY - visible.height * drop
-        return NSRect(x: (visible.midX - size.width / 2).rounded(), y: (top - size.height).rounded(),
+        return NSRect(x: (visible.midX - size.width / 2).rounded(), y: max(visible.minY, (top - size.height).rounded()),
                       width: size.width, height: size.height)
     }
 
     private func update(scrolls: Bool) {
         view.queryLine.content = .init(shown: model.query.shown, cursor: model.query.cursor, query: model.query.query)
-        view.message = model.message?.text
+        view.message = model.message
+        view.detail.content = model.selected.map { .init(text: $0.text, date: view.list.date($0)) }
         view.footer.content = switch model.footer {
-        case .hints: .hints
+        case _ where model.message != nil: .empty
+        case .hints: .results(model.count)
         case .incomplete: .incomplete
         case .asking: .asking
         case .failed: .failed
@@ -118,9 +119,10 @@ public final class HistoryWindow {
     private func announce() {
         let footer = view.footer.content
         let note = footer.note.map { footer == .asking ? $0 + " " + footer.keys : $0 }
-        let row = model.message?.text ?? model.selected.map {
+        let row = model.message.map { [$0.title, $0 == .unreadable ? $0.detail : nil].compactMap { $0 }.joined(separator: "。") }
+            ?? model.selected.map {
             Speaker.text(
-                $0.text, view.list.date($0), row: model.selection ?? 0, of: model.sentences.count, isAll: model.isComplete)
+                $0.text, view.list.date($0).spoken, row: model.selection ?? 0, of: model.sentences.count, isAll: model.isComplete)
         }
         let news = [note == said.note ? nil : note, row == said.row ? nil : row].compactMap { $0 }
         if !news.isEmpty { speaker.say(news.joined(separator: "、")) }

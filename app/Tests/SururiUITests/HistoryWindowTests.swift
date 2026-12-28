@@ -382,7 +382,7 @@ private final class Search {
         #expect(search.model.isAsking && search.window.view.footer.content == .asking)
         // Another key only takes the question back.
         try search.type("a")
-        #expect(!search.model.isAsking && search.model.query.isEmpty && search.window.view.footer.content == .hints)
+        #expect(!search.model.isAsking && search.model.query.isEmpty && search.window.view.footer.content == .results("7 件"))
         try search.commandBackspace()
         try search.escape()
         #expect(!search.model.isAsking && search.window.isOpen && search.texts.count == meetings.count)
@@ -444,17 +444,19 @@ private final class Search {
     @Test func nothingToShow() async throws {
         let empty = await Search([])
         await empty.open()
-        #expect(empty.model.message == .noRecords && empty.window.view.message == "まだ履歴がありません")
+        #expect(empty.model.message == .noRecords && empty.window.view.message == .noRecords)
+        #expect(empty.window.view.footer.content == .empty && empty.window.view.detail.content == nil)
         try empty.type("a")
         await empty.settle()
-        #expect(empty.model.message == .notFound && empty.window.view.message == "見つかりません")
+        #expect(empty.window.view.message == .notFound("あ"))
+        #expect(empty.model.message?.title == "「あ」に合う文はありません")
 
         let lost = await Search()
         lost.keys.state.withLock { $0.isLost = true }
         await lost.start()
         await lost.open()
         #expect(lost.texts.isEmpty && lost.model.message == .unreadable)
-        #expect(lost.window.view.message == "履歴を読めません。設定の「履歴」で確かめられます。")
+        #expect(lost.window.view.message == .unreadable && HistoryModel.Message.unreadable.detail?.contains("設定") == true)
 
         let locked = await Search()
         locked.keys.state.withLock { $0.failsKeys = true }
@@ -490,7 +492,7 @@ private final class Search {
         search.window.open()
         #expect(search.model.message == nil)
         try await wait { search.model.message != nil }
-        #expect(search.model.message == .loading && search.window.view.message == "読み込み中")
+        #expect(search.model.message == .loading && search.window.view.message == .loading)
         search.store.queue.resume()
         await search.settle()
         #expect(search.model.message == nil && search.texts.count == meetings.count)
@@ -516,13 +518,116 @@ private final class Search {
     }
 
     @Test(arguments: [
-        (at(2026, 12, 28, 14, 5), "今日 14:05"), (at(2026, 12, 28, 0, 0), "今日 0:00"), (at(2026, 12, 27, 14, 5), "昨日 14:05"),
-        (at(2026, 12, 26, 10, 32), "土曜 10:32"), (at(2026, 12, 22, 9, 7), "火曜 9:07"), (at(2026, 12, 21), "12月21日"),
-        (at(2026, 1, 1), "1月1日"), (at(2025, 12, 24), "2025年12月24日"), (at(2026, 12, 28, 15, 1), "12月28日"),
-        (at(2027, 1, 2), "2027年1月2日"),
+        (at(2026, 12, 28, 14, 5), "今日", "今日 14:05"), (at(2026, 12, 28, 0, 0), "今日", "今日 0:00"),
+        (at(2026, 12, 27, 14, 5), "昨日", "昨日 14:05"), (at(2026, 12, 26, 10, 32), "土曜", "土曜 10:32"),
+        (at(2026, 12, 22, 9, 7), "火曜", "火曜 9:07"), (at(2026, 12, 21), "12月21日", "12月21日 12:00"),
+        (at(2026, 1, 1), "1月1日", "1月1日 12:00"), (at(2025, 12, 24), "2025/12/24", "2025年12月24日 12:00"),
+        (at(2026, 12, 28, 15, 1), "12月28日", "12月28日 15:01"), (at(2027, 1, 2), "2027/1/2", "2027年1月2日 12:00"),
     ])
-    func dates(time: Date, text: String) {
-        #expect(DateText.string(time, now: now, calendar: tokyo) == text)
+    func dates(time: Date, day: String, spoken: String) {
+        let text = DateText(time, now: now, calendar: tokyo)
+        #expect(text.day == day && text.spoken == spoken)
+    }
+
+    @Test func theDateOfTheSelectedSentence() {
+        let old = DateText(at(2025, 11, 2, 9, 5), now: now, calendar: tokyo)
+        #expect(old.date == "11月2日" && old.year == "2025年" && old.clock == "9:05")
+        #expect(DateText(at(2026, 12, 27), now: now, calendar: tokyo).year == nil)
+        // The longest day of a row leaves room for the longest time.
+        func width(_ text: String, _ weight: NSFont.Weight) -> CGFloat {
+            TextLine(text, .monospacedDigitSystemFont(ofSize: 12, weight: weight), .black).width
+        }
+        #expect(HistoryView.margin + width("2025/12/24", .semibold) < HistoryView.columnEnd - width("23:59", .regular))
+    }
+
+    @Test func aDayIsSaidOnceAndInTheFirstRowInSight() async throws {
+        // Three in every day.
+        let all = (0..<60).map { Written(words: [("てんき", "天気\($0)番")], time: UInt32(now.timeIntervalSince1970) - 86400 * 400 + UInt32($0) * 28800) }
+        let search = await Search(all)
+        await search.open()
+        let table = try #require(search.window.view.list.view.documentView as? NSTableView)
+        func row(_ i: Int) throws -> SentenceCell.Content {
+            search.window.view.layoutSubtreeIfNeeded()
+            return try #require((table.view(atColumn: 0, row: i, makeIfNecessary: true) as? SentenceCell)?.content)
+        }
+        let days = try (0..<8).map { try row($0).showsDay }
+        #expect(days[0] && (3...4).contains(days.filter { $0 }.count))
+        #expect(try (0..<8).map { try row($0).hasLine } == [false] + days.dropFirst())
+        let second = try #require(days.dropFirst().firstIndex(of: true)) + 1
+        try #require(second + 1 < 8)
+        // One row further, the day that the hidden row has said is said again.
+        search.model.select(second + SentenceList.rows)
+        #expect(table.rows(in: search.window.view.list.view.contentView.bounds).location == second + 1)
+        #expect(try row(second + 1).showsDay && !row(second + 1).hasLine)
+        search.model.select(0)
+        #expect(try !row(second + 1).showsDay)
+    }
+
+    @Test func howManyWereFound() async throws {
+        let search = await Search(numbered(250))
+        await search.open()
+        let footer = search.window.view.footer
+        #expect(footer.content == .results("200 件以上"))
+        #expect((footer.accessibilityValue() as? String)?.hasPrefix("200 件以上、Enter で") == true)
+        search.model.select(190)
+        await search.settle()
+        #expect(footer.content == .results("250 件"))
+        // Exactly as many as are looked for at first.
+        let full = await Search(numbered(200))
+        await full.open()
+        #expect(full.window.view.footer.content == .results("200 件"))
+    }
+
+    @Test func theWholeSentenceInThreeLines() throws {
+        let width = HistoryView.size.width - HistoryView.axis - HistoryView.margin
+        func lines(_ text: String) -> [TextLine] { DetailView.lines(text, .black, width: width) }
+        func count(_ line: TextLine) -> Int { CTLineGetStringRange(line.line).length }
+        #expect(lines("会議の資料を送ります").count == 1 && lines("").isEmpty)
+        let two = String(repeating: "会議の前に確かめます。", count: 5)
+        #expect(lines(two).count == 2 && lines(two).map(count).reduce(0, +) == two.utf16.count)
+        for long in [String(repeating: "会議の前に確かめます。", count: 40), String(repeating: "i", count: 5000), "一\n二\n三\n四\n五", "一\r\n二\r\n三 四"] {
+            #expect(lines(long).count == 3 && lines(long).allSatisfy { $0.width < width + HistoryView.margin })
+        }
+        // Whether it goes on is seen from the glyph at its end.
+        func ends(_ text: String) throws -> CGGlyph {
+            let runs = CTLineGetGlyphRuns(try #require(lines(text).last).line) as! [CTRun]
+            var glyph = CGGlyph()
+            let run = try #require(runs.last)
+            CTRunGetGlyphs(run, CFRange(location: CTRunGetGlyphCount(run) - 1, length: 1), &glyph)
+            return glyph
+        }
+        let dots = try ends("…")
+        #expect(try ends(String(repeating: "会議の前に確かめます。", count: 40)) == dots && ends(two) != dots)
+    }
+
+    /// Whatever is found or asked, the window stays as it is.
+    @Test func theWindowKeepsItsSize() async throws {
+        let long = written("かいぎ|のまえに", "会議|" + String(repeating: "の前に確かめます。", count: 60), at(2026, 12, 27, 20))
+        let search = await Search(meetings + [long])
+        let frame = search.window.panel.frame
+        func check(_ line: Int = #line) {
+            let view = search.window.view
+            #expect(search.window.panel.frame == frame && view.frame.size == HistoryView.size, "line \(line)")
+            #expect(view.detail.frame.maxY == view.footer.frame.minY && view.footer.frame.maxY == view.bounds.maxY, "line \(line)")
+        }
+        #expect(HistoryView.size == NSSize(width: 620, height: 448))
+        await search.open()
+        #expect(search.window.view.detail.content?.text == long.text)
+        check()
+        try search.down()
+        #expect(search.window.view.detail.content?.text == "会議の資料を送ります")
+        check()
+        try search.commandBackspace()
+        // What is asked about can be read to its end.
+        #expect(search.window.view.footer.content == .asking && search.window.view.detail.content?.text == "会議の資料を送ります")
+        check()
+        try search.escape()
+        try search.type("nantoka")
+        await search.settle()
+        #expect(search.window.view.message != nil && search.window.view.detail.content == nil)
+        check()
+        try search.escape()
+        check()
     }
 
     @Test func aFindFarToTheRightIsBroughtIntoSight() throws {
@@ -565,7 +670,7 @@ private final class Search {
         #expect(search.said.last == "明日の会議はオンラインでお願いします、木曜 12:00、5 件中 2 件目")
         try search.type("nantoka")
         await search.settle()
-        #expect(search.said.last == "見つかりません")
+        #expect(search.said.last == "「なんとかかいぎ」に合う文はありません")
         // The next time it starts anew.
         try search.escape()
         search.said = []
@@ -596,7 +701,8 @@ private final class Search {
         view.layoutSubtreeIfNeeded()
         #expect(view.queryLine.accessibilityRole() == .textField && view.queryLine.accessibilityLabel() == "履歴を探す")
         #expect(view.queryLine.accessibilityValue() as? String == "かいぎ")
-        #expect(view.footer.accessibilityValue() as? String == "Enter で貼り付け、Command-C でコピー、Command-Delete で削除")
+        #expect(view.footer.accessibilityValue() as? String == "6 件、Enter で貼り付け、Command-C でコピー、Command-Delete で削除")
+        #expect(view.detail.accessibilityValue() as? String == "会議の資料を送ります、12月27日 14:05")
         let table = try #require(view.list.view.documentView as? NSTableView)
         let cells = (0..<2).compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SentenceCell }
         #expect(cells.map { $0.accessibilityLabel() } == ["会議の資料を送ります、昨日 14:05", "会議の時間を変更したいです、土曜 10:32"])
@@ -605,7 +711,11 @@ private final class Search {
 
     @Test func theWindowIsHighInTheMiddle() {
         let frame = HistoryWindow.frame(NSRect(x: 0, y: 0, width: 1000, height: 800))
-        #expect(frame == NSRect(x: 200, y: 250, width: 600, height: 374))
+        #expect(frame == NSRect(x: 190, y: 176, width: 620, height: 448))
+        // Larger, if the person wants large texts, but not larger than the screen.
+        #expect(HistoryWindow.frame(NSRect(x: 0, y: 0, width: 2000, height: 1200), scale: 1.5).size == NSSize(width: 930, height: 672))
+        let small = NSRect(x: 0, y: 0, width: 1000, height: 600)
+        #expect(small.contains(HistoryWindow.frame(small, scale: 2)) && small.contains(HistoryWindow.frame(small)))
     }
 
     /// Draws the window's content into build/ui, to be looked at.

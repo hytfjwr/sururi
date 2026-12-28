@@ -1,40 +1,68 @@
 import AppKit
 
-/// What the history search window shows: the query line, the list and the footer.
+/// What the history search window shows: the query, the list, the selected sentence as a whole and the
+/// footer. Everything stands on two lines from top to bottom: the times end at the first, and what was
+/// typed and the sentences start at the second. The size never changes.
 final class HistoryView: NSView {
+    static let margin: CGFloat = 22
+    static let columnEnd: CGFloat = 136
+    static let axis: CGFloat = 152
+    static let radius: CGFloat = 14
+    private static let gap: CGFloat = 6
+    private static let quiet = DetailView.height + FooterView.height
     static let size = NSSize(
-        width: 600, height: QueryLineView.height + SentenceList.rowHeight * CGFloat(SentenceList.rows) + FooterView.height)
+        width: 620, height: QueryLineView.height + SentenceList.rowHeight * CGFloat(SentenceList.rows) + gap + quiet)
+    private static let titleFont = NSFont.systemFont(ofSize: 16.5, weight: .semibold)
     private static let font = NSFont.systemFont(ofSize: 13)
-    private static let margin: CGFloat = 20
 
     let queryLine: QueryLineView
     let list: SentenceList
+    let detail: DetailView
     let footer: FooterView
-    /// What stands in the middle of an empty list.
-    var message: String? { didSet { if message != oldValue { needsDisplay = true } } }
+    /// What stands in place of an empty list.
+    var message: HistoryModel.Message? { didSet { if message != oldValue { needsDisplay = true } } }
 
     override var isFlipped: Bool { true }
 
     init() {
-        let width = Self.size.width
+        let (width, height) = (Self.size.width, Self.size.height)
         queryLine = QueryLineView(frame: NSRect(x: 0, y: 0, width: width, height: QueryLineView.height))
         list = SentenceList(width: width)
         list.view.setFrameOrigin(NSPoint(x: 0, y: QueryLineView.height))
-        footer = FooterView(frame: NSRect(
-            x: 0, y: Self.size.height - FooterView.height, width: width, height: FooterView.height))
+        detail = DetailView(frame: NSRect(x: 0, y: height - Self.quiet, width: width, height: DetailView.height))
+        footer = FooterView(frame: NSRect(x: 0, y: height - FooterView.height, width: width, height: FooterView.height))
         super.init(frame: NSRect(origin: .zero, size: Self.size))
-        addSubview(queryLine)
-        addSubview(list.view)
-        addSubview(footer)
+        for part in [queryLine, list.view, detail, footer] { addSubview(part) }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let message else { return }
-        let line = TextLine(message, Self.font, .secondaryLabelColor)
-            .fitting(bounds.width - Self.margin * 2, Self.font, .secondaryLabelColor)
+        let palette = Palette.current
+        NSGraphicsContext.saveGraphicsState()
+        palette.drawWindow(bounds, radius: Self.radius)
+        if let message {
+            draw(message, palette)
+            palette.drawLine(Self.margin, bounds.width - Self.margin, y: footer.frame.minY)
+        } else {
+            let top = detail.frame.minY
+            palette.quiet.setFill()
+            NSRect(x: 0, y: top, width: bounds.width, height: bounds.height - top).fill()
+            palette.drawLine(0, bounds.width, y: top)
+        }
+        palette.drawRim(bounds, radius: Self.radius)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func draw(_ message: HistoryModel.Message, _ palette: Palette) {
+        let room = bounds.width - Self.axis - Self.margin
+        // In the middle of the list, a bit above it if there are two lines.
         let middle = list.view.frame.midY
-        line.draw(x: ((bounds.width - line.width) / 2).rounded(), baseline: TextLine.baseline(middle, Self.font))
+        TextLine(message.title, Self.titleFont, palette.label)
+            .fitting(room, Self.titleFont, palette.label, cut: .middle)
+            .draw(x: Self.axis, baseline: TextLine.baseline(middle - 12, Self.titleFont))
+        guard let detail = message.detail else { return }
+        TextLine(detail, Self.font, palette.second)
+            .draw(x: Self.axis, baseline: TextLine.baseline(middle + 14, Self.font))
     }
 }

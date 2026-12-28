@@ -1,0 +1,167 @@
+import AppKit
+
+/// The colours of the windows. They follow light and dark, the accent colour and the wish for more
+/// contrast. Every text can be read on every ground that it stands on. The grounds let nothing through,
+/// so that this does not depend on what is behind the window.
+@MainActor
+struct Palette {
+    let isDark: Bool
+    let increases: Bool
+    private let accentParts: Contrast.Parts
+
+    /// The ground of a window, and that of the parts that only show something.
+    let back: NSColor
+    let quiet: NSColor
+    let label: NSColor
+    /// What stands beside the text: dates, numbers, marks.
+    let second: NSColor
+    let line: NSColor
+    /// The band behind what is selected, its head at the edge of the window, and the accent colour as text.
+    let tint: NSColor
+    let head: NSColor
+    let accent: NSColor
+    let correction: NSColor
+    /// The edge that a dark window needs, and every window with increased contrast.
+    let rim: NSColor?
+
+    /// Those of the appearance in which is drawn now.
+    static var current: Palette {
+        let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let increases = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        let accent = parts(.controlAccentColor)
+        if let last, last.isDark == isDark, last.increases == increases, last.accentParts == accent { return last }
+        let new = Palette(isDark: isDark, increases: increases, accent: accent, correction: parts(.systemOrange))
+        last = new
+        return new
+    }
+    private static var last: Palette?
+
+    init(isDark: Bool, increases: Bool, accent: Contrast.Parts, correction: Contrast.Parts) {
+        self.isDark = isDark
+        self.increases = increases
+        accentParts = accent
+        let end = isDark ? 1.0 : 0.0
+        let ink = Contrast.Parts(repeating: end)
+        let back = isDark ? Contrast.Parts(0x1F, 0x1F, 0x21) / 255 : Contrast.Parts(repeating: 1)
+        let quiet = Contrast.mix(back, ink, isDark ? 0.05 : 0.035)
+        let goal = increases ? Contrast.increased : Contrast.enough
+        // A light accent colour in a dark window leaves less room for the texts on it.
+        let strength = stride(from: isDark ? 0.32 : 0.14, to: 0.04, by: -0.02).first { share in
+            Contrast.worst(ink, [Contrast.mix(back, accent, share)]) >= goal * 1.3
+        }
+        let tint = Contrast.mix(back, accent, strength ?? 0.04)
+        let grounds = [back, quiet, tint]
+
+        self.back = Self.color(back)
+        self.quiet = Self.color(quiet)
+        self.tint = Self.color(tint)
+        label = increases ? Self.color(ink) : Self.color(ink, isDark ? 0.92 : 0.87)
+        let share = stride(from: isDark ? 0.64 : 0.60, to: 1, by: 0.02).first { share in
+            grounds.allSatisfy { Contrast.worst(Contrast.mix($0, ink, share), [$0]) >= goal }
+        }
+        second = Self.color(ink, share ?? 1)
+        line = Self.color(ink, increases ? 0.5 : isDark ? 0.13 : 0.10)
+        head = Self.color(Contrast.reach(increases ? Contrast.enough : Contrast.shape, accent, toward: end, on: [back]))
+        self.accent = Self.color(Contrast.reach(goal, accent, toward: end, on: grounds))
+        self.correction = Self.color(Contrast.reach(goal, correction, toward: end, on: grounds))
+        rim = increases ? Self.color(ink) : isDark ? Self.color(ink, 0.17) : nil
+    }
+
+    static func parts(_ color: NSColor) -> Contrast.Parts {
+        guard let color = color.usingColorSpace(.sRGB) else { return .init(repeating: 0.5) }
+        return .init(color.redComponent, color.greenComponent, color.blueComponent)
+    }
+
+    private static func color(_ parts: Contrast.Parts, _ alpha: Double = 1) -> NSColor {
+        NSColor(srgbRed: parts.x, green: parts.y, blue: parts.z, alpha: alpha)
+    }
+
+    /// A colour for what AppKit draws by itself.
+    static func dynamic(_ color: @escaping @MainActor @Sendable (Palette) -> NSColor) -> NSColor {
+        NSColor(name: nil) { look in
+            MainActor.assumeIsolated {
+                var out = NSColor.clear
+                look.performAsCurrentDrawingAppearance { out = color(.current) }
+                return out
+            }
+        }
+    }
+
+    // MARK: Shapes
+
+    /// The ground of a window with round corners. What comes after it stays within them.
+    func drawWindow(_ bounds: NSRect, radius: CGFloat) {
+        let shape = NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
+        back.setFill()
+        shape.fill()
+        shape.addClip()
+    }
+
+    /// The edge, over all the rest.
+    func drawRim(_ bounds: NSRect, radius: CGFloat) {
+        guard let rim else { return }
+        let width: CGFloat = increases ? 1 : 0.5
+        let shape = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), xRadius: radius - width / 2, yRadius: radius - width / 2)
+        shape.lineWidth = width
+        rim.setStroke()
+        shape.stroke()
+    }
+
+    /// The band behind a selected row: it comes out of its head at the left edge and ends round.
+    func drawBand(_ row: NSRect) {
+        let radius = row.height / 2
+        let band = NSBezierPath()
+        band.move(to: NSPoint(x: row.minX, y: row.minY))
+        band.line(to: NSPoint(x: row.maxX - radius, y: row.minY))
+        band.appendArc(withCenter: NSPoint(x: row.maxX - radius, y: row.midY), radius: radius, startAngle: -90, endAngle: 90)
+        band.line(to: NSPoint(x: row.minX, y: row.maxY))
+        band.close()
+        tint.setFill()
+        band.fill()
+        if increases {
+            // The tint alone is too faint for who has asked for contrast.
+            accent.setStroke()
+            band.lineWidth = 1
+            band.stroke()
+        }
+        drawHead(row)
+    }
+
+    /// The head alone, which is what can be seen of the band before anything is selected.
+    func drawHead(_ row: NSRect) {
+        head.setFill()
+        NSBezierPath(roundedRect: NSRect(x: row.minX - 4, y: row.minY, width: 9, height: row.height), xRadius: 2.5, yRadius: 2.5).fill()
+    }
+
+    /// A symbol of the system, in the middle of a line. It ends at `right`.
+    func drawSymbol(_ name: String, _ size: CGFloat, _ color: NSColor, right: CGFloat, middle: CGFloat) {
+        let look = NSImage.SymbolConfiguration(pointSize: size, weight: .medium).applying(.init(paletteColors: [color]))
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
+        let rect = NSRect(
+            x: right - image.size.width, y: middle - image.size.height / 2, width: image.size.width, height: image.size.height)
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    func drawLine(_ from: CGFloat, _ to: CGFloat, y: CGFloat) {
+        line.setFill()
+        NSRect(x: from, y: y, width: to - from, height: 1).fill(using: .sourceOver)
+    }
+}
+
+/// How much larger than usual the person wants texts to be. The windows are drawn as they are, only larger.
+@MainActor
+enum TextSize {
+    static func scale(body: CGFloat = NSFont.preferredFont(forTextStyle: .body).pointSize) -> CGFloat {
+        min(max(body / 13, 1), 2)
+    }
+
+    /// Makes `view`, which is as large as its window, draw `size` over all of it.
+    static func fit(_ view: NSView, _ size: NSSize) {
+        guard let whole = view.superview?.bounds.size else { return }
+        if view.frame.size != whole { view.setFrameSize(whole) }
+        let now = view.bounds.size
+        // AppKit keeps a scale and not the size, so that it comes back a tiny bit different.
+        if abs(now.width - size.width) > 0.01 || abs(now.height - size.height) > 0.01 { view.setBoundsSize(size) }
+    }
+}

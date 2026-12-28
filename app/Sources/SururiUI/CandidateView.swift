@@ -28,22 +28,34 @@ final class CandidateView: NSView {
     struct Content: Equatable {
         var rows: [Row] = []
         var selected: Int?
+        /// The row that Tab selects, while none is.
+        var next: Int?
         /// The place of the selected one among all, such as 2 / 16.
         var footer: String?
     }
 
     enum Metrics {
-        static let margin: CGFloat = 4
-        static let row: CGFloat = 25
-        static let footer: CGFloat = 17
-        /// Where the numbers end and the texts start, from the edge of the view.
-        static let numberEnd: CGFloat = 20
-        static let text: CGFloat = 28
-        static let trailing: CGFloat = 13
-        static let tagGap: CGFloat = 16
+        static let margin: CGFloat = 6
+        static let row: CGFloat = 29
+        static let footer: CGFloat = 20
+        /// Where the texts start, from the edge of the view: without numbers, and beside them.
+        static let text: CGFloat = 17
+        static let numberedText: CGFloat = 36
+        static let numberEnd: CGFloat = 24
+        /// What is free behind a text: usually, before the bracket of a mark, and before its word.
+        static let trailing: CGFloat = 16
+        static let bracketRoom: CGFloat = 30
+        static let tagGap: CGFloat = 24
+        /// From the right edge: the line of the bracket, the end of its word, and that of the band.
+        static let bracket: CGFloat = 9
+        static let tag: CGFloat = 28
+        static let band: CGFloat = 7
+        static let bracketedBand: CGFloat = 19
+        /// How much of the head can be seen less at the top and the bottom while nothing is selected.
+        static let headInset: CGFloat = 4
         static let minWidth: CGFloat = 150
-        static let maxWidth: CGFloat = 480
-        static let radius: CGFloat = 9
+        static let maxWidth: CGFloat = 520
+        static let radius: CGFloat = 10
         /// The height of a full page.
         static let page = margin * 2 + row * 9 + footer
     }
@@ -71,10 +83,13 @@ final class CandidateView: NSView {
         }
     }
 
-    private static let textFont = NSFont.systemFont(ofSize: 15)
-    private static let tagFont = NSFont.systemFont(ofSize: 11)
-    private static let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+    private static let textFont = NSFont.systemFont(ofSize: 16.5)
+    private static let selectedFont = NSFont.systemFont(ofSize: 16.5, weight: .semibold)
+    private static let tagFont = NSFont.systemFont(ofSize: 11, weight: .medium)
+    private static let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    private static let selectedNumberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .bold)
     private static let numbers = (1...9).map { Line(String($0), numberFont) }
+    private static let selectedNumbers = (1...9).map { Line(String($0), selectedNumberFont) }
     private static let tags = [Tag.used, .correction].reduce(into: [Tag: Line]()) { $0[$1] = Line($1.title, tagFont) }
 
     /// How far the baseline is below the middle of the characters, as a part of the font's size:
@@ -92,60 +107,112 @@ final class CandidateView: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Where the texts start now.
+    var textStart: CGFloat { content.selected == nil ? Metrics.text : Metrics.numberedText }
+
     /// Takes new content and returns the size that it needs.
     func show(_ content: Content) -> NSSize {
         self.content = content
         needsDisplay = true
         texts = []
         var width = Metrics.minWidth
-        for row in content.rows {
-            let side = Metrics.text + Metrics.trailing + Self.tagWidth(row)
-            let text = Line(row.text, Self.textFont).fitting(Metrics.maxWidth - side, Self.textFont)
-            texts.append(text)
-            width = max(width, side + text.width)
+        for (i, row) in content.rows.enumerated() {
+            let isSelected = i == content.selected
+            let side = textStart + room(i)
+            let whole = Line(row.text, isSelected ? Self.selectedFont : Self.textFont)
+            var needed = whole.width
+            if content.selected != nil, !isSelected, Self.growsWhenSelected(row.text) {
+                // The window must not become wider when this row is selected.
+                needed = max(needed, Line(row.text, Self.selectedFont).width)
+            }
+            texts.append(whole.fitting(Metrics.maxWidth - side, isSelected ? Self.selectedFont : Self.textFont))
+            width = max(width, side + needed)
         }
         footer = content.footer.map { Line($0, Self.numberFont) }
         let height = Metrics.margin * 2 + Metrics.row * CGFloat(texts.count) + (footer == nil ? 0 : Metrics.footer)
         return NSSize(width: min(width, Metrics.maxWidth), height: height)
     }
 
-    private static func tagWidth(_ row: Row) -> CGFloat {
-        row.tag.flatMap { tags[$0] }.map { $0.width + Metrics.tagGap } ?? 0
+    /// Kana and kanji are as wide in every weight, other characters are not.
+    private static func growsWhenSelected(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.value < 0x3000 }
+    }
+
+    /// Whether the mark of this row is not that of the row above, so that its word stands here.
+    private func startsRun(_ i: Int) -> Bool {
+        content.rows[i].tag != nil && (i == 0 || content.rows[i - 1].tag != content.rows[i].tag)
+    }
+
+    /// What must stay free on the right of a text.
+    private func room(_ i: Int) -> CGFloat {
+        guard let tag = content.rows[i].tag else { return Metrics.trailing }
+        guard startsRun(i), let word = Self.tags[tag] else { return Metrics.bracketRoom }
+        return Metrics.tag + word.width + Metrics.tagGap
     }
 
     private func frame(ofRow i: Int) -> NSRect {
-        NSRect(x: Metrics.margin, y: Metrics.margin + Metrics.row * CGFloat(i), width: bounds.width - Metrics.margin * 2, height: Metrics.row)
+        NSRect(x: 0, y: Metrics.margin + Metrics.row * CGFloat(i), width: bounds.width, height: Metrics.row)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let palette = Palette.current
+        context.saveGState()
+        palette.drawWindow(bounds, radius: Metrics.radius)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        let right = bounds.width - Metrics.trailing
         for (i, row) in content.rows.enumerated() {
             let frame = frame(ofRow: i)
             let isSelected = i == (pressed ?? content.selected)
             if isSelected {
-                NSColor.selectedContentBackgroundColor.setFill()
-                NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6).fill()
+                let end = row.tag == nil ? Metrics.band : Metrics.bracketedBand
+                palette.drawBand(NSRect(x: 0, y: frame.minY, width: bounds.width - end, height: frame.height))
+            } else if i == content.next, pressed == nil {
+                palette.drawHead(frame.insetBy(dx: 0, dy: Metrics.headInset))
             }
-            let main = isSelected ? NSColor.alternateSelectedControlTextColor : .labelColor
-            let faint = isSelected ? main.withAlphaComponent(0.8) : .secondaryLabelColor
 
-            if let key = row.number, let number = Self.numbers.dropFirst(key - 1).first {
+            if let key = row.number, let number = (isSelected ? Self.selectedNumbers : Self.numbers).dropFirst(key - 1).first {
                 let y = frame.midY + Self.digitDrop * Self.numberFont.pointSize
-                draw(number, faint, at: NSPoint(x: Metrics.numberEnd - number.width, y: y), context)
+                draw(number, isSelected ? palette.accent : palette.second, at: NSPoint(x: Metrics.numberEnd - number.width, y: y), context)
             }
-            draw(texts[i], main, at: NSPoint(x: Metrics.text, y: frame.midY + Self.kanjiDrop * Self.textFont.pointSize), context)
-            if let tag = row.tag, let line = Self.tags[tag] {
-                // The word tells the mark. The colour only helps to find it.
-                let color = tag != .correction ? faint : isSelected ? main : Contrast.text(.systemOrange)
-                draw(line, color, at: NSPoint(x: right - line.width, y: frame.midY + Self.kanjiDrop * Self.tagFont.pointSize), context)
-            }
+            draw(texts[i], palette.label, at: NSPoint(x: textStart, y: frame.midY + Self.kanjiDrop * Self.textFont.pointSize), context)
         }
+        drawTags(palette, context)
         if let footer {
-            let middle = bounds.height - Metrics.margin - Metrics.footer / 2
+            let middle = bounds.height - Metrics.margin - Metrics.footer / 2 + 2
             let y = middle + Self.digitDrop * Self.numberFont.pointSize
-            draw(footer, .secondaryLabelColor, at: NSPoint(x: right - footer.width, y: y), context)
+            draw(footer, palette.second, at: NSPoint(x: textStart, y: y), context)
+        }
+        palette.drawRim(bounds, radius: Metrics.radius)
+        context.restoreGState()
+    }
+
+    /// One bracket for each run of rows with the same mark, and its word once. The word tells the mark.
+    /// The colour and the dots only help to find it.
+    private func drawTags(_ palette: Palette, _ context: CGContext) {
+        var start = 0
+        while start < content.rows.count {
+            let tag = content.rows[start].tag
+            let end = content.rows[start...].firstIndex { $0.tag != tag } ?? content.rows.count
+            if let tag, let word = Self.tags[tag] {
+                let isCorrection = tag == .correction
+                let color = isCorrection ? palette.correction : palette.second
+                let x = bounds.width - Metrics.bracket
+                context.saveGState()
+                let (top, bottom) = (frame(ofRow: start).minY + 5, frame(ofRow: end - 1).maxY - 5)
+                context.addLines(between: [
+                    CGPoint(x: x - 5, y: top), CGPoint(x: x, y: top), CGPoint(x: x, y: bottom), CGPoint(x: x - 5, y: bottom),
+                ])
+                context.setLineCap(.round)
+                context.setLineJoin(.round)
+                context.setLineWidth(isCorrection ? 2 : 1.5)
+                context.setLineDash(phase: 0, lengths: isCorrection ? [0.1, 4.2] : [])
+                (isCorrection || palette.increases ? color : color.withAlphaComponent(color.alphaComponent / 2)).setStroke()
+                context.strokePath()
+                context.restoreGState()
+                let y = frame(ofRow: start).midY + Self.kanjiDrop * Self.tagFont.pointSize
+                draw(word, color, at: NSPoint(x: bounds.width - Metrics.tag - word.width, y: y), context)
+            }
+            start = end
         }
     }
 
