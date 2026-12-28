@@ -1,0 +1,339 @@
+/// Measures the history package on made-up histories.
+///
+/// `blood build bench.history.main -o ../build/bench_history`, then run it with no argument, or
+/// with `memory` for the peak memory of a build from 1,000,000 records alone.
+namespace bench.history
+
+const WORDS: u64 = 30000
+const BLOCK_ROWS: u64 = 65536
+const PARTICLES: [str; 8] = ["の", "は", "を", "に", "が", "で", "と", "も"]
+
+@derive(Copy)
+struct Rng {
+    state: u64
+}
+
+@overflow(wrap)
+fn Rng.below(mut r: Rng, n: u64) -> u64 {
+    r.state = r.state * 0x5851F42D4C957F2D + 0x14057B7EF767814F
+    (r.state >> 33) % n
+}
+
+/// The made-up words: `reading[at[i]..at[i + 1]]` and `surface[to[i]..to[i + 1]]`.
+struct Vocabulary {
+    reading: Vec<u8>
+    at: Vec<u64>
+    surface: Vec<u8>
+    to: Vec<u64>
+}
+
+fn Vocabulary.new(mut rng: Rng) -> Vocabulary {
+    let v = Vocabulary { reading: [], at: [0], surface: [], to: [0] }
+    for _ in 0..WORDS {
+        for _ in 0..(3 + rng.below(4)) {
+            v.reading.push(0x80 + rng.below(80).to_u8())
+        }
+        v.at.push(v.reading.len())
+        // One to three made-up kanji.
+        for _ in 0..(1 + rng.below(3)) {
+            let c = (0x4E00 + rng.below(2000)).to_u32()
+            v.surface.push_scalar(c)
+        }
+        v.to.push(v.surface.len())
+    }
+    v
+}
+
+/// A word, with the first ones far more often than the last.
+fn pick_word(mut rng: Rng) -> u64 {
+    let a = rng.below(WORDS)
+    let b = rng.below(WORDS)
+    a * b / WORDS
+}
+
+/// Where the history has got to.
+struct History {
+    rng: Rng
+    time: u32
+    /// The record offsets of all records so far.
+    at: Vec<u32>
+    rows: std.bytes.Bytes
+}
+
+fn History.new(seed: u64, time: u32) -> History {
+    History { rng: Rng { state: seed }, time, at: [], rows: std.bytes.Bytes.new() }
+}
+
+/// Adds `n` records: half are new phrases of 1 to 3 segments, half repeat an earlier one.
+fn History.add(mut h: History, v: Vocabulary, n: u64) {
+    let w = hist.record.Writer.new()
+    for _ in 0..n {
+        h.time += if h.rng.below(5) == 0 { 300 + h.rng.below(1200).to_u32() } else { 1 + h.rng.below(40).to_u32() }
+        let flags: u8 = if h.rng.below(10) < 3 { hist.record.CONTINUES } else { 0 }
+        let start = h.rows.len()
+        if h.at.len() > 16 && h.rng.below(2) == 0 {
+            // Recent phrases come back more often than old ones.
+            let a = h.rng.below(h.at.len())
+            let b = h.rng.below(h.at.len())
+            let from = h.at[if a > b { a } else { b }].to_u64()
+            let len = std.bytes.load_u16_le(h.rows.view_of(), from).to_u64()
+            for k in 0..len {
+                let byte = h.rows.byte(from + k)
+                h.rows.push_byte(byte)
+            }
+            h.rows.set(start + 2, flags)
+            h.rows.put_u32_le(start + 4, h.time)
+        } else {
+            let pick = h.rng.below(6)
+            let segments: u64 = if pick == 0 { 1 } else if pick == 1 { 3 } else if pick < 4 { 2 } else { 1 + h.rng.below(3) }
+            for _ in 0..segments {
+                let word = pick_word(mut h.rng)
+                let reading: Vec<u8> = v.reading.view_of()[v.at[word]..v.at[word + 1]].to_vec()
+                let surface: Vec<u8> = v.surface.view_of()[v.to[word]..v.to[word + 1]].to_vec()
+                let content = reading.len()
+                let content_surface = surface.len()
+                if h.rng.below(10) < 6 {
+                    let p = PARTICLES[h.rng.below(8)]
+                    for c in p.chars() {
+                        reading.push(base.kana.from_char(c))
+                    }
+                    surface.push_str(p)
+                }
+                w.seg(reading, surface, content, content_surface)
+            }
+            w.end(h.time, flags)
+            h.rows.push_bytes(w.rows)
+            w.rows.clear()
+        }
+        h.at.push(start.to_u32())
+    }
+}
+
+fn say(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+}
+
+/// Nanoseconds as milliseconds with three decimals.
+fn ms(ns: u64) -> str {
+    let rest = ns / 1000 % 1000
+    let pad = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${ns / 1000000}.$pad$rest ms"
+}
+
+fn tenths(a: u64, b: u64) -> str {
+    let x = a * 10 / b
+    "${x / 10}.${x % 10}"
+}
+
+/// The best of `runs` builds, and the size of the result.
+fn time_build(old: [u8], rows: [u8], runs: u64) -> (u64, u64) {
+    let best = std.u64.MAX
+    let size: u64 = 0
+    for _ in 0..runs {
+        let t = std.perf.now_ns()
+        let d = hist.build.build(old, rows) ?? []
+        let took = std.perf.now_ns() - t
+        size = d.len()
+        if took < best { best = took }
+    }
+    (best, size)
+}
+
+/// Cuts rows into pieces of about `BLOCK_ROWS` bytes at record boundaries: the start of each and the end.
+fn cuts(rows: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = [0]
+    let at: u64 = 0
+    let from: u64 = 0
+    while at < rows.len() {
+        at += std.bytes.load_u16_le(rows, at).to_u64()
+        if at - from >= BLOCK_ROWS || at == rows.len() {
+            out.push(at)
+            from = at
+        }
+    }
+    out
+}
+
+fn records_in(rows: [u8]) -> u64 {
+    hist.record.check(rows) ?? 0
+}
+
+/// The last `limit` bytes of the raw image of the rows.
+fn tail(rows: [u8], limit: u64) -> Vec<u8> {
+    let img = hist.block.image(rows) ?? []
+    if img.len() <= limit {
+        return img
+    }
+    img.view_of()[(img.len() - limit)..img.len()].to_vec()
+}
+
+/// Compressed bytes of all blocks of `rows`.
+fn packed_size(rows: [u8], at: Vec<u64>, dict: [u8]) -> u64 {
+    let total: u64 = 0
+    for i in 0..(at.len() - 1) {
+        let block = hist.block.pack(rows[at[i]..at[i + 1]], dict) ?? []
+        total += block.len()
+    }
+    total
+}
+
+/// Compares dictionaries made from the rows before `split` on the blocks after it.
+fn dictionaries(rows: [u8], split: u64) needs { std.sys.Stdio } {
+    let past = rows[0..split]
+    let later = rows[split..rows.len()]
+    let at = cuts(later)
+    let records = records_in(later)
+    // The dictionary is chosen from the most recent part of the past.
+    let recent_from: u64 = 0
+    let p: u64 = 0
+    while p < past.len() {
+        if past.len() - p > 2_000_000 { recent_from = p }
+        p += std.bytes.load_u16_le(past, p).to_u64()
+    }
+    let recent = past[recent_from..past.len()]
+    let raw: u64 = later.len()
+    say("dictionary comparison on ${records} records (${tenths(raw, records)} row bytes per record):")
+    say("  none: ${tenths(packed_size(later, at, []), records)} bytes per record")
+    for limit in [8192u64, 16384, 32768, 65536] {
+        let t = std.perf.now_ns()
+        let chosen = hist.dict.choose(recent, limit)
+        let took = std.perf.now_ns() - t
+        let cut = tail(recent, limit)
+        say("  limit $limit: chosen ${tenths(packed_size(later, at, chosen), records)}, tail of image ${tenths(packed_size(later, at, cut), records)} bytes per record (choose took ${ms(took)})")
+    }
+}
+
+fn measure_range_top(d: [u8]) needs { std.sys.Stdio } {
+    let rng = Rng { state: 77 }
+    let n = hist.index.count(d)
+    let out: Vec<u32> = Vec.with_capacity(16)
+    for length in [1u64, 2, 3, 4] {
+        let keys: Vec<Vec<u8>> = []
+        for _ in 0..10000 {
+            let r = hist.index.reading(d, rng.below(n))
+            let len = if r.len() < length { r.len() } else { length }
+            keys.push(r[0..len].to_vec())
+        }
+        let found: u64 = 0
+        let times: Vec<u64> = Vec.with_capacity(10000)
+        let start = std.perf.now_ns()
+        for key in keys {
+            let t = std.perf.now_ns()
+            let (lo, hi) = hist.index.range(d, key)
+            hist.index.top(d, lo, hi, 10, mut out)
+            times.push(std.perf.now_ns() - t)
+            found += out.len()
+        }
+        let total = std.perf.now_ns() - start
+        times.sort()
+        say("  prefix of $length: range + top 10 average ${total / 10000} ns, 99th percentile ${times[9900]} ns, worst ${times[9999]} ns (ids $found)")
+    }
+}
+
+/// Unpacks and searches every block.
+fn measure_find(blocks: Vec<Vec<u8>>, dict: [u8], needle: [u8], label: str) needs { std.sys.Stdio } {
+    let query: Vec<u8> = [0, hist.find.READING, needle.len().to_u8()]
+    for c in needle {
+        query.push(c)
+    }
+    let best = std.u64.MAX
+    let unpack_best = std.u64.MAX
+    let bytes: u64 = 0
+    for _ in 0..3 {
+        let t = std.perf.now_ns()
+        bytes = 0
+        for b in blocks {
+            let out = hist.find.find_block(b, dict, query, 100) ?? []
+            bytes += out.len()
+        }
+        let took = std.perf.now_ns() - t
+        if took < best { best = took }
+        let u = std.perf.now_ns()
+        let size: u64 = 0
+        for b in blocks {
+            let img = hist.block.decompress(b, dict) ?? []
+            size += img.len()
+        }
+        let took_u = std.perf.now_ns() - u
+        if took_u < unpack_best { unpack_best = took_u }
+        let _ = size.black_box()
+    }
+    say("  $label: unpack + find over ${blocks.len()} blocks ${ms(best)} (decompression alone ${ms(unpack_best)}), $bytes result bytes")
+}
+
+fn memory() needs { std.sys.Stdio } {
+    let rng = Rng { state: 1 }
+    let v = Vocabulary.new(mut rng)
+    let h = History.new(2, 1_600_000_000)
+    h.add(v, 1_000_000)
+    h.at = []
+    let before = std.perf.peak_rss_bytes() ?? 0
+    let d = hist.build.build([], h.rows.view_of()) ?? []
+    let after = std.perf.peak_rss_bytes() ?? 0
+    say("rows ${h.rows.len()} bytes, index ${d.len()} bytes")
+    say("peak memory: ${before / 1048576} MiB before the build (rows and generator), ${after / 1048576} MiB after it")
+}
+
+fn full() needs { std.sys.Stdio } {
+    let rng = Rng { state: 1 }
+    let v = Vocabulary.new(mut rng)
+
+    let small = History.new(3, 1_600_000_000)
+    small.add(v, 100_000)
+    let h = History.new(2, 1_600_000_000)
+    h.add(v, 1_000_000)
+    let rows = h.rows.view_of()
+    say("1,000,000 records: ${rows.len()} bytes of rows (${tenths(rows.len(), 1_000_000)} per record)")
+
+    let (t100, s100) = time_build([], small.rows.view_of(), 3)
+    say("build from 100,000 rows: ${ms(t100)} (index $s100 bytes)")
+    let (t1m, _) = time_build([], rows, 3)
+    let d = hist.build.build([], rows) ?? []
+    say("build from 1,000,000 rows: ${ms(t1m)}")
+    say("index: ${d.len()} bytes, ${tenths(d.len(), 1_000_000)} per record, ${hist.index.count(d)} entries, ${hist.index.pair_count(d)} pairs")
+
+    let later = History.new(5, h.time + 60)
+    later.add(v, 256)
+    let (t_add, _) = time_build(d, later.rows.view_of(), 5)
+    say("adding 256 rows to the index of 1,000,000: ${ms(t_add)}")
+    let (t_256, _) = time_build([], later.rows.view_of(), 100)
+    say("build from 256 rows alone: ${ms(t_256)}")
+
+    say("lookups at 1,000,000:")
+    measure_range_top(d)
+
+    let split = loop (at: u64 = 0) {
+        if at >= rows.len() / 10 { break at }
+        continue(at + std.bytes.load_u16_le(rows, at).to_u64())
+    }
+    dictionaries(rows, split)
+
+    let dict = hist.dict.choose(rows[0..split], 32768)
+    let at = cuts(rows)
+    let blocks: Vec<Vec<u8>> = []
+    let size: u64 = 0
+    let t = std.perf.now_ns()
+    for i in 0..(at.len() - 1) {
+        let b = hist.block.pack(rows[at[i]..at[i + 1]], dict) ?? []
+        size += b.len()
+        blocks.push(b)
+    }
+    let took = std.perf.now_ns() - t
+    say("packed ${blocks.len()} blocks in ${ms(took)}: ${tenths(size, 1_000_000)} bytes per record with a 32 KiB dictionary")
+
+    // Three kana of a common word, of a rare one, and three that are nowhere.
+    let common: Vec<u8> = v.reading.view_of()[v.at[10]..(v.at[10] + 3)].to_vec()
+    let rare: Vec<u8> = v.reading.view_of()[v.at[WORDS - 5]..(v.at[WORDS - 5] + 3)].to_vec()
+    measure_find(blocks, dict, common, "common word")
+    measure_find(blocks, dict, rare, "rare word")
+    measure_find(blocks, dict, [0xD1, 0xD2, 0xD3], "absent")
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() > 0 && args[0] == "memory" {
+        memory()
+    } else {
+        full()
+    }
+}

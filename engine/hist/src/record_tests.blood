@@ -1,0 +1,74 @@
+namespace hist.record
+
+/// Two records of one sentence: "kyou wa" + "hare", then "da".
+fn good() -> Vec<u8> {
+    let w = Writer.new()
+    w.seg([0x80, 0x81, 0x90], std.bytes.of_str("今日は"), 2, "今日".len())
+    w.word([0x82, 0x83], std.bytes.of_str("晴れ"))
+    w.end(1000, 0)
+    w.word([0x84], std.bytes.of_str("だ"))
+    w.end(1001, CONTINUES)
+    std.mem.take(mut w.rows)
+}
+
+/// The good rows with one byte changed.
+fn damaged(at: u64, value: u8) -> bool {
+    let d = good()
+    d[at] = value
+    check(d) is .None
+}
+
+test "good rows are accepted" {
+    let d = good()
+    assert check(d) == .Some(2)
+    assert check([]) == .Some(0)
+    let r = row(d, 0)
+    assert r.count == 2 && r.time == 1000 && r.flags == 0
+    assert r.surfaces - r.readings == 5
+    assert seg(d, 0, 0).content_reading_len == 2
+    assert row(d, r.len).flags == CONTINUES
+}
+
+test "each kind of damage is rejected" {
+    let d = good()
+    let first = row(d, 0)
+    // The record length.
+    assert damaged(0, 7)
+    assert damaged(0, d[0] + 1)
+    assert damaged(0, d[0] - 1)
+    assert damaged(1, 1)
+    // The segment count.
+    assert damaged(3, 0)
+    assert damaged(3, 65)
+    assert damaged(3, 3)
+    // Reading and content lengths of the first segment.
+    assert damaged(8, 0)
+    assert damaged(9, 0)
+    assert damaged(9, 4)
+    // Surface and content surface lengths.
+    assert damaged(10, 0)
+    assert damaged(12, 0)
+    assert damaged(12, 10)
+    // A content word that ends inside a character.
+    assert damaged(12, 4)
+    // Zero bytes and bad UTF-8.
+    assert damaged(first.readings, 0)
+    assert damaged(first.surfaces, 0)
+    assert damaged(first.surfaces, 0xFF)
+    // Trailing bytes and truncation.
+    let more = d.clone()
+    more.push(0)
+    assert check(more) is .None
+    for n in 1..d.len() {
+        assert check(d[0..n]) is .None || n == first.len
+    }
+}
+
+test "readings of over 255 codes are rejected" {
+    let w = Writer.new()
+    let long: Vec<u8> = Vec.filled(128, 0x80)
+    w.word(long, std.bytes.of_str("a"))
+    w.word(long, std.bytes.of_str("b"))
+    w.end(0, 0)
+    assert check(w.rows) is .None
+}

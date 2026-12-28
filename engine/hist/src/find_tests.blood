@@ -1,0 +1,209 @@
+namespace hist.find
+
+@derive(Copy)
+struct Found {
+    first: u32
+    rows: u32
+    time: u32
+}
+
+struct Results {
+    found: Vec<Found>
+    /// The surfaces, each with a '|' after it.
+    text: str
+}
+
+fn bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    out.push_str(s)
+    out
+}
+
+fn needle(mut q: Vec<u8>, term: u8, kind: u8, text: [u8]) {
+    q.push(term)
+    q.push(kind)
+    q.push(text.len().to_u8())
+    for c in text {
+        q.push(c)
+    }
+}
+
+/// Three sentences: two rows "AbC山" + "川" (time 10, 11), one row "空" (20), one row "Zed川" (30).
+fn corpus() -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    w.word([0x80, 0x81], bytes("AbC山"))
+    w.end(10, 0)
+    w.word([0x82], bytes("川"))
+    w.end(11, hist.record.CONTINUES)
+    w.word([0x83], bytes("空"))
+    w.end(20, 0)
+    w.word([0x84, 0x82], bytes("Zed川"))
+    w.end(30, 0)
+    std.mem.take(mut w.rows)
+}
+
+fn read(out: [u8]) -> Results {
+    let r = Results { found: [], text: "" }
+    let at: u64 = 0
+    while at < out.len() {
+        r.found.push(Found {
+            first: std.bytes.load_u32_le(out, at),
+            rows: std.bytes.load_u32_le(out, at + 4),
+            time: std.bytes.load_u32_le(out, at + 8),
+        })
+        let len = std.bytes.load_u32_le(out, at + 12).to_u64()
+        r.text.push(std.bytes.to_str(out[(at + 16)..(at + 16 + len)]) catch { std.Malformed {} => "?" })
+        r.text.push("|")
+        at += 16 + len
+    }
+    r
+}
+
+/// Searches the corpus packed and plain; both must say the same.
+fn search(query: [u8], limit: u64) -> str {
+    let rows = corpus()
+    let block = hist.block.pack(rows, []) ?? []
+    let a = find_block(block, [], query, limit) ?? []
+    let b = find_rows(rows, query, limit) ?? []
+    assert a == b
+    read(a).text
+}
+
+test "a match may cross rows of a sentence" {
+    let q: Vec<u8> = []
+    needle(mut q, 0, SURFACE, bytes("山川"))
+    assert search(q, 10) == "AbC山川|"
+    let r: Vec<u8> = []
+    needle(mut r, 0, READING, [0x81, 0x82])
+    assert search(r, 10) == "AbC山川|"
+}
+
+test "a match does not cross sentences" {
+    let q: Vec<u8> = []
+    needle(mut q, 0, SURFACE, bytes("川空"))
+    assert search(q, 10) == ""
+    let r: Vec<u8> = []
+    needle(mut r, 0, READING, [0x82, 0x83])
+    assert search(r, 10) == ""
+    let z: Vec<u8> = []
+    needle(mut z, 0, SURFACE, [0xB1, 0, 0xE7])
+    assert search(z, 10) == ""
+}
+
+test "each kind of needle" {
+    let q: Vec<u8> = []
+    needle(mut q, 0, READING, [0x82])
+    assert search(q, 10) == "Zed川|AbC山川|"
+    let exact: Vec<u8> = []
+    needle(mut exact, 0, SURFACE, bytes("abc"))
+    assert search(exact, 10) == ""
+    let lower: Vec<u8> = []
+    needle(mut lower, 0, SURFACE_LOWER, bytes("abc"))
+    assert search(lower, 10) == "AbC山川|"
+    let upper: Vec<u8> = []
+    needle(mut upper, 0, SURFACE, bytes("Zed"))
+    assert search(upper, 10) == "Zed川|"
+}
+
+test "every term must match, by any of its needles" {
+    let q: Vec<u8> = []
+    needle(mut q, 5, SURFACE, bytes("川"))
+    needle(mut q, 9, SURFACE, bytes("山"))
+    assert search(q, 10) == "AbC山川|"
+    // Either of the needles of a term will do.
+    needle(mut q, 9, READING, [0x84])
+    assert search(q, 10) == "Zed川|AbC山川|"
+    needle(mut q, 200, SURFACE, bytes("海"))
+    assert search(q, 10) == ""
+}
+
+test "no needles gives everything, newest first, up to the limit" {
+    assert search([], 10) == "Zed川|空|AbC山川|"
+    assert search([], 2) == "Zed川|空|"
+    assert search([], 0) == ""
+}
+
+test "row numbers and times, in the first and the last sentence" {
+    let rows = corpus()
+    let all = read(find_rows(rows, [], 10) ?? [])
+    assert all.found.len() == 3
+    assert all.found[0].first == 3 && all.found[0].rows == 1 && all.found[0].time == 30
+    assert all.found[1].first == 2 && all.found[1].rows == 1 && all.found[1].time == 20
+    assert all.found[2].first == 0 && all.found[2].rows == 2 && all.found[2].time == 10
+    let first: Vec<u8> = []
+    needle(mut first, 0, SURFACE, bytes("AbC"))
+    let f = read(find_rows(rows, first, 10) ?? [])
+    assert f.found.len() == 1 && f.found[0].first == 0 && f.found[0].time == 10
+    let last: Vec<u8> = []
+    needle(mut last, 0, SURFACE, bytes("Zed"))
+    let l = read(find_rows(rows, last, 10) ?? [])
+    assert l.found.len() == 1 && l.found[0].first == 3 && l.found[0].time == 30
+}
+
+test "a first row with CONTINUES starts a sentence" {
+    let w = hist.record.Writer.new()
+    w.word([0x80], bytes("a"))
+    w.end(5, hist.record.CONTINUES)
+    w.word([0x81], bytes("b"))
+    w.end(6, 0)
+    assert read(find_rows(w.rows, [], 10) ?? []).text == "b|a|"
+}
+
+test "no rows, and queries that are not whole" {
+    assert (find_rows([], [], 10) ?? [1]).len() == 0
+    let q: Vec<u8> = []
+    needle(mut q, 0, SURFACE, bytes("a"))
+    assert (find_rows([], q, 10) ?? [1]).len() == 0
+    let rows = corpus()
+    assert find_rows(rows, [0, 1], 10) is .None
+    assert find_rows(rows, [0, 3, 1, 97], 10) is .None
+    assert find_rows(rows, [0, 1, 2, 97], 10) is .None
+}
+
+/// Whether `text` holds `part`.
+fn holds(text: [u8], part: [u8]) -> bool {
+    std.bytes.find(text, 0, text.len(), part) != text.len()
+}
+
+test "the same sentences as looking at each one" (seed: u64) {
+    let rows = hist.sample.rows(seed, 200, 1000)
+    // The sentences, the slow way.
+    let readings: Vec<Vec<u8>> = []
+    let surfaces: Vec<Vec<u8>> = []
+    let at: u64 = 0
+    while at < rows.len() {
+        let r = hist.record.row(rows, at)
+        if at == 0 || (r.flags & hist.record.CONTINUES) == 0 {
+            readings.push([])
+            surfaces.push([])
+        }
+        let i = readings.len() - 1
+        for k in r.readings..r.surfaces {
+            readings[i].push(rows[k])
+        }
+        for k in r.surfaces..(at + r.len) {
+            surfaces[i].push(rows[k])
+        }
+        at += r.len
+    }
+    let block = hist.block.pack(rows, []) ?? []
+    let spellings = ["山", "川山", "空", "海川", "Abは", "は"]
+    for trial in 0..24 {
+        let code: u8 = 0x80 + (trial % 4).to_u8()
+        let reading: Vec<u8> = [code, 0x80 + (trial / 4 % 4).to_u8()]
+        let surface = bytes(spellings[trial % 6])
+        let q: Vec<u8> = []
+        needle(mut q, 0, READING, reading)
+        needle(mut q, 1, SURFACE, surface)
+        let want = ""
+        let left = readings.len()
+        while left > 0 {
+            left -= 1
+            if holds(readings[left], reading) && holds(surfaces[left], surface) {
+                want.push(std.bytes.to_str(surfaces[left])?)
+                want.push("|")
+            }
+        }
+        assert read(find_block(block, [], q, 1000) ?? []).text == want
+    }
+}

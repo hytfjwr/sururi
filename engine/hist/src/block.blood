@@ -1,0 +1,260 @@
+/// Rows stored as one compressed block.
+///
+/// The raw image is
+///
+/// ```
+///  0  u32  number of rows
+///  4  u32  size of the times column
+///  8  u32  size of the shapes column
+/// 12  u32  size of the readings column
+/// 16  u32  size of the surfaces column
+/// 20  .. the four columns, in that order
+/// ```
+///
+/// - times: per row a zigzag LEB128 varint of the difference to the row before (the first against 0)
+/// - shapes: per row the flags, the segment count and the 6-byte segment entries, as in the record
+/// - readings and surfaces: the text of the rows, with one 0 after the last row of each sentence.
+///   A sentence is a row and all directly following rows with CONTINUES. (A first row with
+///   CONTINUES starts a sentence like any other.)
+///
+/// A block is the image compressed as one zstd frame (window log 17, no checksum, content size
+/// stored) with a raw-content dictionary; an empty dictionary means none. All numbers are
+/// little-endian.
+namespace hist.block
+
+pub const HEADER: u64 = 20
+pub const MAX_IMAGE: u64 = 4_194_304
+
+/// Where the columns of an image are.
+@derive(Copy)
+pub struct Image {
+    rows: u64
+    times: u64
+    shapes: u64
+    readings: u64
+    surfaces: u64
+    end: u64
+}
+
+/// Reads the header and checks that the columns fill the image exactly.
+pub fn open(img: [u8]) -> Option<Image> {
+    if img.len() < HEADER {
+        return .None
+    }
+    let times = HEADER
+    let shapes = times + std.bytes.load_u32_le(img, 4).to_u64()
+    let readings = shapes + std.bytes.load_u32_le(img, 8).to_u64()
+    let surfaces = readings + std.bytes.load_u32_le(img, 12).to_u64()
+    let end = surfaces + std.bytes.load_u32_le(img, 16).to_u64()
+    if end != img.len() {
+        return .None
+    }
+    .Some(Image { rows: std.bytes.load_u32_le(img, 0).to_u64(), times, shapes, readings, surfaces, end })
+}
+
+/// The raw image of rows, or none if the rows do not pass `record.check`.
+pub fn image(rows: [u8]) -> Option<Vec<u8>> {
+    let .Some(n) = hist.record.check(rows) else { return .None }
+    let times: Vec<u8> = Vec.with_capacity(n * 2)
+    let shapes: Vec<u8> = Vec.with_capacity(n * 14)
+    let readings: std.bytes.Bytes = std.bytes.Bytes.with_capacity(rows.len() / 4)
+    let surfaces: std.bytes.Bytes = std.bytes.Bytes.with_capacity(rows.len() / 2)
+    let at: u64 = 0
+    let last: i64 = 0
+    for i in 0..n {
+        let r = hist.record.row(rows, at)
+        let t = r.time.to_i64()
+        put_varint(mut times, zigzag(t - last))
+        last = t
+        shapes.push(r.flags)
+        shapes.push(r.count.to_u8())
+        for k in (r.at + hist.record.HEADER)..r.readings {
+            shapes.push(rows[k])
+        }
+        at += r.len
+        readings.push_bytes(rows[r.readings..r.surfaces])
+        surfaces.push_bytes(rows[r.surfaces..at])
+        // Flags of the next record, if any: without CONTINUES this sentence ends here.
+        if i + 1 == n || (rows[at + 2] & hist.record.CONTINUES) == 0 {
+            readings.push_byte(0)
+            surfaces.push_byte(0)
+        }
+    }
+    let img: std.bytes.Bytes = std.bytes.Bytes.with_capacity(HEADER + times.len() + shapes.len() + readings.len() + surfaces.len())
+    img.push_u32_le(n.to_u32())
+    img.push_u32_le(times.len().to_u32())
+    img.push_u32_le(shapes.len().to_u32())
+    img.push_u32_le(readings.len().to_u32())
+    img.push_u32_le(surfaces.len().to_u32())
+    img.push_bytes(times)
+    img.push_bytes(shapes)
+    img.push_bytes(readings.view_of())
+    img.push_bytes(surfaces.view_of())
+    .Some(std.bytes.Bytes.into_vec(move img))
+}
+
+/// Compresses rows. None if the rows are not good or their image is over `MAX_IMAGE`.
+pub fn pack(rows: [u8], dict: [u8]) -> Option<Vec<u8>> {
+    let .Some(img) = image(rows) else { return .None }
+    if img.len() > MAX_IMAGE {
+        return .None
+    }
+    let opts = std.compress.zstd.EncodeOptions { window_log: 17, checksum: false, content_size: .Some(img.len()) }
+    .Some(std.compress.zstd.compress_with_dict_options(img, std.compress.zstd.Dict.raw_content(dict), opts))
+}
+
+/// The raw image inside a block. None if it cannot be decompressed or is over `MAX_IMAGE`.
+pub fn decompress(block: [u8], dict: [u8]) -> Option<Vec<u8>> {
+    let header = try { std.compress.zstd.inspect_frame_header(block)? }.ok()
+    let size = if header is .Some(h) { h.content_size ?? 0 } else { return .None }
+    if size > MAX_IMAGE {
+        return .None
+    }
+    // A decoder for each block is faster than `decompress_with_dict`: 30 ms against 42 ms for the
+    // 700 blocks of a million records.
+    let opts = std.compress.zstd.DecodeOptions { max_out: MAX_IMAGE }
+    let decoder = std.compress.zstd.Decoder.with_dict(opts, std.compress.zstd.Dict.raw_content(dict))
+    let out: Vec<u8> = Vec.with_capacity(size)
+    try {
+        decoder.push(block, mut out)?
+        std.compress.zstd.Decoder.finish(move decoder, mut out)?
+        out
+    }.ok()
+}
+
+/// Gives back exactly the rows that were packed, or none for corrupt input.
+pub fn unpack(block: [u8], dict: [u8]) -> Option<Vec<u8>> {
+    let .Some(img) = decompress(block, dict) else { return .None }
+    rows_of(img)
+}
+
+/// The rows of a raw image, or none if it is not a whole image of good rows.
+pub fn rows_of(img: [u8]) -> Option<Vec<u8>> {
+    let .Some(im) = open(img) else { return .None }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(img.len() + img.len() / 4)
+    let t = im.times
+    let s = im.shapes
+    let r = im.readings
+    let f = im.surfaces
+    let time: i64 = 0
+    for i in 0..im.rows {
+        let .Some(delta) = varint(img, mut t, im.shapes) else { return .None }
+        let .Some(next) = add_time(time, delta) else { return .None }
+        time = next
+        let .Some(shape) = shape(img, mut s, im.readings) else { return .None }
+        if i > 0 && (shape.flags & hist.record.CONTINUES) == 0 {
+            if !end_of_sentence(img, mut r, im.surfaces) || !end_of_sentence(img, mut f, im.end) {
+                return .None
+            }
+        }
+        if shape.reading_len > im.surfaces - r || shape.surface_len > im.end - f {
+            return .None
+        }
+        let len = hist.record.HEADER + shape.count * hist.record.SEG_BYTES + shape.reading_len + shape.surface_len
+        if len > 0xFFFF {
+            return .None
+        }
+        out.push_u16_le(len.to_u16())
+        out.push_byte(shape.flags)
+        out.push_byte(shape.count.to_u8())
+        out.push_u32_le(time.to_u32())
+        out.push_bytes(img[shape.segs..(shape.segs + shape.count * hist.record.SEG_BYTES)])
+        out.push_bytes(img[r..(r + shape.reading_len)])
+        out.push_bytes(img[f..(f + shape.surface_len)])
+        r += shape.reading_len
+        f += shape.surface_len
+    }
+    if im.rows > 0 && (!end_of_sentence(img, mut r, im.surfaces) || !end_of_sentence(img, mut f, im.end)) {
+        return .None
+    }
+    if t != im.shapes || s != im.readings || r != im.surfaces || f != im.end {
+        return .None
+    }
+    let rows = std.bytes.Bytes.into_vec(move out)
+    if hist.record.check(rows) is .None {
+        return .None
+    }
+    .Some(rows)
+}
+
+/// The shape of one row, as read from the shapes column.
+@derive(Copy)
+pub struct Shape {
+    flags: u8
+    count: u64
+    /// Where the segment entries start in the image.
+    segs: u64
+    reading_len: u64
+    surface_len: u64
+}
+
+/// Reads the shape at `at`, which is moved past it. `end` is the end of the column.
+@inline
+pub fn shape(img: [u8], mut at: u64, end: u64) -> Option<Shape> {
+    if end - at < 2 {
+        return .None
+    }
+    let flags = img[at]
+    let count = img[at + 1].to_u64()
+    let segs = at + 2
+    if count < 1 || count > hist.record.MAX_SEGMENTS || count * hist.record.SEG_BYTES > end - segs {
+        return .None
+    }
+    let reading_len: u64 = 0
+    let surface_len: u64 = 0
+    for k in 0..count {
+        let p = segs + k * hist.record.SEG_BYTES
+        reading_len += img[p].to_u64()
+        surface_len += std.bytes.load_u16_le(img, p + 2).to_u64()
+    }
+    at = segs + count * hist.record.SEG_BYTES
+    .Some(Shape { flags, count, segs, reading_len, surface_len })
+}
+
+/// Reads one varint of the times column, or none if it runs over `end` or is too long.
+@inline
+pub fn varint(img: [u8], mut at: u64, end: u64) -> Option<u64> {
+    let v: u64 = 0
+    let shift: u64 = 0
+    while at < end && shift < 35 {
+        let b = img[at]
+        at += 1
+        v |= (b & 0x7F).to_u64() << shift
+        if b < 0x80 {
+            return .Some(v)
+        }
+        shift += 7
+    }
+    .None
+}
+
+/// Adds a zigzag difference to a time. None if the result is not a `u32`.
+@inline
+pub fn add_time(time: i64, delta: u64) -> Option<i64> {
+    let d = (delta >> 1).to_i64()
+    let next = if (delta & 1) == 0 { time + d } else { time - d - 1 }
+    if next < 0 || next > 0xFFFFFFFF { .None } else { .Some(next) }
+}
+
+/// Steps over the 0 that ends a sentence.
+@inline
+fn end_of_sentence(img: [u8], mut at: u64, end: u64) -> bool {
+    if at >= end || img[at] != 0 {
+        return false
+    }
+    at += 1
+    true
+}
+
+fn zigzag(d: i64) -> u64 {
+    if d >= 0 { d.to_u64() * 2 } else { (-d).to_u64() * 2 - 1 }
+}
+
+fn put_varint(mut out: Vec<u8>, v: u64) {
+    let x = v
+    while x >= 0x80 {
+        out.push((x & 0x7F).to_u8() | 0x80)
+        x >>= 7
+    }
+    out.push(x.to_u8())
+}

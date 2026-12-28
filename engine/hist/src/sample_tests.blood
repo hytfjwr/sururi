@@ -1,0 +1,73 @@
+/// Made-up records for the tests.
+namespace hist.sample
+
+/// A small pseudo-random generator.
+@derive(Copy)
+struct Rng {
+    state: u64
+}
+
+fn Rng.new(seed: u64) -> Rng {
+    Rng { state: seed * 2 + 1 }
+}
+
+@overflow(wrap)
+fn Rng.below(mut r: Rng, n: u64) -> u64 {
+    r.state = r.state * 0x5851F42D4C957F2D + 0x14057B7EF767814F
+    (r.state >> 33) % n
+}
+
+/// A word of the made-up language: `len` kana codes from a few, and a surface made from them.
+fn word(mut rng: Rng, len: u64, mut reading: Vec<u8>, mut surface: Vec<u8>) {
+    for _ in 0..len {
+        let c = rng.below(4)
+        reading.push(0x80 + c.to_u8())
+        // Two spellings per code, so that one reading has several surfaces.
+        let spelled = if rng.below(8) == 0 { "Ab" } else { ["山", "川", "空", "海"][c] }
+        surface.push_str(spelled)
+    }
+}
+
+/// Adds one random record at `time`. Long segments and very long surfaces turn up now and then.
+fn record(mut rng: Rng, mut w: hist.record.Writer, time: u32) {
+    let shape = rng.below(40)
+    let segments: u64 = if shape == 0 { 2 } else { 1 + rng.below(3) }
+    for k in 0..segments {
+        let reading: Vec<u8> = []
+        let surface: Vec<u8> = []
+        let long = shape == 0 && k == 0
+        let len: u64 = if long { 101 } else { 1 + rng.below(2) }
+        word(mut rng, len, mut reading, mut surface)
+        let content = reading.len()
+        let content_surface = surface.len()
+        if rng.below(3) == 0 {
+            reading.push(0x90)
+            surface.push_str("は")
+        }
+        if shape == 1 && k == 0 {
+            for _ in 0..90 {
+                surface.push_str("長")
+            }
+            content_surface = if content_surface < surface.len() { content_surface } else { surface.len() }
+        }
+        w.seg(reading, surface, content, content_surface)
+    }
+    w.end(time, if rng.below(4) == 0 { hist.record.CONTINUES } else { 0 })
+}
+
+/// `n` records with times from `from` on, mostly close together, sometimes far apart or earlier.
+fn rows(seed: u64, n: u64, from: u32) -> Vec<u8> {
+    let rng = Rng.new(seed)
+    let w = hist.record.Writer.new()
+    let time = from
+    for _ in 0..n {
+        match rng.below(12) {
+            0 => time += 1_000_000 + rng.below(5_000_000).to_u32(),
+            1 => time += 299 + rng.below(4).to_u32(),
+            2 => time -= rng.below(100).to_u32(),
+            _ => time += rng.below(120).to_u32(),
+        }
+        record(mut rng, mut w, time)
+    }
+    std.mem.take(mut w.rows)
+}

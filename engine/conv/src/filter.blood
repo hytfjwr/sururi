@@ -13,6 +13,7 @@ const JOINT_GAP: i32 = 3453
 const SMALL_JOINT_GAP: i32 = 1151
 const MIN_COST: i32 = 100
 
+@derive(Copy)
 pub enum Verdict {
     Keep
     Drop

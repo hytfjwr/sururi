@@ -50,7 +50,9 @@ pub fn Cands.keep(mut c: Cands, x: Cand, place: u64) -> bool {
             return false
         }
     }
-    let _ = c.list.insert(place, x) catch { _ => c.list.push(x) }
+    // A place behind the end means the end.
+    let at = if place < c.list.len() { place } else { c.list.len() }
+    let _ = c.list.insert(at, x) catch { std.NotFound => c.list.push(x) }
     true
 }
 

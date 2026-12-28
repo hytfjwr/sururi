@@ -7,6 +7,7 @@ namespace bench.eval
 
 const NOWHERE: u64 = 0xFFFFFFFF
 
+@derive(Copy)
 struct Tally {
     right: u64
     all: u64
@@ -67,7 +68,7 @@ fn heads_of(d: [u8]) -> Vec<u64> {
     v
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError, tools.source.Bad } {
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, tools.source.Bad } {
     let args = std.os.args()
     let d = std.sys.Fs.read(args[0])?
     let text = std.sys.Fs.read(args[1])?

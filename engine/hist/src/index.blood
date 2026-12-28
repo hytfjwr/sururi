@@ -1,0 +1,413 @@
+/// The index of everything committed, for prediction and learning: one flat buffer.
+///
+/// ```
+///  0  u32  magic
+///  4  u32  size of the buffer
+///  8  u32  number of entries
+/// 12  u32  number of pairs
+/// 16  u32  size of the text pool
+/// 20  u32  offset of each column: starts, scores, lasts, tops, pair_prev, pair_next, pair_scores,
+///          pool (8 numbers)
+/// 52  .. the columns, each aligned to 4 bytes
+/// ```
+///
+/// - starts: `u32` per entry and one more, the offset of the entry's text in the pool
+/// - scores: `f32` per entry; lasts: `u32` per entry, the time of the last use
+/// - tops: the maxima of each 32 scores, then of each 32 of those, and so on until one is left
+///   (no levels without entries, one level for 1..=32 entries)
+/// - pairs, sorted by (previous, next): pair_prev `u32`, pair_next `u32`, pair_scores `f32`
+/// - pool, per entry: flags `u8`, reading length `u8`, segment count `u8`, reading, 4 bytes per
+///   segment (reading length, content reading length, surface length, content surface length,
+///   `u8` each), surface
+///
+/// Entries are unique by (reading, surface) and sorted by reading, then surface, both bytewise.
+/// A score is log2 of the sum over uses of weight * 2^(time / `HALF_LIFE`), so it does not depend
+/// on the current time. All numbers are little-endian. An empty buffer is an index without entries.
+namespace hist.index
+
+pub const MAGIC: u32 = 0x31584853
+pub const HEADER: u64 = 52
+pub const HALF_LIFE: f64 = 2592000.0
+/// Entries covered by one maximum of the first level of tops, as a power of two.
+pub const TOP_SHIFT: u64 = 5
+pub const TOP_WIDTH: u64 = 32
+/// Entry numbers stay below this so that a number and a level fit in 32 bits.
+pub const MAX_ENTRIES: u64 = 0x20000000
+
+/// The entry is a segment of a record.
+pub const SEGMENT: u8 = 1
+/// The entry is a whole record.
+pub const PHRASE: u8 = 2
+/// The entry is a content word: a segment without its trailing particles.
+pub const CONTENT: u8 = 4
+
+pub const H_STARTS: u64 = 20
+pub const H_SCORES: u64 = 24
+pub const H_LASTS: u64 = 28
+pub const H_TOPS: u64 = 32
+pub const H_PAIR_PREV: u64 = 36
+pub const H_PAIR_NEXT: u64 = 40
+pub const H_PAIR_SCORES: u64 = 44
+pub const H_POOL: u64 = 48
+
+/// One entry. The offsets are into the buffer.
+@derive(Copy)
+pub struct Entry {
+    reading: u64
+    reading_len: u64
+    segments: u64
+    segment_count: u64
+    surface: u64
+    surface_len: u64
+    score: f32
+    last: u32
+    flags: u8
+}
+
+/// The number of entries.
+@inline
+pub fn count(d: [u8]) -> u64 {
+    if d.len() == 0 { 0 } else { std.bytes.load_u32_le(d, 8).to_u64() }
+}
+
+/// The number of pairs.
+@inline
+pub fn pair_count(d: [u8]) -> u64 {
+    if d.len() == 0 { 0 } else { std.bytes.load_u32_le(d, 12).to_u64() }
+}
+
+@inline
+pub fn column(d: [u8], header_at: u64) -> u64 {
+    std.bytes.load_u32_le(d, header_at).to_u64()
+}
+
+/// The offset in the pool where the text of entry `i` starts; `i` may be the number of entries.
+@inline
+pub fn start(d: [u8], i: u64) -> u64 {
+    std.bytes.load_u32_le(d, column(d, H_STARTS) + i * 4).to_u64()
+}
+
+@inline
+pub fn score(d: [u8], i: u64) -> f32 {
+    std.f32.from_bits(std.bytes.load_u32_le(d, column(d, H_SCORES) + i * 4))
+}
+
+@inline
+pub fn last(d: [u8], i: u64) -> u32 {
+    std.bytes.load_u32_le(d, column(d, H_LASTS) + i * 4)
+}
+
+@inline
+pub fn entry(d: [u8], i: u64) -> Entry {
+    let pool = column(d, H_POOL)
+    let at = pool + start(d, i)
+    let reading_len = d[at + 1].to_u64()
+    let segment_count = d[at + 2].to_u64()
+    let segments = at + 3 + reading_len
+    let surface = segments + segment_count * 4
+    Entry {
+        reading: at + 3,
+        reading_len,
+        segments,
+        segment_count,
+        surface,
+        surface_len: pool + start(d, i + 1) - surface,
+        score: score(d, i),
+        last: last(d, i),
+        flags: d[at],
+    }
+}
+
+/// The reading of entry `i`.
+@inline
+pub fn reading(d: [u8], i: u64) -> [u8] from { d } {
+    let at = column(d, H_POOL) + start(d, i)
+    d[(at + 3)..(at + 3 + d[at + 1].to_u64())]
+}
+
+/// The surface of entry `i`.
+@inline
+pub fn surface(d: [u8], i: u64) -> [u8] from { d } {
+    let e = entry(d, i)
+    d[e.surface..(e.surface + e.surface_len)]
+}
+
+/// The entries whose reading starts with `key`. Those with exactly that reading come first.
+pub fn range(d: [u8], key: [u8]) -> (u64, u64) {
+    let lo = lower_reading(d, key)
+    let hi = loop (a: u64 = lo, b: u64 = count(d)) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        if std.bytes.starts_with(reading(d, m), key) {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+    (lo, hi)
+}
+
+/// The entries whose reading is `key`.
+pub fn exact(d: [u8], key: [u8]) -> (u64, u64) {
+    let lo = lower_reading(d, key)
+    let hi = loop (a: u64 = lo, b: u64 = count(d)) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        if reading(d, m) == key {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+    (lo, hi)
+}
+
+/// The first entry whose reading is not below `key`.
+fn lower_reading(d: [u8], key: [u8]) -> u64 {
+    loop (a: u64 = 0, b: u64 = count(d)) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        if std.bytes.cmp(reading(d, m), key) is .Less {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+}
+
+/// Inside `lo..hi`, whose readings agree on their first `depth` codes, those with `code` next.
+pub fn narrow(d: [u8], lo: u64, hi: u64, depth: u64, code: u8) -> (u64, u64) {
+    // The key of an entry is its code at `depth` plus one, and 0 if its reading ends there.
+    let from = lower_code(d, lo, hi, depth, code.to_u64() + 1)
+    let to = lower_code(d, from, hi, depth, code.to_u64() + 2)
+    (from, to)
+}
+
+fn lower_code(d: [u8], lo: u64, hi: u64, depth: u64, want: u64) -> u64 {
+    loop (a: u64 = lo, b: u64 = hi) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        let r = reading(d, m)
+        let key: u64 = if r.len() > depth { r[depth].to_u64() + 1 } else { 0 }
+        if key < want {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+}
+
+/// The entry with this reading and surface.
+pub fn id_of(d: [u8], key: [u8], text: [u8]) -> Option<u64> {
+    let n = count(d)
+    let i = loop (a: u64 = 0, b: u64 = n) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        let below = match std.bytes.cmp(reading(d, m), key) {
+            .Less => true,
+            .Greater => false,
+            .Equal => std.bytes.cmp(surface(d, m), text) is .Less,
+        }
+        if below {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+    if i < n && reading(d, i) == key && surface(d, i) == text { .Some(i) } else { .None }
+}
+
+/// The number of maxima in the level above `n` scores.
+@inline
+pub fn level_size(n: u64) -> u64 {
+    (n + TOP_WIDTH - 1) / TOP_WIDTH
+}
+
+/// How many maxima there are in all levels above `n` entries.
+pub fn tops_len(n: u64) -> u64 {
+    let total: u64 = 0
+    let size = n
+    while size > 1 || (total == 0 && size > 0) {
+        size = level_size(size)
+        total += size
+    }
+    total
+}
+
+/// A number that orders like the score.
+@inline
+fn order(bits: u32) -> u64 {
+    if (bits & 0x80000000) == 0 { (bits | 0x80000000).to_u64() } else { (bits ^ 0xFFFFFFFF).to_u64() }
+}
+
+/// A node of the search for the best scores: `1 << (5 * level)` entries from `from`. A larger key
+/// has a higher maximum, or the same and starts earlier. Level 0 is one entry.
+@inline
+fn heap_key(bits: u32, from: u64, level: u64) -> u64 {
+    (order(bits) << 32) | (0xFFFFFFFF - (from * 8 + level))
+}
+
+/// Replaces `out` with the numbers of the `k` entries of `lo..hi` with the highest scores, best
+/// first, ties by number.
+pub fn top(d: [u8], lo: u64, hi: u64, k: u64, mut out: Vec<u32>) {
+    out.clear()
+    let n = count(d)
+    let end = if hi < n { hi } else { n }
+    if k == 0 || lo >= end {
+        return
+    }
+    let scores = column(d, H_SCORES)
+    // Where each level of tops starts; level 0 is the scores themselves.
+    let levels: [u64; 8] = [0; 8]
+    levels[0] = scores
+    let depth: u64 = 0
+    let at = column(d, H_TOPS)
+    let size = n
+    while size > 1 || (depth == 0 && size > 0) {
+        size = level_size(size)
+        depth += 1
+        levels[depth] = at
+        at += size * 4
+    }
+
+    // Cover the range with whole blocks, as large as they can be.
+    let heap: std.BinaryHeap<u64> = std.BinaryHeap.with_capacity(512)
+    let i = lo
+    while i < end {
+        let level: u64 = 0
+        while level < depth {
+            let width = 1u64 << (TOP_SHIFT * (level + 1))
+            if (i & (width - 1)) != 0 || i + width > end {
+                break
+            }
+            level += 1
+        }
+        let bits = std.bytes.load_u32_le(d, levels[level] + (i >> (TOP_SHIFT * level)) * 4)
+        heap.push(heap_key(bits, i, level))
+        i += 1u64 << (TOP_SHIFT * level)
+    }
+
+    while out.len() < k {
+        let .Some(key) = heap.pop() else { break }
+        let node = 0xFFFFFFFF - (key & 0xFFFFFFFF)
+        let level = node & 7
+        let from = node >> 3
+        if level == 0 {
+            out.push(from.to_u32())
+            continue
+        }
+        let child = level - 1
+        let first = from >> (TOP_SHIFT * child)
+        for j in 0..TOP_WIDTH {
+            let bits = std.bytes.load_u32_le(d, levels[child] + (first + j) * 4)
+            heap.push(heap_key(bits, from + (j << (TOP_SHIFT * child)), child))
+        }
+    }
+}
+
+@inline
+fn pair_key(d: [u8], prev: u64, next: u64, j: u64) -> u64 {
+    (std.bytes.load_u32_le(d, prev + j * 4).to_u64() << 32) | std.bytes.load_u32_le(d, next + j * 4).to_u64()
+}
+
+/// The part of the pair columns for `prev` whose next entry is in `lo..hi`.
+pub fn followers(d: [u8], prev: u64, lo: u64, hi: u64) -> (u64, u64) {
+    if d.len() == 0 {
+        return (0, 0)
+    }
+    let from = lower_pair(d, (prev << 32) | lo)
+    let to = lower_pair(d, (prev << 32) | hi)
+    (from, if to < from { from } else { to })
+}
+
+fn lower_pair(d: [u8], want: u64) -> u64 {
+    let prev = column(d, H_PAIR_PREV)
+    let next = column(d, H_PAIR_NEXT)
+    loop (a: u64 = 0, b: u64 = pair_count(d)) {
+        if a >= b { break a }
+        let m = (a + b) / 2
+        if pair_key(d, prev, next, m) < want {
+            continue(m + 1, b)
+        }
+        continue(a, m)
+    }
+}
+
+/// The next entry and the score of pair `j`.
+@inline
+pub fn follower(d: [u8], j: u64) -> (u32, f32) {
+    let next = std.bytes.load_u32_le(d, column(d, H_PAIR_NEXT) + j * 4)
+    let bits = std.bytes.load_u32_le(d, column(d, H_PAIR_SCORES) + j * 4)
+    (next, std.f32.from_bits(bits))
+}
+
+/// Where the columns go for these counts, as the eight offsets of the header and the total size.
+pub fn layout(entries: u64, pairs: u64, pool: u64) -> ([u64; 8], u64) {
+    let sizes: [u64; 8] = [
+        (entries + 1) * 4,
+        entries * 4,
+        entries * 4,
+        tops_len(entries) * 4,
+        pairs * 4,
+        pairs * 4,
+        pairs * 4,
+        pool,
+    ]
+    let at: [u64; 8] = [0; 8]
+    let end = HEADER
+    for i in 0..8 {
+        at[i] = end
+        end += (sizes[i] + 3) / 4 * 4
+    }
+    (at, end)
+}
+
+/// Whether a buffer is a whole index: every offset and length that lookups follow is in range.
+pub fn check(d: [u8]) -> bool {
+    if d.len() == 0 {
+        return true
+    }
+    if d.len() < HEADER || d.len() > 0xFFFFFFFF || std.bytes.load_u32_le(d, 0) != MAGIC {
+        return false
+    }
+    if std.bytes.load_u32_le(d, 4).to_u64() != d.len() {
+        return false
+    }
+    let n = count(d)
+    let m = pair_count(d)
+    let pool = std.bytes.load_u32_le(d, 16).to_u64()
+    if n >= MAX_ENTRIES {
+        return false
+    }
+    let (at, size) = layout(n, m, pool)
+    if size != d.len() {
+        return false
+    }
+    for i in 0..8 {
+        if column(d, H_STARTS + i * 4) != at[i] {
+            return false
+        }
+    }
+    if start(d, 0) != 0 || start(d, n) != pool {
+        return false
+    }
+    let from: u64 = 0
+    for i in 0..n {
+        let to = start(d, i + 1)
+        if to < from + 3 || to > pool {
+            return false
+        }
+        let p = column(d, H_POOL) + from
+        let head = 3 + d[p + 1].to_u64() + d[p + 2].to_u64() * 4
+        if d[p + 2] == 0 || d[p + 2].to_u64() > hist.record.MAX_SEGMENTS || head > to - from {
+            return false
+        }
+        from = to
+    }
+    let prev = column(d, H_PAIR_PREV)
+    let next = column(d, H_PAIR_NEXT)
+    let before: u64 = 0
+    for j in 0..m {
+        let key = pair_key(d, prev, next, j)
+        if (j > 0 && key <= before) || (key >> 32) >= n || (key & 0xFFFFFFFF) >= n {
+            return false
+        }
+        before = key
+    }
+    true
+}

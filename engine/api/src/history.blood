@@ -1,0 +1,66 @@
+/// The history functions as Swift calls them.
+///
+/// Every function returns the number of bytes of its result (`sururi_rows_check`: the number of
+/// records). If that is more than `out` holds, nothing was written and the caller tries again with
+/// a larger buffer. -1 means the input is malformed. `out` must not overlap the other buffers.
+///
+/// A trap makes a function return 0; `sururi_last_trap_code` on the same thread then is not 0.
+namespace api.history
+
+const MALFORMED: i64 = -1
+
+fn give(result: [u8], mut out: [u8]) -> i64 {
+    if result.len() <= out.len() {
+        std.slice.copy_bytes(mut out, result)
+    }
+    result.len().to_i64()
+}
+
+fn give_some(result: Option<Vec<u8>>, mut out: [u8]) -> i64 {
+    if result is .Some(r) { give(r, mut out) } else { MALFORMED }
+}
+
+/// The number of records in the rows.
+@export("sururi_rows_check")
+pub fn sururi_rows_check(rows: [u8]) -> i64 {
+    if hist.record.check(rows) is .Some(n) { n.to_i64() } else { MALFORMED }
+}
+
+/// Compresses rows into a block. An empty dictionary means none.
+@export("sururi_block_pack")
+pub fn sururi_block_pack(rows: [u8], dict: [u8], mut out: [u8]) -> i64 {
+    give_some(hist.block.pack(rows, dict), mut out)
+}
+
+/// The rows of a block.
+@export("sururi_block_unpack")
+pub fn sururi_block_unpack(block: [u8], dict: [u8], mut out: [u8]) -> i64 {
+    give_some(hist.block.unpack(block, dict), mut out)
+}
+
+/// Searches a block; see `hist.find` for the query and the result.
+@export("sururi_block_find")
+pub fn sururi_block_find(block: [u8], dict: [u8], query: [u8], limit: u32, mut out: [u8]) -> i64 {
+    give_some(hist.find.find_block(block, dict, query, limit.to_u64()), mut out)
+}
+
+/// Searches rows that are not packed yet.
+@export("sururi_rows_find")
+pub fn sururi_rows_find(rows: [u8], query: [u8], limit: u32, mut out: [u8]) -> i64 {
+    give_some(hist.find.find_rows(rows, query, limit.to_u64()), mut out)
+}
+
+/// A new index of an old one (or none) and rows; see `hist.build`.
+@export("sururi_index_build")
+pub fn sururi_index_build(old: [u8], rows: [u8], mut out: [u8]) -> i64 {
+    give_some(hist.build.build(old, rows), mut out)
+}
+
+/// A compression dictionary of at most `limit` bytes for these rows.
+@export("sururi_dict_choose")
+pub fn sururi_dict_choose(rows: [u8], limit: u32, mut out: [u8]) -> i64 {
+    if hist.record.check(rows) is .None {
+        return MALFORMED
+    }
+    give(hist.dict.choose(rows, limit.to_u64()), mut out)
+}

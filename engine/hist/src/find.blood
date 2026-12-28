@@ -1,0 +1,219 @@
+/// Substring search over the sentences of one block or of plain rows.
+///
+/// The query is any number of needles, each `u8 term, u8 kind, u8 length, bytes`. A sentence
+/// matches when for every term number that occurs at least one of its needles is found in it; no
+/// needles means everything matches. Matches may span rows of one sentence, never sentences.
+///
+/// The result is the matching sentences from last to first, at most `limit`: `u32` index of the
+/// first row, `u32` number of rows, `u32` time of the first row, `u32` surface length, surface bytes.
+///
+/// Both sources are searched as a raw image (see `hist.block`), one scan per needle over a whole
+/// column.
+namespace hist.find
+
+/// The needle is a run of kana codes in the readings.
+pub const READING: u8 = 0
+/// The needle is a run of bytes in the surfaces.
+pub const SURFACE: u8 = 1
+/// Like `SURFACE` with ASCII case ignored. The needle is already lower case.
+pub const SURFACE_LOWER: u8 = 2
+
+@derive(Copy)
+struct Needle {
+    term: u8
+    kind: u8
+    from: u64
+    len: u64
+}
+
+/// A matching sentence; `from..to` is its surface inside the image.
+@derive(Copy)
+struct Hit {
+    first: u64
+    rows: u64
+    time: u32
+    from: u64
+    to: u64
+}
+
+/// Searches a compressed block. None for a corrupt block or a malformed query.
+pub fn find_block(block: [u8], dict: [u8], query: [u8], limit: u64) -> Option<Vec<u8>> {
+    let .Some(img) = hist.block.decompress(block, dict) else { return .None }
+    find_image(img, query, limit)
+}
+
+/// Searches rows. None for bad rows or a malformed query.
+pub fn find_rows(rows: [u8], query: [u8], limit: u64) -> Option<Vec<u8>> {
+    let .Some(img) = hist.block.image(rows) else { return .None }
+    find_image(img, query, limit)
+}
+
+/// Searches a raw image.
+pub fn find_image(img: [u8], query: [u8], limit: u64) -> Option<Vec<u8>> {
+    let .Some(im) = hist.block.open(img) else { return .None }
+    let .Some(needles) = parse(query) else { return .None }
+    let readings = img[im.readings..im.surfaces]
+    let surfaces = img[im.surfaces..im.end]
+    // Every sentence ends with one 0 in both columns.
+    let sentences = std.bytes.count_byte(surfaces, 0)
+    if std.bytes.count_byte(readings, 0) != sentences || sentences > im.rows || (sentences == 0 && im.rows > 0) {
+        return .None
+    }
+    if (readings.len() > 0 && readings[readings.len() - 1] != 0) || (surfaces.len() > 0 && surfaces[surfaces.len() - 1] != 0) {
+        return .None
+    }
+
+    // `stamp[s]` counts the terms that sentence `s` has satisfied, in the order they are tried.
+    let stamp: Vec<u16> = Vec.filled(sentences, 0)
+    let terms: Vec<u8> = []
+    for n in needles {
+        if !terms.contains(n.term) {
+            terms.push(n.term)
+        }
+    }
+    let lower: Vec<u8> = []
+    for k in 0..terms.len() {
+        for n in needles {
+            if n.term != terms[k] {
+                continue
+            }
+            let needle = query[n.from..(n.from + n.len)]
+            if n.kind == SURFACE_LOWER {
+                if lower.len() != surfaces.len() {
+                    lower = lowercase(surfaces)
+                }
+                mark(lower, needle, mut stamp, k.to_u16())
+            } else {
+                mark(if n.kind == READING { readings } else { surfaces }, needle, mut stamp, k.to_u16())
+            }
+        }
+    }
+    let want = terms.len().to_u16()
+    if !stamp.contains(want) {
+        return .Some([])
+    }
+    let .Some(hits) = collect(img, im, stamp, want) else { return .None }
+
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(4096)
+    let left = hits.len()
+    let taken: u64 = 0
+    while left > 0 && taken < limit {
+        left -= 1
+        taken += 1
+        let h = hits[left]
+        out.push_u32_le(h.first.to_u32())
+        out.push_u32_le(h.rows.to_u32())
+        out.push_u32_le(h.time)
+        out.push_u32_le((h.to - h.from).to_u32())
+        out.push_bytes(img[h.from..h.to])
+    }
+    .Some(std.bytes.Bytes.into_vec(move out))
+}
+
+fn parse(query: [u8]) -> Option<Vec<Needle>> {
+    let out: Vec<Needle> = []
+    let at: u64 = 0
+    while at < query.len() {
+        if query.len() - at < 3 {
+            return .None
+        }
+        let kind = query[at + 1]
+        let len = query[at + 2].to_u64()
+        if kind > SURFACE_LOWER || len > query.len() - at - 3 {
+            return .None
+        }
+        out.push(Needle { term: query[at], kind, from: at + 3, len })
+        at += 3 + len
+    }
+    .Some(out)
+}
+
+/// Moves every sentence of `col` that holds the needle and has `k` terms on to `k + 1`.
+/// `col` ends with a 0 and holds `stamp.len()` of them.
+fn mark(col: [u8], needle: [u8], mut stamp: Vec<u16>, k: u16) {
+    if needle.len() == 0 {
+        for i in 0..stamp.len() {
+            if stamp[i] == k {
+                stamp[i] = k + 1
+            }
+        }
+        return
+    }
+    // A needle with a 0 would reach across sentences.
+    if std.bytes.find_byte(needle, 0, needle.len(), 0) != needle.len() {
+        return
+    }
+    let from: u64 = 0
+    let sentence: u64 = 0
+    loop {
+        let p = std.bytes.find(col, from, col.len(), needle)
+        if p == col.len() {
+            break
+        }
+        sentence += std.bytes.count_byte(col[from..p], 0)
+        if stamp[sentence] == k {
+            stamp[sentence] = k + 1
+        }
+        // On to the next sentence: one hit is enough.
+        from = std.bytes.find_byte(col, p, col.len(), 0) + 1
+        sentence += 1
+    }
+}
+
+fn lowercase(d: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(d.len(), 0)
+    for i in 0..d.len() {
+        let c = d[i]
+        out[i] = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+    }
+    out
+}
+
+/// Walks the times and shapes and notes the sentences whose stamp is `want`, first to last.
+fn collect(img: [u8], im: hist.block.Image, stamp: Vec<u16>, want: u16) -> Option<Vec<Hit>> {
+    let hits: Vec<Hit> = []
+    let t = im.times
+    let s = im.shapes
+    let f = im.surfaces
+    let time: i64 = 0
+    let sentence: u64 = 0
+    let first: u64 = 0
+    let first_time: u32 = 0
+    let from = f
+    for i in 0..(im.rows + 1) {
+        let flags: u8 = 0
+        let surface_len: u64 = 0
+        if i < im.rows {
+            let .Some(delta) = hist.block.varint(img, mut t, im.shapes) else { return .None }
+            let .Some(next) = hist.block.add_time(time, delta) else { return .None }
+            time = next
+            let .Some(shape) = hist.block.shape(img, mut s, im.readings) else { return .None }
+            flags = shape.flags
+            surface_len = shape.surface_len
+        }
+        if i == im.rows || i == 0 || (flags & hist.record.CONTINUES) == 0 {
+            // The sentence before this row is complete.
+            if i > 0 {
+                if sentence >= stamp.len() || f >= im.end || img[f] != 0 {
+                    return .None
+                }
+                if stamp[sentence] == want {
+                    hits.push(Hit { first, rows: i - first, time: first_time, from, to: f })
+                }
+                sentence += 1
+                f += 1
+            }
+            first = i
+            first_time = time.to_u32()
+            from = f
+        }
+        if surface_len > im.end - f {
+            return .None
+        }
+        f += surface_len
+    }
+    if sentence != stamp.len() {
+        return .None
+    }
+    .Some(hits)
+}

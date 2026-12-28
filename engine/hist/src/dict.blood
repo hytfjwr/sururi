@@ -1,0 +1,96 @@
+/// Choosing the text that goes in front of every block as a zstd raw-content dictionary.
+///
+/// It is the most useful distinct segment readings, then the most useful distinct segment
+/// surfaces, where usefulness is uses * length. In both parts the most useful comes last,
+/// because near matches are cheaper. The two parts share the limit: whatever is more useful
+/// gets in first.
+namespace hist.dict
+
+/// A distinct text and how much of the rows it could stand for.
+@derive(Copy)
+struct Candidate {
+    worth: u64
+    surface: bool
+    at: u64
+}
+
+/// At most `limit` bytes that compress these rows well. Empty for empty or bad rows.
+pub fn choose(rows: [u8], limit: u64) -> Vec<u8> {
+    let .Some(n) = hist.record.check(rows) else { return [] }
+    let readings: Map<Vec<u8>, u64> = Map.new()
+    let surfaces: Map<Vec<u8>, u64> = Map.new()
+    let at: u64 = 0
+    for _ in 0..n {
+        let r = hist.record.row(rows, at)
+        let reading = r.readings
+        let surface = r.surfaces
+        for k in 0..r.count {
+            let s = hist.record.seg(rows, at, k)
+            count(mut readings, rows[reading..(reading + s.reading_len)])
+            count(mut surfaces, rows[surface..(surface + s.surface_len)])
+            reading += s.reading_len
+            surface += s.surface_len
+        }
+        at += r.len
+    }
+
+    let candidates: Vec<Candidate> = Vec.with_capacity(readings.len() + surfaces.len())
+    note(mut candidates, readings, false)
+    note(mut candidates, surfaces, true)
+    // Most useful first; equal ones in the order they were seen.
+    std.slice.sort_unstable_by(mut candidates.view_of_mut()) { a, b =>
+        if a.worth != b.worth {
+            b.worth.cmp(a.worth)
+        } else if a.surface != b.surface {
+            if a.surface { Ordering.Greater } else { Ordering.Less }
+        } else {
+            a.at.cmp(b.at)
+        }
+    }
+
+    let taken: Vec<Candidate> = []
+    let size: u64 = 0
+    for c in candidates {
+        if size == limit {
+            break
+        }
+        let len = if c.surface { surfaces.keys_view()[c.at].len() } else { readings.keys_view()[c.at].len() }
+        if len <= limit - size {
+            taken.push(c)
+            size += len
+        }
+    }
+
+    let out: Vec<u8> = Vec.with_capacity(size)
+    let left = taken.len()
+    while left > 0 {
+        left -= 1
+        if !taken[left].surface {
+            out.append_copy(readings.keys_view()[taken[left].at])
+        }
+    }
+    left = taken.len()
+    while left > 0 {
+        left -= 1
+        if taken[left].surface {
+            out.append_copy(surfaces.keys_view()[taken[left].at])
+        }
+    }
+    out
+}
+
+fn count(mut m: Map<Vec<u8>, u64>, text: [u8]) {
+    if m.index_of_slice_opt(text) is .Some(i) {
+        m.with_value_mut(i) { mut c => c += 1 }
+    } else {
+        m.insert(text.to_vec(), 1)
+    }
+}
+
+fn note(mut out: Vec<Candidate>, m: Map<Vec<u8>, u64>, surface: bool) {
+    let keys = m.keys_view()
+    for i in 0..keys.len() {
+        let uses = m.values_view()[i]
+        out.push(Candidate { worth: uses * keys[i].len(), surface, at: i })
+    }
+}

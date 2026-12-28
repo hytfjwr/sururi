@@ -1,0 +1,32 @@
+namespace hist.dict
+
+test "never over the limit" (seed: u64) {
+    let rows = hist.sample.rows(seed, 200, 1000)
+    for limit in [0u64, 1, 2, 7, 64, 500, 100_000] {
+        assert choose(rows, limit).len() <= limit
+    }
+    assert choose(rows, 500).len() > 400
+}
+
+test "no rows or bad rows give nothing" {
+    assert choose([], 100).len() == 0
+    assert choose([1, 2, 3], 100).len() == 0
+}
+
+test "readings come before surfaces, the most useful last" {
+    let w = hist.record.Writer.new()
+    let rare: Vec<u8> = []
+    rare.push_str("rare")
+    let often: Vec<u8> = []
+    often.push_str("often")
+    w.word([0x81, 0x81], rare)
+    w.end(1, 0)
+    for _ in 0..5 {
+        w.word([0x82, 0x82, 0x82], often)
+        w.end(1, 0)
+    }
+    let got = choose(w.rows, 100)
+    let want: Vec<u8> = [0x81, 0x81, 0x82, 0x82, 0x82]
+    want.push_str("rareoften")
+    assert got == want
+}

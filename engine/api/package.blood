@@ -1,0 +1,6 @@
+Package {
+    name: "api"
+    caps: []
+    deps: [Dep { name: "base" }, Dep { name: "hist" }]
+    ffi: Ffi { symbols: ["sururi_*"] }
+}

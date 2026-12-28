@@ -1,0 +1,110 @@
+namespace hist.block
+
+/// 64 segments in one record.
+fn wide() -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    for i in 0..64 {
+        let text: Vec<u8> = [0x41 + (i % 26).to_u8()]
+        w.word([0x80 + (i % 8).to_u8()], text)
+    }
+    w.end(7, 0)
+    std.mem.take(mut w.rows)
+}
+
+/// Times that go up, down and to both ends.
+fn times() -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    for t in [500u32, 100, 0, 0xFFFFFFFF, 0, 3_000_000_000, 2_999_999_999] {
+        w.word([0x80], [0x61])
+        w.end(t, 0)
+    }
+    std.mem.take(mut w.rows)
+}
+
+fn survives(rows: [u8], dict: [u8]) -> bool {
+    let .Some(block) = pack(rows, dict) else { return false }
+    let .Some(back) = unpack(block, dict) else { return false }
+    back.view_of() == rows
+}
+
+test "rows survive packing with and without a dictionary" (seed: u64) {
+    let rows = hist.sample.rows(seed, 300, 1_700_000_000)
+    let dict = hist.dict.choose(hist.sample.rows(seed + 100, 100, 1_600_000_000), 4096)
+    assert dict.len() > 0
+    assert survives(rows, dict)
+    assert survives(rows, [])
+    let with_dict = pack(rows, dict) ?? []
+    // A block needs the dictionary it was made with.
+    let other = unpack(with_dict, [])
+    assert other is .None || (other ?? []) != rows
+}
+
+test "edge shapes survive" {
+    assert survives([], [])
+    assert survives([], [1, 2, 3])
+    assert survives(hist.sample.rows(1, 1, 5), [])
+    assert survives(wide(), [])
+    assert survives(times(), [])
+}
+
+test "bad rows are not packed" {
+    let rows = wide()
+    rows[3] = 0
+    assert pack(rows, []) is .None
+}
+
+test "an image over 4 MiB is refused" {
+    let w = hist.record.Writer.new()
+    let text: Vec<u8> = Vec.filled(60_000, 0x61)
+    for _ in 0..72 {
+        w.word([0x80], text)
+        w.end(1, 0)
+    }
+    assert pack(w.rows, []) is .None
+}
+
+test "truncated and bit-flipped blocks never trap" {
+    let rows = hist.sample.rows(3, 12, 100)
+    let dict = hist.dict.choose(rows, 512)
+    let block = pack(rows, dict) ?? []
+    assert block.len() > 0
+    let cut: u64 = 0
+    for n in 0..block.len() {
+        if unpack(block[0..n], dict) is .None { cut += 1 }
+    }
+    assert cut == block.len()
+    let seen: u64 = 0
+    for i in 0..(block.len() * 8) {
+        let bad = block.clone()
+        bad[i / 8] ^= 1 << (i % 8).to_u8()
+        let _ = unpack(bad, dict)
+        let _ = hist.find.find_block(bad, dict, [], 100)
+        seen += 1
+    }
+    assert seen == block.len() * 8
+}
+
+test "damaged images never trap" (seed: u64) {
+    let rows = hist.sample.rows(seed, 10, 100)
+    let img = image(rows) ?? []
+    let query: Vec<u8> = [0, hist.find.READING, 1, 0x80, 1, hist.find.SURFACE_LOWER, 1, 0x61]
+    let tried: u64 = 0
+    for i in 0..img.len() {
+        for value in [0u8, 1, 0x7F, 0x80, 0xFF, img[i] ^ 1, img[i] ^ 0x40] {
+            let bad = img.clone()
+            bad[i] = value
+            let back = rows_of(bad)
+            // Whatever comes back is good rows.
+            if back is .Some(r) {
+                assert hist.record.check(r) is .Some(_)
+            }
+            let _ = hist.find.find_image(bad, query, 10)
+            tried += 1
+        }
+    }
+    for n in 0..img.len() {
+        assert rows_of(img[0..n]) is .None
+        assert hist.find.find_image(img[0..n], query, 10) is .None
+    }
+    assert tried == img.len() * 7
+}

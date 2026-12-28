@@ -1,0 +1,480 @@
+/// The index against a plain version that keeps every use.
+namespace hist.index
+
+const NONE: u64 = std.u64.MAX
+
+/// An entry the plain way: every use as a weight and a time, and the segments of the latest.
+struct Plain {
+    reading: Vec<u8>
+    surface: Vec<u8>
+    flags: u8
+    segments: Vec<u8>
+    weights: Vec<f64>
+    times: Vec<u32>
+}
+
+struct PlainPair {
+    prev: u64
+    next: u64
+    times: Vec<u32>
+}
+
+struct Model {
+    entries: Vec<Plain>
+    pairs: Vec<PlainPair>
+}
+
+fn latest(times: Vec<u32>) -> u32 {
+    let best: u32 = 0
+    for t in times {
+        if t > best { best = t }
+    }
+    best
+}
+
+fn plain_score(weights: [f64], times: [u32]) -> f64 {
+    let newest: u32 = 0
+    for t in times {
+        if t > newest { newest = t }
+    }
+    let sum: f64 = 0.0
+    for i in 0..times.len() {
+        sum += weights[i] * std.f64.exp2((times[i].to_f64() - newest.to_f64()) / HALF_LIFE)
+    }
+    std.f64.log2(sum) + newest.to_f64() / HALF_LIFE
+}
+
+/// Adds one use and returns the number of the entry.
+fn use_entry(mut m: Model, reading: [u8], surface: [u8], segments: [u8], flags: u8, weight: f64, time: u32) -> u64 {
+    let at = NONE
+    for i in 0..m.entries.len() {
+        if m.entries[i].reading.view_of() == reading && m.entries[i].surface.view_of() == surface {
+            at = i
+            break
+        }
+    }
+    if at == NONE {
+        at = m.entries.len()
+        m.entries.push(Plain { reading: reading.to_vec(), surface: surface.to_vec(), flags: 0, segments: [], weights: [], times: [] })
+    }
+    let newest = m.entries[at].times.len() == 0 || time >= latest(m.entries[at].times)
+    if newest {
+        m.entries[at].segments = segments.to_vec()
+    }
+    m.entries[at].flags |= flags
+    m.entries[at].weights.push(weight)
+    m.entries[at].times.push(time)
+    at
+}
+
+fn use_pair(mut m: Model, prev: u64, next: u64, time: u32) {
+    if prev == NONE || next == NONE {
+        return
+    }
+    for i in 0..m.pairs.len() {
+        if m.pairs[i].prev == prev && m.pairs[i].next == next {
+            m.pairs[i].times.push(time)
+            return
+        }
+    }
+    m.pairs.push(PlainPair { prev, next, times: [time] })
+}
+
+fn model(rows: [u8]) -> Model {
+    let m = Model { entries: [], pairs: [] }
+    let at: u64 = 0
+    let prev = NONE
+    let before: u32 = 0
+    let started = false
+    while at < rows.len() {
+        let r = hist.record.row(rows, at)
+        let reading = r.readings
+        let surface = r.surfaces
+        let ids: Vec<u64> = []
+        let all: Vec<u8> = []
+        let whole = true
+        for k in 0..r.count {
+            let s = hist.record.seg(rows, at, k)
+            let full: Vec<u8> = [s.reading_len.to_u8(), s.content_reading_len.to_u8(), s.surface_len.to_u8(), s.content_surface_len.to_u8()]
+            all.append_copy(full)
+            let id = NONE
+            if s.surface_len <= 255 {
+                let only = r.count == 1
+                id = use_entry(mut m, rows[reading..(reading + s.reading_len)], rows[surface..(surface + s.surface_len)], full,
+                    if only { SEGMENT | PHRASE } else { SEGMENT }, if only { 1.0 } else { 0.5 }, r.time)
+                if s.content_reading_len < s.reading_len || s.content_surface_len < s.surface_len {
+                    let part: Vec<u8> = [s.content_reading_len.to_u8(), s.content_reading_len.to_u8(), s.content_surface_len.to_u8(), s.content_surface_len.to_u8()]
+                    use_entry(mut m, rows[reading..(reading + s.content_reading_len)], rows[surface..(surface + s.content_surface_len)], part, CONTENT, 0.5, r.time)
+                }
+            } else {
+                whole = false
+            }
+            ids.push(id)
+            reading += s.reading_len
+            surface += s.surface_len
+        }
+        let phrase = ids[0]
+        if r.count > 1 {
+            phrase = NONE
+            if whole && r.surfaces - r.readings <= 100 {
+                phrase = use_entry(mut m, rows[r.readings..r.surfaces], rows[r.surfaces..(at + r.len)], all, PHRASE, 1.0, r.time)
+            }
+        }
+        for k in 1..r.count {
+            use_pair(mut m, ids[k - 1], ids[k], r.time)
+        }
+        if started && r.time >= before && r.time - before <= 300 {
+            use_pair(mut m, prev, phrase, r.time)
+            if r.count > 1 {
+                use_pair(mut m, prev, ids[0], r.time)
+            }
+        }
+        prev = ids[r.count - 1]
+        before = r.time
+        started = true
+        at += r.len
+    }
+    m
+}
+
+fn close(a: f64, b: f64) -> bool {
+    let d = a - b
+    d < 0.001 && d > -0.001
+}
+
+/// The entry of the index with the text of a plain one, or `NONE`.
+fn find(d: [u8], p: Plain) -> u64 {
+    id_of(d, p.reading, p.surface) ?? NONE
+}
+
+/// The number of differences between an index and the model.
+fn differences(d: [u8], m: Model) -> u64 {
+    let bad: u64 = 0
+    if count(d) != m.entries.len() { bad += 1 }
+    if pair_count(d) != m.pairs.len() { bad += 1 }
+    for p in m.entries {
+        let i = find(d, p)
+        if i == NONE {
+            bad += 1
+            continue
+        }
+        let e = entry(d, i)
+        if e.flags != p.flags || d[e.segments..e.surface] != p.segments.view_of() || e.segment_count * 4 != p.segments.len() { bad += 1 }
+        if e.last != latest(p.times) { bad += 1 }
+        let weights = p.weights.view_of()
+        if !close(e.score.to_f64(), plain_score(weights, p.times.view_of())) { bad += 1 }
+    }
+    for p in m.pairs {
+        let i = find(d, m.entries[p.prev])
+        let j = find(d, m.entries[p.next])
+        if i == NONE || j == NONE {
+            bad += 1
+            continue
+        }
+        let (from, to) = followers(d, i, j, j + 1)
+        if to != from + 1 {
+            bad += 1
+            continue
+        }
+        let (next, value) = follower(d, from)
+        let ones: Vec<f64> = Vec.filled(p.times.len(), 1.0)
+        if next.to_u64() != j || !close(value.to_f64(), plain_score(ones.view_of(), p.times.view_of())) { bad += 1 }
+    }
+    // Sorted by reading, then surface, without repeats.
+    for i in 1..count(d) {
+        let by_reading = std.bytes.cmp(reading(d, i - 1), reading(d, i))
+        if by_reading is .Greater || (by_reading is .Equal && !(std.bytes.cmp(surface(d, i - 1), surface(d, i)) is .Less)) { bad += 1 }
+    }
+    bad
+}
+
+/// The best `k` of a range by looking at all of it.
+fn plain_top(d: [u8], lo: u64, hi: u64, k: u64) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let taken: Vec<bool> = Vec.filled(count(d), false)
+    while out.len() < k {
+        let best = NONE
+        for i in lo..hi {
+            if !taken[i] && (best == NONE || score(d, i) > score(d, best)) {
+                best = i
+            }
+        }
+        if best == NONE { break }
+        taken[best] = true
+        out.push(best.to_u32())
+    }
+    out
+}
+
+/// The number of lookups that differ from looking at every entry.
+fn lookup_differences(d: [u8], seed: u64) -> u64 {
+    let n = count(d)
+    let bad: u64 = 0
+    let rng = hist.sample.Rng.new(seed)
+    let out: Vec<u32> = []
+    for trial in 0..300 {
+        // A key that is mostly the start of some reading.
+        let from = reading(d, rng.below(n))
+        let len = rng.below(if from.len() < 6 { from.len() + 1 } else { 6 })
+        let key: Vec<u8> = from[0..len].to_vec()
+        if trial % 10 == 0 { key.push(0x80 + rng.below(20).to_u8()) }
+        let first = NONE
+        let with_prefix: u64 = 0
+        let same: u64 = 0
+        for i in 0..n {
+            if std.bytes.starts_with(reading(d, i), key) {
+                if first == NONE { first = i }
+                with_prefix += 1
+                if reading(d, i) == key.view_of() { same += 1 }
+            }
+        }
+        let (lo, hi) = range(d, key)
+        if hi - lo != with_prefix || (with_prefix > 0 && lo != first) { bad += 1 }
+        let (a, b) = exact(d, key)
+        if a != lo || b - a != same { bad += 1 }
+        // `narrow` gives the same as `range` of the longer key.
+        let code: u8 = 0x80 + rng.below(5).to_u8()
+        let (x, y) = narrow(d, lo, hi, key.len(), code)
+        let longer = key.clone()
+        longer.push(code)
+        let (p, q) = range(d, longer)
+        if y - x != q - p || (q > p && x != p) { bad += 1 }
+
+        // `top` over this range and over an arbitrary one.
+        let k = rng.below(14)
+        top(d, lo, hi, k, mut out)
+        if out != plain_top(d, lo, hi, k) { bad += 1 }
+        let s = rng.below(n)
+        let t = s + rng.below(n - s + 1)
+        top(d, s, t, k, mut out)
+        if out != plain_top(d, s, t, k) { bad += 1 }
+    }
+    for i in 0..n {
+        if id_of(d, reading(d, i), surface(d, i)) != .Some(i) { bad += 1 }
+        if entry(d, i).reading_len != reading(d, i).len() { bad += 1 }
+    }
+    if id_of(d, [0x80], [0x21]) is .Some(_) { bad += 1 }
+    // `followers` against a scan of the pairs.
+    let prev_at = column(d, H_PAIR_PREV)
+    for _ in 0..200 {
+        let prev = rng.below(n)
+        let lo = rng.below(n)
+        let hi = lo + rng.below(n - lo + 1)
+        let want: u64 = 0
+        for j in 0..pair_count(d) {
+            let p = std.bytes.load_u32_le(d, prev_at + j * 4).to_u64()
+            let (next, _) = follower(d, j)
+            if p == prev && next.to_u64() >= lo && next.to_u64() < hi { want += 1 }
+        }
+        let (from, to) = followers(d, prev, lo, hi)
+        if to - from != want { bad += 1 }
+        for j in from..to {
+            let (next, _) = follower(d, j)
+            if std.bytes.load_u32_le(d, prev_at + j * 4).to_u64() != prev || next.to_u64() < lo || next.to_u64() >= hi { bad += 1 }
+        }
+    }
+    bad
+}
+
+test "the index matches the plain version" (seed: u64) {
+    let rows = hist.sample.rows(seed, 400, 1_700_000_000)
+    let d = hist.build.build([], rows) ?? []
+    assert check(d)
+    assert count(d) > 100
+    assert differences(d, model(rows)) == 0
+    assert lookup_differences(d, seed) == 0
+}
+
+test "top over many levels of maxima" {
+    // Over 1024 entries, so that there are three levels.
+    let w = hist.record.Writer.new()
+    let rng = hist.sample.Rng.new(9)
+    for i in 0..2500 {
+        let key: Vec<u8> = [0x80 + (i / 512).to_u8(), 0x80 + (i / 64 % 8).to_u8(), 0x80 + (i % 64).to_u8()]
+        w.word(key, [0x61])
+        // Many equal scores, so that ties are common.
+        w.end(1_700_000_000 + rng.below(3).to_u32() * 2_592_000, 0)
+    }
+    let d = hist.build.build([], w.rows) ?? []
+    assert count(d) == 2500
+    assert tops_len(2500) == 79 + 3 + 1
+    let out: Vec<u32> = []
+    let bad: u64 = 0
+    for _ in 0..200 {
+        let lo = rng.below(2500)
+        let hi = lo + rng.below(2501 - lo)
+        let k = 1 + rng.below(20)
+        top(d, lo, hi, k, mut out)
+        if out != plain_top(d, lo, hi, k) { bad += 1 }
+    }
+    top(d, 0, 2500, 10, mut out)
+    assert out == plain_top(d, 0, 2500, 10)
+    assert bad == 0
+}
+
+/// The entries and pairs of two indexes, which are equal apart from the rounding of scores.
+fn same(a: [u8], b: [u8]) -> bool {
+    if count(a) != count(b) || pair_count(a) != pair_count(b) {
+        return false
+    }
+    for i in 0..count(a) {
+        let x = entry(a, i)
+        let y = entry(b, i)
+        if x.flags != y.flags || x.last != y.last || !close(x.score.to_f64(), y.score.to_f64()) {
+            return false
+        }
+        if reading(a, i) != reading(b, i) || surface(a, i) != surface(b, i) || a[x.segments..x.surface] != b[y.segments..y.surface] {
+            return false
+        }
+    }
+    for j in 0..pair_count(a) {
+        let (next, value) = follower(a, j)
+        let (other, other_value) = follower(b, j)
+        let prev = std.bytes.load_u32_le(a, column(a, H_PAIR_PREV) + j * 4)
+        if prev != std.bytes.load_u32_le(b, column(b, H_PAIR_PREV) + j * 4) {
+            return false
+        }
+        if next != other || !close(value.to_f64(), other_value.to_f64()) {
+            return false
+        }
+    }
+    true
+}
+
+test "building in steps gives the same index" (seed: u64) {
+    // Each step is far enough after the one before that no pair joins them.
+    let all: Vec<u8> = []
+    let d: Vec<u8> = []
+    let from: u32 = 1_600_000_000
+    let sizes: [u64; 6] = [150, 1, 40, 0, 3, 100]
+    for step in 0..6 {
+        let part = hist.sample.rows(seed * 10 + step, sizes[step], from)
+        let at: u64 = 0
+        while at < part.len() {
+            let r = hist.record.row(part, at)
+            if r.time + 1000 > from { from = r.time + 1000 }
+            at += r.len
+        }
+        all.append_copy(part)
+        d = hist.build.build(d, part) ?? []
+        assert check(d)
+    }
+    let whole = hist.build.build([], all) ?? []
+    assert same(d, whole)
+    assert differences(d, model(all)) == 0
+    assert lookup_differences(d, seed) == 0
+}
+
+test "the pair across two builds may be dropped, nothing else" {
+    let first = word_at([0x80], 100)
+    let second = word_at([0x81], 200)
+    let d = hist.build.build(hist.build.build([], first) ?? [], second) ?? []
+    assert count(d) == 2
+    assert pair_count(d) == 0
+}
+
+test "older rows added later keep the latest use" {
+    let w = hist.record.Writer.new()
+    w.seg([0x80, 0x81], [0x61, 0x62], 1, 1)
+    w.end(5_000_000, 0)
+    let newer = std.mem.take(mut w.rows)
+    w.word([0x80], [0x61])
+    w.word([0x81], [0x62])
+    w.end(1_000, 0)
+    let older = std.mem.take(mut w.rows)
+    let both = newer.clone()
+    both.append_copy(older)
+    let d = hist.build.build(hist.build.build([], newer) ?? [], older) ?? []
+    assert differences(d, model(both)) == 0
+}
+
+fn word_at(key: [u8], time: u32) -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    w.word(key, [0x61])
+    w.end(time, 0)
+    std.mem.take(mut w.rows)
+}
+
+/// The pairs of two one-word records at these times.
+fn pairs_between(a: u32, b: u32) -> u64 {
+    let rows = word_at([0x80], a)
+    rows.append_copy(word_at([0x81], b))
+    pair_count(hist.build.build([], rows) ?? [])
+}
+
+test "a pair needs the second record 0 to 300 seconds later" {
+    assert pairs_between(1000, 1000) == 1
+    assert pairs_between(1000, 1300) == 1
+    assert pairs_between(1000, 1301) == 0
+    assert pairs_between(1000, 999) == 0
+}
+
+test "content words are entries of their own" {
+    let w = hist.record.Writer.new()
+    w.seg([0x80, 0x81, 0x90], [0x61, 0x62, 0x63], 2, 2)
+    w.end(1000, 0)
+    let d = hist.build.build([], w.rows) ?? []
+    assert count(d) == 2
+    let content = id_of(d, [0x80, 0x81], [0x61, 0x62]) ?? NONE
+    let whole = id_of(d, [0x80, 0x81, 0x90], [0x61, 0x62, 0x63]) ?? NONE
+    assert content == 0 && whole == 1
+    assert entry(d, content).flags == CONTENT && entry(d, whole).flags == (SEGMENT | PHRASE)
+    // Half the weight of the whole.
+    assert close(score(d, whole).to_f64() - score(d, content).to_f64(), 1.0)
+}
+
+/// A record of two segments with `a` and `b` codes.
+fn two(a: u64, b: u64) -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    let x: Vec<u8> = Vec.filled(a, 0x80)
+    let y: Vec<u8> = Vec.filled(b, 0x81)
+    w.word(x, [0x61])
+    w.word(y, [0x62])
+    w.end(1, 0)
+    std.mem.take(mut w.rows)
+}
+
+test "a phrase of over 100 codes is left out" {
+    assert count(hist.build.build([], two(50, 50)) ?? []) == 3
+    let d = hist.build.build([], two(50, 51)) ?? []
+    assert count(d) == 2
+    assert pair_count(d) == 1
+}
+
+test "no records and no index" {
+    let d = hist.build.build([], []) ?? []
+    assert check(d) && d.len() >= HEADER
+    let out: Vec<u32> = [1, 2]
+    for x in [d.view_of(), std.slice.to_vec(d[0..0]).view_of()] {
+        assert count(x) == 0 && pair_count(x) == 0
+        assert range(x, [0x80]) == (0, 0)
+        assert exact(x, []) == (0, 0)
+        assert narrow(x, 0, 0, 0, 0x80) == (0, 0)
+        assert id_of(x, [0x80], [0x61]) is .None
+        assert followers(x, 0, 0, 10) == (0, 0)
+        top(x, 0, 10, 5, mut out)
+        assert out.len() == 0
+    }
+    assert hist.build.build(d, word_at([0x80], 1)) is .Some(_)
+}
+
+test "damaged indexes and rows are refused or handled, never a trap" {
+    let rows = hist.sample.rows(5, 30, 1000)
+    let d = hist.build.build([], rows) ?? []
+    assert check(d)
+    assert hist.build.build(d, [1, 2, 3]) is .None
+    assert hist.build.build([1, 2, 3], rows) is .None
+    let tried: u64 = 0
+    for i in 0..d.len() {
+        for value in [0u8, 0xFF, d[i] ^ 1, d[i] ^ 0x40] {
+            let bad = d.clone()
+            bad[i] = value
+            let _ = hist.build.build(bad, rows)
+            tried += 1
+        }
+    }
+    for n in 1..d.len() {
+        assert !check(d[0..n])
+    }
+    assert tried == d.len() * 4
+}

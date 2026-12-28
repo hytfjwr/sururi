@@ -1,0 +1,178 @@
+/// One committed text is one record. "Rows" are records back to back.
+///
+/// ```
+///  0  u16  length of the whole record in bytes
+///  2  u8   flags; CONTINUES = 1: same sentence as the record before it
+///  3  u8   number of segments (bunsetsu), 1..=64
+///  4  u32  time, seconds since 1970 UTC
+///  8  6 bytes per segment: reading length in codes (u8), length of its content word's reading (u8),
+///     surface length in bytes (u16), length of its content word's surface (u16)
+///  .. readings of all segments back to back, in `base.kana` codes, at most 255 in total
+///  .. surfaces of all segments back to back, UTF-8
+/// ```
+///
+/// The content word is the segment without its trailing particles; both lengths equal the segment's
+/// when there are none. Readings, surfaces and content words are never empty and contain no zero
+/// byte. All numbers are little-endian.
+namespace hist.record
+
+pub const CONTINUES: u8 = 1
+pub const HEADER: u64 = 8
+pub const SEG_BYTES: u64 = 6
+pub const MAX_SEGMENTS: u64 = 64
+pub const MAX_READING: u64 = 255
+
+/// The lengths of one segment, as stored in a record.
+@derive(Copy)
+pub struct Seg {
+    reading_len: u64
+    content_reading_len: u64
+    surface_len: u64
+    content_surface_len: u64
+}
+
+/// One record inside rows. All fields but the first four are byte offsets into the rows.
+@derive(Copy)
+pub struct Row {
+    len: u64
+    flags: u8
+    count: u64
+    time: u32
+    at: u64
+    readings: u64
+    surfaces: u64
+}
+
+@inline
+pub fn seg(d: [u8], at: u64, i: u64) -> Seg {
+    let p = at + HEADER + i * SEG_BYTES
+    Seg {
+        reading_len: d[p].to_u64(),
+        content_reading_len: d[p + 1].to_u64(),
+        surface_len: std.bytes.load_u16_le(d, p + 2).to_u64(),
+        content_surface_len: std.bytes.load_u16_le(d, p + 4).to_u64(),
+    }
+}
+
+/// The record that starts at `at`. The rows must have passed `check`.
+@inline
+pub fn row(d: [u8], at: u64) -> Row {
+    let count = d[at + 3].to_u64()
+    let readings = at + HEADER + count * SEG_BYTES
+    let total: u64 = 0
+    for i in 0..count {
+        total += d[at + HEADER + i * SEG_BYTES].to_u64()
+    }
+    Row {
+        len: std.bytes.load_u16_le(d, at).to_u64(),
+        flags: d[at + 2],
+        count,
+        time: std.bytes.load_u32_le(d, at + 4),
+        at,
+        readings,
+        surfaces: readings + total,
+    }
+}
+
+/// The number of records, or none if anything is inconsistent.
+pub fn check(rows: [u8]) -> Option<u64> {
+    let at: u64 = 0
+    let n: u64 = 0
+    while at < rows.len() {
+        if rows.len() - at < HEADER {
+            return .None
+        }
+        let len = std.bytes.load_u16_le(rows, at).to_u64()
+        let count = rows[at + 3].to_u64()
+        let head = HEADER + count * SEG_BYTES
+        if len > rows.len() - at || count < 1 || count > MAX_SEGMENTS || head > len {
+            return .None
+        }
+        let readings: u64 = 0
+        let surfaces: u64 = 0
+        for i in 0..count {
+            let s = seg(rows, at, i)
+            if s.content_reading_len == 0 || s.content_surface_len == 0 {
+                return .None
+            }
+            if s.content_reading_len > s.reading_len || s.content_surface_len > s.surface_len {
+                return .None
+            }
+            readings += s.reading_len
+            surfaces += s.surface_len
+        }
+        if readings > MAX_READING || head + readings + surfaces != len {
+            return .None
+        }
+        let from = at + head
+        let to = from + readings
+        if std.bytes.find_byte(rows, from, to, 0) != to {
+            return .None
+        }
+        let p = to
+        for i in 0..count {
+            let s = seg(rows, at, i)
+            let text = rows[p..(p + s.surface_len)]
+            if std.bytes.find_byte(text, 0, text.len(), 0) != text.len() || !std.bytes.is_valid_utf8(text) {
+                return .None
+            }
+            // The content word ends on a character boundary.
+            if s.content_surface_len < s.surface_len && (text[s.content_surface_len] & 0xC0) == 0x80 {
+                return .None
+            }
+            p += s.surface_len
+        }
+        at += len
+        n += 1
+    }
+    .Some(n)
+}
+
+/// Builds rows. Collect the segments of a record with `seg` or `word`, then close it with `end`.
+/// Nothing is checked here: run `check` over the result when the input is not known to be good.
+pub struct Writer {
+    rows: Vec<u8>
+    segs: Vec<u8>
+    readings: Vec<u8>
+    surfaces: Vec<u8>
+    count: u64
+}
+
+pub fn Writer.new() -> Writer {
+    Writer { rows: [], segs: [], readings: [], surfaces: [], count: 0 }
+}
+
+/// A segment whose content word is the first `content_reading` codes and `content_surface` bytes.
+pub fn Writer.seg(mut w: Writer, reading: [u8], surface: [u8], content_reading: u64, content_surface: u64) {
+    w.segs.push(reading.len().to_u8())
+    w.segs.push(content_reading.to_u8())
+    w.segs.push_u16_le(surface.len().to_u16())
+    w.segs.push_u16_le(content_surface.to_u16())
+    for c in reading {
+        w.readings.push(c)
+    }
+    for c in surface {
+        w.surfaces.push(c)
+    }
+    w.count += 1
+}
+
+/// A segment without trailing particles.
+pub fn Writer.word(mut w: Writer, reading: [u8], surface: [u8]) {
+    w.seg(reading, surface, reading.len(), surface.len())
+}
+
+pub fn Writer.end(mut w: Writer, time: u32, flags: u8) {
+    let len = HEADER + w.segs.len() + w.readings.len() + w.surfaces.len()
+    w.rows.push_u16_le(len.to_u16())
+    w.rows.push(flags)
+    w.rows.push(w.count.to_u8())
+    w.rows.push_u32_le(time)
+    w.rows.append_copy(w.segs)
+    w.rows.append_copy(w.readings)
+    w.rows.append_copy(w.surfaces)
+    w.segs.clear()
+    w.readings.clear()
+    w.surfaces.clear()
+    w.count = 0
+}
