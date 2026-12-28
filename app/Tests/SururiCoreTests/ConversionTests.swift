@@ -103,6 +103,19 @@ import Testing
         #expect(t.marked == "きょうには" && t.reply.marked.cursor == 4)
     }
 
+    /// Words that go together do so as well when the first of them has been committed.
+    @Test(arguments: [
+        ("amega<space><enter>", "hutta", "雨が", "降った"), ("tewo<space><enter>", "hutta", "手を", "振った"),
+        ("dennwaga<space><enter>", "natta", "電話が", "鳴った"), ("rokujini<space><enter>", "okimasu", "六時に", "起きます"),
+    ])
+    func aCommittedPhraseCounts(front: String, keys: String, before: String, after: String) {
+        let t = Typist()
+        t.type(front + keys)
+        #expect(t.committed == before && t.choices.first?.text == after)
+        t.type("<space><enter>")
+        #expect(t.committed == before + after)
+    }
+
     @Test func typingOnCommits() {
         let t = Typist()
         t.type(name + "<space>k")

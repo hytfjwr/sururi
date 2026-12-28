@@ -22,6 +22,8 @@ pub struct Past {
     /// The entry of the phrase in front in each index, or `NONE`.
     main_front: u64
     recent_front: u64
+    /// The words in front of the whole input.
+    front: conv.collocation.Front
 }
 
 /// Something written before: its number in each index, or `NONE`.
@@ -33,7 +35,7 @@ pub struct Old {
 }
 
 pub fn Past.new(now: u32) -> Past {
-    Past { now, main_front: NONE, recent_front: NONE }
+    Past { now, main_front: NONE, recent_front: NONE, front: conv.collocation.NOTHING }
 }
 
 /// Notes which phrase stands in front of the next one. An empty one means nothing does.

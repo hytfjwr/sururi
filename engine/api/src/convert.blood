@@ -76,9 +76,12 @@ fn is_key(k: u8) -> bool {
 }
 
 /// What came before the input.
-fn past(q: Request, main: [u8], recent: [u8], r: [u8]) -> conv.past.Past {
+fn past(q: Request, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], r: [u8]) -> conv.past.Past {
     let p = conv.past.Past.new(q.now)
-    p.follow(main, recent, r[q.front..q.front_text], r[q.front_text..])
+    let key = r[q.front..q.front_text]
+    let text = r[q.front_text..]
+    p.follow(main, recent, key, text)
+    p.front = conv.collocation.Front.of(x, d, key, text)
     p
 }
 
@@ -88,7 +91,7 @@ pub fn convert(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Ve
     let .Some(q) = read(x, dict, request) else { return .None }
     let out: Vec<u8> = Vec.with_capacity(16384)
     conv.convert.run(
-        x, dict, main, recent, past(q, main, recent, request), request[HEADER..q.typed], request[q.fixed..q.front],
+        x, dict, main, recent, past(q, x, dict, main, recent, request), request[HEADER..q.typed], request[q.fixed..q.front],
         q.before, q.limit, mut out,
     )
     .Some(out)
@@ -100,7 +103,7 @@ pub fn predict(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Ve
     let .Some(q) = read(x, dict, request) else { return .None }
     let out: Vec<u8> = Vec.with_capacity(4096)
     pred.predict.run(
-        x, dict, main, recent, past(q, main, recent, request), request[HEADER..q.typed], q.state,
+        x, dict, main, recent, past(q, x, dict, main, recent, request), request[HEADER..q.typed], q.state,
         request[q.typed..q.spans], request[q.spans..q.fixed], q.before, q.limit, mut out,
     )
     .Some(out)

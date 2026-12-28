@@ -439,8 +439,14 @@ pub const START: u32 = 0xFFFFFFFF
 /// The hash of a word in front of `gap`, the reading of the particles that follow it.
 @inline
 pub fn left_hash(value: u32, key: [u8], gap: [u8]) -> u64 {
-    let h = base.tags.mix(read_as(value.to_u64(), key), 0)
-    for g in gap { h = base.tags.mix(h, g.to_u64() + 1) }
+    longer_gap(base.tags.mix(read_as(value.to_u64(), key), 0), gap)
+}
+
+/// What `left_hash` gives if `more` follows the gap of `left`.
+@inline
+pub fn longer_gap(left: u64, more: [u8]) -> u64 {
+    let h = left
+    for g in more { h = base.tags.mix(h, g.to_u64() + 1) }
     h
 }
 

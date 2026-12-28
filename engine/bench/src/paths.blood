@@ -85,7 +85,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
                 show(x, d, l, key, path, mut shown)
                 shown.push('\t')
                 let best = l.best_path()
-                conv.collocation.apply(x, d, l, key, mut best)
+                conv.collocation.apply(x, d, l, key, conv.collocation.NOTHING, mut best)
                 show(x, d, l, key, best, mut shown)
             }
         }

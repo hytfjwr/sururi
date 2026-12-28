@@ -53,6 +53,20 @@ test "a request is converted" {
     assert lines.len() == 1 && lines[0].starts_with("今日は ")
 }
 
+test "the phrase in front of a request counts" {
+    let d = tests.small.dic_with("あめ\t1\t1\t3000\t雨\nふる\t7\t7\t3000\t振る\nふる\t7\t7\t3800\t降る\n", "雨\tが\t降\n")?
+    let r = request(tests.small.codes("ふる"), 0, [], [], [], 20)
+    assert tests.small.conversion(api.convert.convert(d, [], [], r) ?? [])[0].starts_with("振る ")
+    let front = tests.small.codes("あめが")
+    let text = "雨が"
+    r[14] = front.len().to_u8()
+    r[16] = text.len().to_u8()
+    r.push_bytes(front)
+    r.push_bytes(std.bytes.of_str(text))
+    assert tests.small.conversion(api.convert.convert(d, [], [], r) ?? [])[0].starts_with("降る ")
+    assert tests.small.suggestions(api.convert.predict(d, [], [], r) ?? []).starts_with("降る")
+}
+
 test "a result that does not fit is not written, and its size is given" {
     let small: Vec<u8> = Vec.filled(3, 7)
     assert api.history.give_some(.Some([1, 2, 3, 4]), mut small) == 4

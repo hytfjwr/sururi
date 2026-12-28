@@ -69,6 +69,7 @@ echo "Converted as they were meant:"
 line "  mozc's own examples that mozc converts" eval "mozc gets right: " least 80
 line "  those that mozc misses" eval "mozc gets wrong: "
 line "  everyday phrases with words that sound alike" everyday "right: " least 95
+line "  the same, committed one by one" everyday "one by one: " least 95
 echo "The word among the first three, typed with a mistake:"
 line "  a key beside the right one, swapped, missing or extra keys" typo "all: " least 80
 echo "Typed without a mistake, but a correction is shown:"

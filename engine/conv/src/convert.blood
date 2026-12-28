@@ -17,7 +17,7 @@ pub struct Cut {
 /// the text, and make no difference to what is looked up.
 ///
 /// `fixed` holds the lengths of the first phrases if the person has set them. `before` is the right
-/// id of the word that was committed just before, or 0.
+/// id of the word that was committed just before, or 0, and `p.front` has that word itself.
 pub fn cut(
     x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], fixed: [u8], before: u16,
 ) -> Cut {
@@ -30,7 +30,7 @@ pub fn cut(
     }
     let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), lens), before)
     let path = l.best_path()
-    conv.collocation.apply(x, d, l, key, mut path)
+    conv.collocation.apply(x, d, l, key, p.front, mut path)
     let phrases = conv.phrase.split(x, d, l, path, lens)
     Cut { lattice: l, path, phrases, same }
 }
