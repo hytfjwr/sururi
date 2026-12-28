@@ -127,7 +127,8 @@ jobs:
         with:
           path: build/downloads
           key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
-      - run: make site
+      # Until the site is there, there is nothing to check.
+      - run: '[ ! -x tools/build-site.sh ] || make site test-site'
 
   repository:
     name: Workflows and secrets

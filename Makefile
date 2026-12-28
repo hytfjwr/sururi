@@ -98,12 +98,6 @@ pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into bui
 
 ##@ Other
 
-# For WebAssembly Blood needs wasm-ld, which Xcode does not have. The one of a Rust toolchain does.
-site: ## Build the site into build/site; needs Rust, or BLOOD_WASM_LD with the path of wasm-ld
-	@if [ -x tools/build-site.sh ]; then \
-		BLOOD_WASM_LD="$${BLOOD_WASM_LD:-$$(ls "$$(rustc --print sysroot)"/lib/rustlib/*/bin/gcc-ld/wasm-ld)}" tools/build-site.sh; \
-	else echo "There is no site yet: tools/build-site.sh is missing."; fi
-
 dictionary: build/sururi.dic ## Build the dictionary, if what it is made from has changed
 
 mark: ## Draw the mark and the wordmark in art/mark again from strokes.svg
