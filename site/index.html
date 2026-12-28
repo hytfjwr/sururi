@@ -109,12 +109,12 @@
 <!-- end -->
 
 <section class="two">
-  <div><h2>打った文は、Mac の外に出ない</h2>
+  <div><h2>履歴は暗号化し、<span class="whole">外部と通信しない</span></h2>
+  <p>確定した文は、履歴として Mac の中に保存します。暗号の鍵は Secure Enclave で包んであり、ファイルをほかの Mac に写しても開けません。</p>
   <p>アプリは通信の権限を持たないので、送ろうとしても macOS が止めます。</p>
-  <p>履歴は暗号化して残します。鍵は Secure Enclave で包んであり、ファイルをほかの Mac に写しても開けません。</p>
   <p class="small">守りきれない場合もあります。<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護">設計の「履歴の保護」</a>に書いています。</p></div>
-  <div><h2>このページで打った文も、送らない</h2>
-  <p>変換はブラウザの中で行い、打った文は送信も保存もしません。Cookie もアクセス解析も使っていません。</p>
+  <div><h2>このページは、<span class="whole">打った文を送らず残さない</span></h2>
+  <p>変換はブラウザの中で行います。Cookie もアクセス解析も使っていません。</p>
   <p>打ち始めるとエンジンと、語を減らした辞書（{{web-size}}）を読み込みます。アプリと同じ辞書（{{whole-size}}）に替えることもできます。</p>
   <p class="small">ページを配信している GitHub には、アクセスの記録が残ります。</p></div>
 </section>
