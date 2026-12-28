@@ -155,6 +155,43 @@ final class CandidateView: NSView {
         CTLineDraw(line.line, context)
     }
 
+    // MARK: Accessibility
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .list }
+    override func accessibilityLabel() -> String? { "候補" }
+
+    /// Made only when something asks for them.
+    override func accessibilityChildren() -> [Any]? {
+        content.rows.indices.map { i in
+            let row = content.rows[i]
+            let element = RowElement()
+            element.setAccessibilityRole(.staticText)
+            element.setAccessibilityParent(self)
+            element.setAccessibilityLabel([row.text, row.tag?.title].compactMap { $0 }.joined(separator: "、"))
+            element.setAccessibilitySelected(i == content.selected)
+            element.setAccessibilityFrame(NSAccessibility.screenRect(fromView: self, rect: frame(ofRow: i)))
+            element.onPress = { [weak self] in
+                // The rows may have changed since.
+                if let self, content.rows.indices.contains(i), content.rows[i] == row { onPick(i) }
+            }
+            return element
+        }
+    }
+
+    override func accessibilitySelectedChildren() -> [Any]? {
+        accessibilityChildren()?.filter { ($0 as? RowElement)?.isAccessibilitySelected() == true }
+    }
+
+    private final class RowElement: NSAccessibilityElement {
+        var onPress: @MainActor @Sendable () -> Void = {}
+        override func accessibilityPerformPress() -> Bool {
+            let press = onPress
+            MainActor.assumeIsolated { press() }
+            return true
+        }
+    }
+
     // MARK: Mouse
 
     private func row(at event: NSEvent) -> Int? {

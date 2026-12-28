@@ -58,7 +58,8 @@ final class HistoryModel {
 
     private var outcome = Outcome.waiting
     private var isSlow = false
-    private var isComplete = true
+    /// False if there are more than those that have been loaded.
+    private(set) var isComplete = true
     private var limit = HistoryModel.firstLimit
     /// The next result is that of a new query.
     private var selectsFirst = true

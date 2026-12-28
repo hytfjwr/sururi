@@ -24,6 +24,11 @@ final class SentenceCell: NSView {
 
     override var isFlipped: Bool { true }
 
+    override func isAccessibilityElement() -> Bool { content != nil }
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+    override func accessibilityLabel() -> String? { content.map { "\($0.text)、\($0.date)" } }
+    override func isAccessibilitySelected() -> Bool { content?.isSelected == true }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let content else { return }
         if content.isSelected {
@@ -92,6 +97,7 @@ final class SentenceList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         column.width = width
         table.addTableColumn(column)
         table.headerView = nil
+        table.setAccessibilityLabel("見つかった文")
         table.style = .plain
         table.rowHeight = Self.rowHeight
         table.intercellSpacing = .zero
@@ -136,10 +142,14 @@ final class SentenceList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     private func fill(_ cell: SentenceCell, _ row: Int) {
         let sentence = sentences[row]
-        let time = Date(timeIntervalSince1970: TimeInterval(sentence.time))
         cell.content = .init(
-            text: sentence.text, marks: sentence.marks, date: DateText.string(time, now: now(), calendar: calendar),
+            text: sentence.text, marks: sentence.marks, date: date(sentence),
             isSelected: row == selection)
+    }
+
+    /// When it was written, as the row says it.
+    func date(_ sentence: Sentence) -> String {
+        DateText.string(Date(timeIntervalSince1970: TimeInterval(sentence.time)), now: now(), calendar: calendar)
     }
 
     @objc private func scrolled() {

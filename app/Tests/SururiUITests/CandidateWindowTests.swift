@@ -60,6 +60,58 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         #expect(CandidateWindow.frame(size, low, screen, .above).minY == 124)
     }
 
+    @Test func whatVoiceOverIsTold() throws {
+        // Nothing is selected yet.
+        #expect(CandidateWindow.spoken(panel(keys("kaigi"))) == nil && CandidateWindow.spoken(.hidden) == nil)
+        let past = try samplePast()
+        #expect(CandidateWindow.spoken(panel(keys("kaiginosiryou") + [KeyPress(.tab)], past: past)) == "会議の資料を送ります、履歴、3 件中 1 件目")
+        let corrected = panel(keys("kaigidi") + [KeyPress(.tab), KeyPress(.down)], past: past)
+        #expect(CandidateWindow.spoken(corrected)?.hasPrefix("会議室、もしかして、") == true)
+        // The place among all of them, not on the page.
+        let next = panel(keys("kikaiwo") + [KeyPress(.space), KeyPress(.space), KeyPress(.pageDown)])
+        #expect(CandidateWindow.spoken(next)?.hasSuffix("件中 11 件目") == true)
+    }
+
+    @Test func voiceOverIsToldOnlyWhatIsNew() throws {
+        var isOn = false
+        var said: [String] = []
+        let window = CandidateWindow(speaker: Speaker(isOn: { isOn }, say: { said.append($0) }))
+        window.view.window?.alphaValue = 0
+        defer { window.hide() }
+        func show(_ keys: [KeyPress]) { window.show(panel(keys), at: TextPlace(NSRect(x: 300, y: 600, width: 1, height: 20)), level: 0) }
+        let first = keys("kikaiwo") + [KeyPress(.space), KeyPress(.space)]
+        show(first)
+        #expect(said.isEmpty)
+        isOn = true
+        show(first)
+        show(first)
+        #expect(said.count == 1 && said[0].hasPrefix("機械を、"))
+        show(first + [KeyPress(.space)])
+        #expect(said.count == 2 && said[1].hasPrefix("器械を、"))
+        // Its rows are where they are drawn.
+        let rows = try #require(window.view.accessibilityChildren() as? [NSAccessibilityElement])
+        let whole = try #require(window.view.window).frame
+        #expect(rows.allSatisfy { whole.contains($0.accessibilityFrame()) })
+        #expect(rows[0].accessibilityFrame().maxY == whole.maxY - 4 && rows[1].accessibilityFrame().maxY == whole.maxY - 29)
+        // The same one again, in a window that has opened again.
+        window.hide()
+        show(first + [KeyPress(.space)])
+        #expect(said.count == 3)
+    }
+
+    @Test func whatVoiceOverFindsInTheWindow() throws {
+        let view = CandidateView()
+        let content = try #require(CandidateWindow.content(panel(keys("kaigidi") + [KeyPress(.tab), KeyPress(.down)], past: samplePast()))).0
+        view.setFrameSize(view.show(content))
+        #expect(view.accessibilityRole() == .list && view.accessibilityLabel() == "候補")
+        let rows = try #require(view.accessibilityChildren() as? [NSAccessibilityElement])
+        #expect(rows.count == content.rows.count && rows[0].accessibilityLabel() == "会議ぢ" && rows[1].accessibilityLabel() == "会議室、もしかして")
+        #expect((view.accessibilitySelectedChildren() as? [NSAccessibilityElement])?.map { $0.accessibilityLabel() } == ["会議室、もしかして"])
+        var picked: [Int] = []
+        view.onPick = { picked.append($0) }
+        #expect(rows[2].accessibilityPerformPress() && picked == [2])
+    }
+
     /// The next lines come on the left, so that is where the window is.
     @Test func besideAVerticalLine() {
         let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)

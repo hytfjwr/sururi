@@ -5,6 +5,20 @@ import AppKit
 final class FooterView: NSView {
     enum Content: Equatable {
         case hints, incomplete, asking, failed
+
+        var note: String? {
+            switch self {
+            case .hints: nil
+            case .incomplete: "保存した履歴を読めません。新しい文だけです"
+            case .asking: "この文を履歴から消しますか?"
+            case .failed: "消せませんでした"
+            }
+        }
+
+        /// The keys, by their names.
+        var keys: String {
+            self == .asking ? "Enter で消す、Esc でやめる" : "Enter で貼り付け、Command-C でコピー、Command-Delete で削除"
+        }
     }
 
     static let height: CGFloat = 30
@@ -15,6 +29,10 @@ final class FooterView: NSView {
     var content = Content.hints { didSet { if content != oldValue { needsDisplay = true } } }
 
     override var isFlipped: Bool { true }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+    override func accessibilityValue() -> Any? { [content.note, content.keys].compactMap { $0 }.joined(separator: "、") }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.separatorColor.setFill()
@@ -29,12 +47,6 @@ final class FooterView: NSView {
             line.draw(x: x, baseline: baseline)
             x -= Self.gap
         }
-        let note: String? = switch content {
-        case .hints: nil
-        case .incomplete: "保存した履歴を読めません。新しい文だけです"
-        case .asking: "この文を履歴から消しますか?"
-        case .failed: "消せませんでした"
-        }
-        if let note { TextLine(note, Self.font, .labelColor).draw(x: Self.margin, baseline: baseline) }
+        if let note = content.note { TextLine(note, Self.font, .labelColor).draw(x: Self.margin, baseline: baseline) }
     }
 }

@@ -20,6 +20,9 @@ public final class HistoryWindow {
     let view = HistoryView()
     let panel: HistoryPanel
     private let pasteboard: NSPasteboard
+    private let speaker: Speaker
+    /// What VoiceOver was told last: the note at the bottom, and the row or why there is none.
+    private var said: (note: String?, row: String?)
     /// Between opening and closing.
     private(set) var isOpen = false
 
@@ -27,9 +30,10 @@ public final class HistoryWindow {
         self.init(store, dictionary, pasteboard: .general)
     }
 
-    init(_ store: HistoryStore, _ dictionary: DictionaryFile, pasteboard: NSPasteboard) {
+    init(_ store: HistoryStore, _ dictionary: DictionaryFile, pasteboard: NSPasteboard, speaker: Speaker = .voiceOver) {
         model = HistoryModel(store, dictionary)
         self.pasteboard = pasteboard
+        self.speaker = speaker
         panel = HistoryPanel(
             contentRect: NSRect(origin: .zero, size: HistoryView.size), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
@@ -85,6 +89,7 @@ public final class HistoryWindow {
         isOpen = false
         view.queryLine.stopBlinking()
         model.close()
+        said = (nil, nil)
         panel.orderOut(nil)
         onClose()
     }
@@ -106,6 +111,20 @@ public final class HistoryWindow {
         case .failed: .failed
         }
         view.list.show(model.sentences, revision: model.revision, selection: model.selection, scrolls: scrolls)
+        if isOpen, speaker.isOn() { announce() }
+    }
+
+    /// Says what is new: the question or the trouble at the bottom, and the selected sentence.
+    private func announce() {
+        let footer = view.footer.content
+        let note = footer.note.map { footer == .asking ? $0 + " " + footer.keys : $0 }
+        let row = model.message?.text ?? model.selected.map {
+            Speaker.text(
+                $0.text, view.list.date($0), row: model.selection ?? 0, of: model.sentences.count, isAll: model.isComplete)
+        }
+        let news = [note == said.note ? nil : note, row == said.row ? nil : row].compactMap { $0 }
+        if !news.isEmpty { speaker.say(news.joined(separator: "、")) }
+        said = (note, row)
     }
 
     // MARK: Keys and mouse

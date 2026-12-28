@@ -21,6 +21,7 @@ final class QueryLineView: NSView {
     }
 
     static let height: CGFloat = 44
+    private static let title = "履歴を探す"
     private static let font = NSFont.systemFont(ofSize: 18)
     private static let keysFont = NSFont.systemFont(ofSize: 12)
     private static let margin: CGFloat = 20
@@ -40,6 +41,12 @@ final class QueryLineView: NSView {
     private var blinking: Task<Void, Never>?
 
     override var isFlipped: Bool { true }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textField }
+    override func accessibilityLabel() -> String? { Self.title }
+    override func accessibilityValue() -> Any? { content.shown }
+    override func isAccessibilityFocused() -> Bool { window?.isKeyWindow == true }
 
     func startBlinking() {
         stopBlinking()
@@ -81,7 +88,7 @@ final class QueryLineView: NSView {
         NSGraphicsContext.saveGraphicsState()
         NSRect(x: Self.textStart, y: 0, width: right - Self.textStart, height: Self.height).clip()
         if content.shown.isEmpty {
-            TextLine("履歴を探す", Self.font, .placeholderTextColor).draw(x: Self.textStart + 3, baseline: baseline)
+            TextLine(Self.title, Self.font, .placeholderTextColor).draw(x: Self.textStart + 3, baseline: baseline)
         } else {
             text.draw(x: Self.textStart - shift, baseline: baseline)
         }

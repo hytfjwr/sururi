@@ -105,6 +105,9 @@ private final class Search {
     private(set) var window: HistoryWindow!
     /// What the window has called, in order.
     private(set) var calls: [String] = []
+    var isVoiceOverOn = false
+    /// What VoiceOver was told.
+    var said: [String] = []
 
     var model: HistoryModel { window.model }
     var texts: [String] { model.sentences.map(\.text) }
@@ -125,7 +128,8 @@ private final class Search {
         let time = UInt32(now.timeIntervalSince1970)
         store = HistoryStore(directory: directory, keys: keys, seed: Array("かいぎ会議資料".utf8), now: { time })
         await store.flush()
-        window = HistoryWindow(store, dictionary, pasteboard: pasteboard)
+        window = HistoryWindow(store, dictionary, pasteboard: pasteboard, speaker: Speaker(
+            isOn: { [unowned self] in isVoiceOverOn }, say: { [unowned self] in said.append($0) }))
         window.view.list.now = { now }
         window.view.list.calendar = tokyo
         window.onClose = { [unowned self] in calls.append("close") }
@@ -538,6 +542,65 @@ private final class Search {
         let lines = try row("一行目\r\n二行目\tの会議", "会議")
         #expect(lines.text == "一行目  二行目 の会議" && marked(lines) == ["会議"])
         #expect(RowText(long, marks: [], width: 100).text == long)
+    }
+
+    @Test func voiceOverHearsWhatIsSelected() async throws {
+        let search = await Search()
+        search.isVoiceOverOn = true
+        await search.open()
+        #expect(search.said == ["会議の資料を送ります、昨日 14:05、7 件中 1 件目"])
+        try search.type("kaigi")
+        await search.settle()
+        #expect(search.said.last == "会議の資料を送ります、昨日 14:05、6 件中 1 件目")
+        try search.down()
+        #expect(search.said.last == "会議の時間を変更したいです、土曜 10:32、6 件中 2 件目")
+        // Nothing new.
+        let count = search.said.count
+        try search.control("a")
+        #expect(search.said.count == count)
+        try search.commandBackspace()
+        #expect(search.said.last == "この文を履歴から消しますか? Enter で消す、Esc でやめる")
+        try search.enter()
+        await search.settle()
+        #expect(search.said.last == "明日の会議はオンラインでお願いします、木曜 12:00、5 件中 2 件目")
+        try search.type("nantoka")
+        await search.settle()
+        #expect(search.said.last == "見つかりません")
+        // The next time it starts anew.
+        try search.escape()
+        search.said = []
+        await search.open()
+        #expect(search.said == ["会議の資料を送ります、昨日 14:05、6 件中 1 件目"])
+    }
+
+    @Test func voiceOverHearsThatThereAreMore() async throws {
+        let search = await Search(numbered(250))
+        search.isVoiceOverOn = true
+        await search.open()
+        #expect(search.said.count == 1 && search.said[0].hasPrefix("天気249番、") && search.said[0].hasSuffix("、200 件以上のうち 1 件目"))
+    }
+
+    @Test func nothingIsSaidWithoutVoiceOver() async throws {
+        let search = await Search()
+        await search.open()
+        try search.down()
+        #expect(search.said.isEmpty)
+    }
+
+    @Test func whatVoiceOverFindsInTheWindow() async throws {
+        let search = await Search()
+        await search.open()
+        try search.type("kaigi")
+        await search.settle()
+        let view = search.window.view
+        view.layoutSubtreeIfNeeded()
+        #expect(view.queryLine.accessibilityRole() == .textField && view.queryLine.accessibilityLabel() == "履歴を探す")
+        #expect(view.queryLine.accessibilityValue() as? String == "かいぎ")
+        #expect(view.footer.accessibilityValue() as? String == "Enter で貼り付け、Command-C でコピー、Command-Delete で削除")
+        let table = try #require(view.list.view.documentView as? NSTableView)
+        let cells = (0..<2).compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SentenceCell }
+        #expect(cells.map { $0.accessibilityLabel() } == ["会議の資料を送ります、昨日 14:05", "会議の時間を変更したいです、土曜 10:32"])
+        #expect(cells.map { $0.isAccessibilitySelected() } == [true, false])
     }
 
     @Test func theWindowIsHighInTheMiddle() {

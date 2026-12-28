@@ -13,7 +13,10 @@ public final class CandidateWindow {
     public var onPick: (Int) -> Void = { _ in }
 
     private let panel: NSPanel
-    private let view = CandidateView()
+    let view = CandidateView()
+    private let speaker: Speaker
+    /// What VoiceOver was told last.
+    private var said: String?
     /// The number of the choice in the first row.
     private var first = 0
     /// Where the window is, seen from the text. It stays there until it closes.
@@ -27,7 +30,10 @@ public final class CandidateWindow {
         var isVertical: Bool { self == .left || self == .right }
     }
 
-    public init() {
+    public convenience init() { self.init(speaker: .voiceOver) }
+
+    init(speaker: Speaker) {
+        self.speaker = speaker
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 150, height: 100), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
@@ -74,6 +80,33 @@ public final class CandidateWindow {
         }
         panel.level = NSWindow.Level(max(level + 1, NSWindow.Level.popUpMenu.rawValue))
         panel.orderFrontRegardless()
+        if speaker.isOn() { announce(choices) }
+    }
+
+    /// Says which choice is selected, if it is another one or stands elsewhere now.
+    private func announce(_ choices: Panel) {
+        let text = Self.spoken(choices)
+        if let text, text != said { speaker.say(text) }
+        said = text
+    }
+
+    /// The selected choice with its mark and its place among all, or nil if none is selected.
+    static func spoken(_ choices: Panel) -> String? {
+        let list: ChoiceList
+        let selected: Int
+        switch choices {
+        case .suggestions(let all, let at?), .candidates(let all, let at):
+            list = all
+            selected = at
+        case .suggestions(_, nil), .hidden:
+            return nil
+        }
+        let choice = list[selected]
+        return Speaker.text(choice.text, tag(choice)?.title, row: selected, of: list.count)
+    }
+
+    private static func tag(_ choice: Choice) -> CandidateView.Tag? {
+        choice.isCorrection ? .correction : choice.isUsed ? .used : nil
     }
 
     /// Draws at once. Only for measuring.
@@ -81,6 +114,7 @@ public final class CandidateWindow {
 
     public func hide() {
         side = nil
+        said = nil
         if panel.isVisible { panel.orderOut(nil) }
     }
 
@@ -104,11 +138,10 @@ public final class CandidateWindow {
         let first = (selected ?? 0) / page * page
         for i in first..<min(first + (selected == nil ? glance : page), list.count) {
             let choice = list[i]
-            let tag: CandidateView.Tag? = choice.isCorrection ? .correction : choice.isUsed ? .used : nil
             // A line break in a text from the history would leave the row.
             let text = choice.text.replacingOccurrences(of: "\n", with: " ")
             // Until one is selected, a digit belongs to the text.
-            content.rows.append(.init(number: selected == nil ? nil : i - first + 1, text: text, tag: tag))
+            content.rows.append(.init(number: selected == nil ? nil : i - first + 1, text: text, tag: tag(choice)))
         }
         content.selected = selected.map { $0 - first }
         return (content, first)
