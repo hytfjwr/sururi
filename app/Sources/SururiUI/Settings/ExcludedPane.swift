@@ -1,11 +1,40 @@
 import AppKit
 
+/// Says what the list is for.
+private final class ExcludedStage: StageView {
+    private static let text = "ここにあるアプリで確定した文は、履歴に残しません。"
+    override func accessibilityValue() -> Any? { Self.text }
+    override func draw(_ palette: Palette) {
+        TextLine(Self.text, Form.font, palette.label).draw(x: ExcludedPane.text, baseline: TextLine.baseline(bounds.midY, Form.font))
+    }
+}
+
+/// A row with the band when it is selected.
+private final class ExcludedRow: NSTableRowView {
+    override func drawSelection(in dirtyRect: NSRect) {
+        Palette.current.drawBand(NSRect(x: 0, y: 0, width: bounds.width - 10, height: bounds.height))
+    }
+
+    // The band is light, so the text on it stays as it is.
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+    override var isSelected: Bool {
+        didSet {
+            for case let cell as NSTableCellView in subviews { ExcludedPane.style(cell, isSelected) }
+        }
+    }
+}
+
 /// The apps in which nothing is recorded.
 final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelegate {
     private let preferences: Preferences
     private let apps: AppList
+    fileprivate static let text: CGFloat = 70
+    private static let icon: CGFloat = 22
+    private static let row: CGFloat = 34
     let table = DeletableTable()
-    let buttons = NSSegmentedControl()
+    let add = Button("アプリを追加")
+    let remove = Button("外す")
     private(set) var rows: [ListedApp] = []
 
     init(_ preferences: Preferences, _ apps: AppList) {
@@ -17,8 +46,9 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
     override func build() -> [NSView] {
         table.addTableColumn(NSTableColumn(identifier: .init("app")))
         table.headerView = nil
-        table.rowHeight = 28
-        table.style = .inset
+        table.rowHeight = Self.row
+        table.intercellSpacing = .zero
+        table.style = .plain
         table.backgroundColor = .clear
         // It would take the keys through an input method, which is this app.
         table.allowsTypeSelect = false
@@ -32,27 +62,25 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        scroll.heightAnchor.constraint(equalToConstant: 196).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: Self.row * 5.5).isActive = true
 
-        buttons.segmentCount = 2
-        buttons.trackingMode = .momentary
-        for (i, (image, label)) in [(NSImage.addTemplateName, "追加"), (NSImage.removeTemplateName, "外す")].enumerated() {
-            let image = NSImage(named: image)
-            image?.accessibilityDescription = label
-            buttons.setImage(image, forSegment: i)
-            buttons.setWidth(30, forSegment: i)
+        add.onClick = { [weak self] in
+            guard let self else { return }
+            addMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: add.isFlipped ? add.bounds.maxY + 4 : -4), in: add)
         }
-        buttons.target = self
-        buttons.action = #selector(pressed)
-        let bar = NSStackView(views: [buttons])
-        bar.alignment = .centerY
-        bar.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
-        bar.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        remove.onClick = { [weak self] in self?.removeSelected() }
+        let hint = Form.note("開いているアプリから選びます", width: 200)
+        let bar = NSStackView()
+        bar.addView(add, in: .leading)
+        bar.addView(remove, in: .leading)
+        bar.addView(hint, in: .trailing)
+        bar.spacing = 10
+        bar.edgeInsets = NSEdgeInsets(top: 0, left: Self.margin, bottom: 0, right: Self.margin)
+        bar.heightAnchor.constraint(equalToConstant: 46).isActive = true
+        let line = NSBox()
+        line.boxType = .separator
 
-        return [
-            FormBox([scroll, bar]),
-            note("ここにあるアプリで確定した文は、履歴に残しません。追加するには、そのアプリを開いてから + を押します。"),
-        ]
+        return [ExcludedStage(height: 52), scroll, line, bar]
     }
 
     override func refresh() {
@@ -67,18 +95,7 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
         updateButtons()
     }
 
-    private func updateButtons() {
-        buttons.setEnabled(table.selectedRow >= 0, forSegment: 1)
-    }
-
-    @objc private func pressed() {
-        if buttons.selectedSegment == 0 {
-            let below = buttons.isFlipped ? buttons.bounds.maxY + 4 : -4
-            addMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: buttons)
-        } else {
-            removeSelected()
-        }
-    }
+    private func updateButtons() { remove.isEnabled = table.selectedRow >= 0 }
 
     /// The running apps that can be added.
     func addMenu() -> NSMenu {
@@ -99,10 +116,10 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
 
     @objc private func picked(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
-        add(id)
+        exclude(id)
     }
 
-    func add(_ id: String) {
+    private func exclude(_ id: String) {
         guard !preferences.excludedApps.contains(id) else { return }
         preferences.excludedApps.append(id)
         refresh()
@@ -120,26 +137,33 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let app = rows[row]
         let cell = NSTableCellView()
-        let icon = NSImageView(image: Self.sized(app.icon, 20))
+        let icon = NSImageView(image: Self.sized(app.icon, Self.icon))
         let name = NSTextField(labelWithString: app.name)
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         cell.imageView = icon
         cell.textField = name
+        Self.style(cell, row == tableView.selectedRow)
         for view in [icon, name] {
             view.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(view)
             view.centerYAnchor.constraint(equalTo: cell.centerYAnchor).isActive = true
         }
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-            icon.widthAnchor.constraint(equalToConstant: 20),
-            icon.heightAnchor.constraint(equalToConstant: 20),
-            name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
-            name.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -4),
+            icon.centerXAnchor.constraint(equalTo: cell.leadingAnchor, constant: 46),
+            icon.widthAnchor.constraint(equalToConstant: Self.icon),
+            icon.heightAnchor.constraint(equalToConstant: Self.icon),
+            name.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.text),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -Self.margin),
         ])
         return cell
     }
+
+    fileprivate static func style(_ cell: NSTableCellView, _ isSelected: Bool) {
+        cell.textField?.font = .systemFont(ofSize: 14, weight: isSelected ? .semibold : .regular)
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { ExcludedRow() }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         updateButtons()

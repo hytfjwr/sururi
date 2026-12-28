@@ -1,4 +1,5 @@
 import AppKit
+import SururiCore
 import SururiStore
 
 /// The tabs in the toolbar. The window is as high as the chosen one needs.
@@ -9,8 +10,8 @@ final class SettingsTabs: NSTabViewController {
 
     private var panes: [SettingsPane] { [input, history, excluded] }
 
-    init(_ preferences: Preferences, _ store: HistoryStore, _ environment: SettingsEnvironment) {
-        input = InputPane(preferences)
+    init(_ preferences: Preferences, _ store: HistoryStore, _ dictionary: DictionaryFile, _ environment: SettingsEnvironment) {
+        input = InputPane(preferences, dictionary)
         history = HistoryPane(preferences, store, environment)
         excluded = ExcludedPane(preferences, environment.apps)
         super.init(nibName: nil, bundle: nil)
@@ -55,10 +56,14 @@ final class SettingsTabs: NSTabViewController {
     }
 }
 
-/// The content of one tab, from top to bottom. Its view is built when the tab is first opened.
+/// The content of one tab: a quiet part at the top that shows something, and the settings below it. Its
+/// view is built when the tab is first opened.
 class SettingsPane: NSViewController {
-    static let width: CGFloat = 460
-    static let margin: CGFloat = 20
+    static let width: CGFloat = 540
+    /// The names of the settings end at the first, and everything else starts at the second.
+    static let nameEnd: CGFloat = 158
+    static let axis: CGFloat = 176
+    static let margin: CGFloat = 22
 
     /// Called when the height may have changed.
     var onResize: () -> Void = {}
@@ -76,20 +81,20 @@ class SettingsPane: NSViewController {
     var height: CGFloat {
         loadViewIfNeeded()
         stack.layoutSubtreeIfNeeded()
-        return stack.fittingSize.height + Self.margin * 2
+        return stack.fittingSize.height
     }
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 100))
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 10
+        stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: Self.margin),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.margin),
-            stack.widthAnchor.constraint(equalToConstant: Self.width - Self.margin * 2),
+            stack.topAnchor.constraint(equalTo: view.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            stack.widthAnchor.constraint(equalToConstant: Self.width),
             view.widthAnchor.constraint(equalToConstant: Self.width),
         ])
         for part in build() {

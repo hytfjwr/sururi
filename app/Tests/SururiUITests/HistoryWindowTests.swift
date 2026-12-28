@@ -580,7 +580,7 @@ private final class Search {
 
     @Test func theWholeSentenceInThreeLines() throws {
         let width = HistoryView.size.width - HistoryView.axis - HistoryView.margin
-        func lines(_ text: String) -> [TextLine] { DetailView.lines(text, .black, width: width) }
+        func lines(_ text: String) -> [TextLine] { TextLine.lines(text, RowText.font, .black, width: width, limit: 3) }
         func count(_ line: TextLine) -> Int { CTLineGetStringRange(line.line).length }
         #expect(lines("会議の資料を送ります").count == 1 && lines("").isEmpty)
         let two = String(repeating: "会議の前に確かめます。", count: 5)

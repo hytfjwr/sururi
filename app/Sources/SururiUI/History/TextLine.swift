@@ -31,6 +31,31 @@ struct TextLine {
         return CTLineCreateTruncatedLine(line, limit, cut, dots).map(TextLine.init) ?? self
     }
 
+    /// The text broken into at most `limit` lines. The last one ends with … if there is more.
+    static func lines(_ whole: String, _ font: NSFont, _ color: NSColor, width: CGFloat, limit: Int) -> [TextLine] {
+        // The narrowest characters are about a fifth as wide as high. No more are laid out than can be seen.
+        let reach = Int(width / font.pointSize * 6) * limit
+        let text = NSAttributedString(string: String(whole.prefix(reach)), attributes: attributes(font, color))
+        let setter = CTTypesetterCreateWithAttributedString(text)
+        var out: [TextLine] = []
+        var start = 0
+        while start < text.length, out.count < limit {
+            let count = CTTypesetterSuggestLineBreak(setter, start, width)
+            guard count > 0 else { break }
+            let isCut = out.count == limit - 1 && start + count < text.length
+            let range = NSRange(location: start, length: isCut ? text.length - start : count)
+            // A line break has no picture of its own.
+            let part = NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
+            for breaks in ["\r\n", "\n", "\r"] {
+                part.mutableString.replaceOccurrences(of: breaks, with: " ", range: NSRange(location: 0, length: part.length))
+            }
+            let line = TextLine(part)
+            out.append(isCut ? line.fitting(width, font, color) : line)
+            start += count
+        }
+        return out
+    }
+
     @MainActor
     func draw(x: CGFloat, baseline: CGFloat) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }

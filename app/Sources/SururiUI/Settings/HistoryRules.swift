@@ -32,30 +32,40 @@ enum HistoryRules {
         number.formatted(.number.locale(Locale(identifier: "ja_JP")))
     }
 
-    static func amount(count: Int, size: Int, loading: Bool) -> String {
-        if loading { return "読み込み中" }
-        let megabytes = size < 50_000 ? "0.1 MB 未満" : String(format: "%.1f MB", Double(size) / 1e6)
-        return "\(grouped(count)) 件 / \(megabytes)"
+    /// How much is stored: the number, and what follows it.
+    static func amount(count: Int, size: Int) -> (number: String, rest: String) {
+        (grouped(count), "件、" + (size < 50_000 ? "0.1 MB 未満" : String(format: "%.1f MB", Double(size) / 1e6)))
     }
 
-    /// What is wrong with the history, or nil.
-    static func trouble(_ state: HistoryStore.State, damaged: Int, hasLeftovers: Bool = false) -> String? {
+    struct Trouble: Equatable {
+        var title: String
+        var detail: String
+    }
+
+    /// Why the history cannot be read or written, or nil.
+    static func trouble(_ state: HistoryStore.State) -> Trouble? {
         switch state {
         case .unreadable:
-            "鍵かファイルが足りず、履歴を読めません。いま確定した文も保存できません。ファイルはそのまま残してあります。「すべて…」で消すと、新しく記録を始められます。"
+            Trouble(
+                title: "履歴を読めません",
+                detail: "鍵かファイルが足りません。いま確定した文も保存できません。ファイルはそのまま残してあります。「すべて…」で消すと、新しく記録を始められます。")
         case .locked:
-            "履歴の鍵を使えないため、履歴を読めません。いま確定した文も、まだ保存していません。メニューの「履歴を探す…」を開くと、もう一度試します。別の Mac から移した履歴は読めないので、「すべて…」で消すと、新しく記録を始められます。"
+            Trouble(
+                title: "履歴の鍵を使えません",
+                detail: "履歴を読めず、いま確定した文も、まだ保存していません。メニューの「履歴を探す…」を開くと、もう一度試します。別の Mac から移した履歴は読めないので、「すべて…」で消すと、新しく記録を始められます。")
         case .failed:
-            "履歴を読み書きできませんでした。ディスクの空きを確かめてください。しばらくすると、自動でやり直します。"
+            Trouble(title: "履歴を読み書きできませんでした", detail: "ディスクの空きを確かめてください。しばらくすると、自動でやり直します。")
         case .taken:
-            "別に動いている「するり」が履歴を使っています。それが終わると、こちらで確定した文も保存します。"
+            Trouble(title: "別の「するり」が履歴を使っています", detail: "それが終わると、こちらで確定した文も保存します。")
         case .loading, .ready:
-            if hasLeftovers {
-                "消した履歴の古いファイルか鍵が、まだ残っています。自動でもう一度消します。"
-            } else {
-                damaged > 0 ? "読めない部分が \(grouped(damaged)) か所あります。" : nil
-            }
+            nil
         }
+    }
+
+    /// What is wrong with a part of the history, or nil.
+    static func remark(damaged: Int, hasLeftovers: Bool) -> String? {
+        if hasLeftovers { return "消した履歴の古いファイルか鍵が、まだ残っています。自動でもう一度消します。" }
+        return damaged > 0 ? "読めない部分が \(grouped(damaged)) か所あります。" : nil
     }
 
     /// Whether keeping at most `limit` records deletes some of `records`. 0 keeps all.

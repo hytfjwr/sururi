@@ -71,7 +71,9 @@ final class DeletePeriodSheet: NSViewController {
         ])
         let buttons = NSStackView(views: [cancel, confirm])
         buttons.spacing = 10
-        let warning = note("元には戻せません。")
+        let warning = NSTextField(labelWithString: "元には戻せません。")
+        warning.font = .systemFont(ofSize: 12)
+        warning.textColor = Palette.dynamic { $0.secondOnBack }
         view = NSView()
         for part in [box, warning, buttons] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false

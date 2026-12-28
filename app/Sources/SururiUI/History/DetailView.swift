@@ -13,8 +13,6 @@ final class DetailView: NSView {
     private static let leading: CGFloat = 21
     private static let first: CGFloat = 20
     private static let yearFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-    /// Three lines never hold more characters than this, so no more are laid out.
-    private static let reach = 1000
 
     var content: Content? { didSet { if content != oldValue { needsDisplay = true } } }
 
@@ -35,29 +33,8 @@ final class DetailView: NSView {
         if let year = content.date.year {
             TextLine(year, Self.yearFont, palette.second).draw(x: HistoryView.margin, baseline: baseline(1))
         }
-        let lines = Self.lines(content.text, palette.label, width: bounds.width - HistoryView.axis - HistoryView.margin)
+        let lines = TextLine.lines(
+            content.text, RowText.font, palette.label, width: bounds.width - HistoryView.axis - HistoryView.margin, limit: Self.lines)
         for (i, line) in lines.enumerated() { line.draw(x: HistoryView.axis, baseline: baseline(i)) }
-    }
-
-    /// The text broken into lines. The last one ends with … if there is more.
-    static func lines(_ whole: String, _ color: NSColor, width: CGFloat) -> [TextLine] {
-        let text = NSAttributedString(string: String(whole.prefix(reach)), attributes: TextLine.attributes(RowText.font, color))
-        let setter = CTTypesetterCreateWithAttributedString(text)
-        var out: [TextLine] = []
-        var start = 0
-        while start < text.length, out.count < lines {
-            let count = CTTypesetterSuggestLineBreak(setter, start, width)
-            guard count > 0 else { break }
-            let isLast = out.count == lines - 1 && start + count < text.length
-            let range = NSRange(location: start, length: isLast ? text.length - start : count)
-            // A line break has no picture of its own.
-            let part = NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
-            for (breaks, space) in [("\r\n", " "), ("\n", " "), ("\r", " ")] {
-                part.mutableString.replaceOccurrences(of: breaks, with: space, range: NSRange(location: 0, length: part.length))
-            }
-            out.append(TextLine(part).fitting(width, RowText.font, color))
-            start += count
-        }
-        return out
     }
 }

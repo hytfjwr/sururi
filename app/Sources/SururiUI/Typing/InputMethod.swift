@@ -98,7 +98,7 @@ public final class InputMethod {
     public func openSettings() {
         noteFront()
         if settings == nil {
-            let window = SettingsWindow(preferences, store)
+            let window = SettingsWindow(preferences, store, dictionary)
             window.onClose = { [weak self] in self?.settings = nil }
             settings = window
         }

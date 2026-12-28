@@ -1,6 +1,6 @@
 import AppKit
 
-/// A rounded box with one row for each setting, lines between them.
+/// A rounded box with one row for each value of a sheet, lines between them.
 final class FormBox: NSBox {
     static let inset: CGFloat = 14
 
@@ -60,17 +60,6 @@ final class FormBox: NSBox {
     }
 }
 
-/// A small text under a box, in the secondary colour.
-@MainActor
-func note(_ text: String) -> NSTextField {
-    let label = NSTextField(wrappingLabelWithString: text)
-    label.isSelectable = false
-    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-    label.textColor = .secondaryLabelColor
-    label.preferredMaxLayoutWidth = SettingsPane.width - SettingsPane.margin * 2
-    return label
-}
-
 /// A pop-up button that says which item was chosen.
 final class PopUp: NSPopUpButton {
     var onChoose: (Int) -> Void = { _ in }
@@ -87,18 +76,6 @@ final class PopUp: NSPopUpButton {
     }
 
     @objc private func chosen() { onChoose(indexOfSelectedItem) }
-}
-
-final class Switch: NSSwitch {
-    var onChange: (Bool) -> Void = { _ in }
-
-    func show(_ on: Bool) {
-        state = on ? .on : .off
-        target = self
-        action = #selector(changed)
-    }
-
-    @objc private func changed() { onChange(state == .on) }
 }
 
 final class Button: NSButton {

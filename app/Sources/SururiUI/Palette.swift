@@ -24,17 +24,36 @@ struct Palette {
     /// The edge that a dark window needs, and every window with increased contrast.
     let rim: NSColor?
 
+    /// Another colour as the text of a button, such as red for what deletes.
+    func text(_ color: NSColor) -> NSColor {
+        let end = isDark ? 1.0 : 0.0
+        let button = Contrast.mix(Self.parts(back), .init(repeating: end), 0.12)
+        return Self.color(Contrast.reach(
+            increases ? Contrast.increased : Contrast.enough, Self.parts(color), toward: end, on: [button]))
+    }
+
+    /// The second colour on the ground of a window, for text fields, which draw no colour that lets
+    /// something through.
+    var secondOnBack: NSColor {
+        Self.color(Contrast.mix(Self.parts(back), Self.parts(second), second.alphaComponent))
+    }
+
     /// Those of the appearance in which is drawn now.
     static var current: Palette {
         let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let increases = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        let accent = parts(.controlAccentColor)
+        let (accentColor, increases) = ask()
+        let accent = parts(accentColor)
         if let last, last.isDark == isDark, last.increases == increases, last.accentParts == accent { return last }
         let new = Palette(isDark: isDark, increases: increases, accent: accent, correction: parts(.systemOrange))
         last = new
         return new
     }
     private static var last: Palette?
+
+    /// The accent colour, and whether the person has asked for more contrast. Pictures put their own in.
+    static var ask: () -> (accent: NSColor, increases: Bool) = {
+        (.controlAccentColor, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+    }
 
     init(isDark: Bool, increases: Bool, accent: Contrast.Parts, correction: Contrast.Parts) {
         self.isDark = isDark
@@ -135,12 +154,26 @@ struct Palette {
     }
 
     /// A symbol of the system, in the middle of a line. It ends at `right`.
-    func drawSymbol(_ name: String, _ size: CGFloat, _ color: NSColor, right: CGFloat, middle: CGFloat) {
-        let look = NSImage.SymbolConfiguration(pointSize: size, weight: .medium).applying(.init(paletteColors: [color]))
+    func drawSymbol(_ name: String, _ size: CGFloat, _ color: NSColor, right: CGFloat, middle: CGFloat, weight: NSFont.Weight = .medium) {
+        let look = NSImage.SymbolConfiguration(pointSize: size, weight: weight).applying(.init(paletteColors: [color]))
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
         let rect = NSRect(
             x: right - image.size.width, y: middle - image.size.height / 2, width: image.size.width, height: image.size.height)
         image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    /// A space, which has no picture of its own, as a flat bracket.
+    func drawSpace(x: CGFloat, width: CGFloat, bottom: CGFloat, _ color: NSColor) {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: x, y: bottom - 5))
+        path.line(to: NSPoint(x: x, y: bottom))
+        path.line(to: NSPoint(x: x + width, y: bottom))
+        path.line(to: NSPoint(x: x + width, y: bottom - 5))
+        path.lineWidth = 1.5
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        color.setStroke()
+        path.stroke()
     }
 
     func drawLine(_ from: CGFloat, _ to: CGFloat, y: CGFloat) {

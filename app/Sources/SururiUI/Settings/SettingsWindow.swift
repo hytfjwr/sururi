@@ -1,4 +1,5 @@
 import AppKit
+import SururiCore
 import SururiStore
 
 /// What the settings need from around them. Tests put their own in.
@@ -20,15 +21,17 @@ public final class SettingsWindow {
     let tabs: SettingsTabs
     private var isPlaced = false
 
-    public convenience init(_ preferences: Preferences, _ store: HistoryStore) {
-        self.init(preferences, store, environment: SettingsEnvironment())
+    public convenience init(_ preferences: Preferences, _ store: HistoryStore, _ dictionary: DictionaryFile) {
+        self.init(preferences, store, dictionary, environment: SettingsEnvironment())
     }
 
-    init(_ preferences: Preferences, _ store: HistoryStore, environment: SettingsEnvironment) {
-        tabs = SettingsTabs(preferences, store, environment)
+    init(_ preferences: Preferences, _ store: HistoryStore, _ dictionary: DictionaryFile, environment: SettingsEnvironment) {
+        tabs = SettingsTabs(preferences, store, dictionary, environment)
         window = PreferenceWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference
+        window.titlebarSeparatorStyle = .line
+        window.backgroundColor = Palette.dynamic { $0.back }
         window.isReleasedWhenClosed = false
         tabs.fit()
         window.onClose = { [weak self] in self?.onClose() }

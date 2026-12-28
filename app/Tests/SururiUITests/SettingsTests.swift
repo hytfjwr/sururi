@@ -61,7 +61,7 @@ private final class Fixture {
             calendar: tokyo)
     }
 
-    func makeWindow() -> SettingsWindow { SettingsWindow(preferences, store, environment: environment) }
+    func makeWindow() -> SettingsWindow { SettingsWindow(preferences, store, dictionary, environment: environment) }
 
     /// The next start of the app on the same files, before it has read them.
     func restart() {
@@ -141,26 +141,52 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
     }
 
     @Test func amountOfHistory() {
-        #expect(HistoryRules.amount(count: 0, size: 0, loading: false) == "0 件 / 0.1 MB 未満")
-        #expect(HistoryRules.amount(count: 999, size: 49_999, loading: false) == "999 件 / 0.1 MB 未満")
-        #expect(HistoryRules.amount(count: 12_480, size: 300_000, loading: false) == "12,480 件 / 0.3 MB")
-        #expect(HistoryRules.amount(count: 12_480, size: 12_345_678, loading: false) == "12,480 件 / 12.3 MB")
-        #expect(HistoryRules.amount(count: 0, size: 0, loading: true) == "読み込み中")
+        #expect(HistoryRules.amount(count: 0, size: 0) == ("0", "件、0.1 MB 未満"))
+        #expect(HistoryRules.amount(count: 999, size: 49_999) == ("999", "件、0.1 MB 未満"))
+        #expect(HistoryRules.amount(count: 12_480, size: 300_000) == ("12,480", "件、0.3 MB"))
+        #expect(HistoryRules.amount(count: 12_480, size: 12_345_678) == ("12,480", "件、12.3 MB"))
     }
 
     @Test func whatIsWrong() {
-        #expect(HistoryRules.trouble(.ready, damaged: 0) == nil)
-        #expect(HistoryRules.trouble(.loading, damaged: 0) == nil)
-        #expect(HistoryRules.trouble(.ready, damaged: 3) == "読めない部分が 3 か所あります。")
-        #expect(HistoryRules.trouble(.unreadable, damaged: 3)?.hasPrefix("鍵かファイルが足りず") == true)
+        #expect(HistoryRules.trouble(.ready) == nil && HistoryRules.trouble(.loading) == nil)
+        #expect(HistoryRules.remark(damaged: 0, hasLeftovers: false) == nil)
+        #expect(HistoryRules.remark(damaged: 3, hasLeftovers: false) == "読めない部分が 3 か所あります。")
+        #expect(HistoryRules.remark(damaged: 0, hasLeftovers: true)?.hasPrefix("消した履歴の") == true)
+        #expect(HistoryRules.trouble(.unreadable)?.detail.hasPrefix("鍵かファイルが足りません") == true)
         // Opening the history is the way out of this one, and not deleting it.
-        #expect(HistoryRules.trouble(.locked, damaged: 0)?.contains("「履歴を探す…」を開くと、もう一度試します") == true)
+        #expect(HistoryRules.trouble(.locked)?.detail.contains("「履歴を探す…」を開くと、もう一度試します") == true)
         for state in [HistoryStore.State.unreadable, .locked] {
-            #expect(HistoryRules.trouble(state, damaged: 0)?.contains("いま確定した文も") == true)
+            #expect(HistoryRules.trouble(state)?.detail.contains("いま確定した文も") == true)
         }
-        #expect(HistoryRules.trouble(.failed, damaged: 0)?.hasPrefix("履歴を読み書きできませんでした。") == true)
-        #expect(HistoryRules.trouble(.taken, damaged: 0)?.hasPrefix("別に動いている「するり」") == true)
-        #expect(HistoryRules.trouble(.ready, damaged: 0, hasLeftovers: true)?.hasPrefix("消した履歴の") == true)
+        #expect(HistoryRules.trouble(.failed)?.title == "履歴を読み書きできませんでした")
+        #expect(HistoryRules.trouble(.taken)?.title == "別の「するり」が履歴を使っています")
+    }
+
+    /// The sentence at the top is what an app would get with these settings.
+    @Test func theSampleSentence() throws {
+        func sample(_ change: (inout SururiCore.Settings) -> Void) -> SampleSentence {
+            var settings = SururiCore.Settings()
+            change(&settings)
+            return SampleSentence(dictionary, settings)
+        }
+        func marked(_ sample: SampleSentence) -> [String] { sample.marks.map { String(sample.text[$0]) } }
+        let usual = sample { _ in }
+        #expect(usual.text == "Rustで3個書いた！" && usual.space == "　" && marked(usual) == ["Rust", "3", "！"])
+        let other = sample {
+            $0.findsEnglish = false
+            $0.width.digits = .full
+            $0.width.symbols = .half
+            $0.fullWidthSpace = false
+        }
+        #expect(other.text == "るstで３個書いた!" && other.space == " " && marked(other) == ["るst", "３", "!"])
+    }
+
+    /// It is made anew with every click, so it must not be felt.
+    @Test func theSampleSentenceIsFast() {
+        _ = SampleSentence(dictionary, SururiCore.Settings())
+        let clock = ContinuousClock()
+        let times = (0..<9).map { _ in clock.measure { _ = SampleSentence(dictionary, SururiCore.Settings()) } }.sorted()
+        #expect(times[4] < .milliseconds(100))
     }
 
     @Test func whetherALimitDeletes() {
@@ -244,25 +270,28 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         await fixture.store.flush()
         let window = fixture.makeWindow()
         let input = open(\.input, of: window)
-        #expect(input.digits.titleOfSelectedItem == "半角" && input.symbols.titleOfSelectedItem == "全角")
-        #expect(input.english.state == .on && fixture.preferences.session.findsEnglish)
-        input.english.performClick(nil)
+        #expect(input.digits.selected == 0 && input.symbols.selected == 0 && input.english.selected == 0)
+        #expect(fixture.preferences.session.findsEnglish && input.stage.sample?.text == "Rustで3個書いた！")
+        input.english.tiles[1].performClick(nil)
         #expect(!fixture.preferences.findsEnglish && !fixture.preferences.session.findsEnglish)
-        try choose(input.digits, "全角")
-        try choose(input.symbols, "半角")
-        try choose(input.space, "半角")
-        input.suggests.performClick(nil)
+        // The same one again changes nothing.
+        input.english.tiles[1].performClick(nil)
+        #expect(!fixture.preferences.findsEnglish && input.english.tiles.map(\.isOn) == [false, true])
+        for row in [input.digits, input.symbols, input.space, input.suggests] { row.tiles[1].performClick(nil) }
         let preferences = fixture.preferences
         #expect(preferences.fullWidthDigits && !preferences.fullWidthSymbols && !preferences.fullWidthSpace)
         #expect(!preferences.suggests)
+        // Nothing but a refresh, which the app does after every change, brings the sentence up to date.
+        window.refresh()
+        #expect(input.stage.sample == SampleSentence(dictionary, preferences.session) && input.stage.sample?.text == "るstで３個書いた!")
 
         preferences.fullWidthDigits = false
         preferences.suggests = true
         window.refresh()
-        #expect(input.digits.titleOfSelectedItem == "半角" && input.suggests.state == .on)
+        #expect(input.digits.selected == 0 && input.suggests.selected == 0)
 
         let history = open(\.history, of: window)
-        history.records.performClick(nil)
+        history.records.tiles[1].performClick(nil)
         #expect(!preferences.recordsHistory)
         preferences.historyCount = 12_345
         preferences.historyDays = 45
@@ -303,7 +332,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         fixture.restart()
         var window = fixture.makeWindow()
         var history = open(\.history, of: window)
-        #expect(history.amount.stringValue == "読み込み中")
+        #expect(history.stage.content == .loading)
         #expect(!history.count.isEnabled && !history.days.isEnabled && !history.deletePeriod.isEnabled)
         #expect(history.deleteAll.isEnabled)
 
@@ -361,7 +390,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         await deletion.value
         #expect(fixture.store.count == 0 && fixture.failures == 0)
         #expect(history.deleteAll.isEnabled && history.count.isEnabled && history.deletion == nil)
-        #expect(history.amount.stringValue == "0 件 / 0.1 MB 未満")
+        #expect(history.stage.content == .amount(number: "0", rest: "件、0.1 MB 未満", remark: nil))
     }
 
     @Test func deletingAPeriod() async throws {
@@ -385,7 +414,9 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         fixture.store = HistoryStore(directory: fixture.history, keys: fixture.keys, seed: [], now: { now })
         await fixture.store.flush()
         let history = open(\.history, of: fixture.makeWindow())
-        #expect(!history.trouble.isHidden && history.trouble.stringValue.hasPrefix("鍵かファイルが足りず"))
+        #expect(history.stage.content == .trouble(try #require(HistoryRules.trouble(.unreadable))))
+        // The reason is longer than what usually stands there, and the window makes room for it.
+        #expect(history.stage.intrinsicContentSize.height > 84 && history.stage.text.contains("新しく記録を始められます"))
 
         history.delete(.lastHour)
         await history.deletion?.value
@@ -393,7 +424,22 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
 
         history.deleteAll.performClick(nil)
         await history.deletion?.value
-        #expect(history.trouble.isHidden && fixture.failures == 1)
+        #expect(history.stage.content == .amount(number: "0", rest: "件、0.1 MB 未満", remark: nil) && fixture.failures == 1)
+    }
+
+    /// What VoiceOver and the keyboard find.
+    @Test func tilesAreRadioButtons() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let input = open(\.input, of: fixture.makeWindow())
+        let tiles = input.digits.tiles
+        #expect(input.digits.accessibilityRole() == .radioGroup && input.digits.accessibilityLabel() == "数字")
+        #expect(tiles.map { $0.accessibilityRole() } == [.radioButton, .radioButton])
+        #expect(tiles.map { $0.accessibilityLabel() ?? $0.accessibilityTitle() } == ["半角", "全角"])
+        #expect(tiles.map { $0.accessibilityValue() as? Int } == [1, 0])
+        tiles[0].keyDown(with: try #require(key("\u{F703}", code: 124, .function)))
+        #expect(fixture.preferences.fullWidthDigits && tiles.map { $0.accessibilityValue() as? Int } == [0, 1])
+        #expect(input.stage.accessibilityValue() as? String == "打ったキー rustde3kokaita!、出る文 Rustで3個書いた！、続くスペースは全角")
     }
 
     @Test func excludedApps() throws {
@@ -407,7 +453,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         ]
         let excluded = open(\.excluded, of: fixture.makeWindow())
         #expect(excluded.rows.map(\.name) == ["パスワード", "メモ帳"])
-        #expect(excluded.table.numberOfRows == 2 && !excluded.buttons.isEnabled(forSegment: 1))
+        #expect(excluded.table.numberOfRows == 2 && !excluded.remove.isEnabled)
         #expect(excluded.addMenu().items.map(\.title) == ["チャット", "メール"])
 
         excluded.addMenu().performActionForItem(at: 0)
@@ -416,10 +462,10 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
 
         excluded.table.selectRowIndexes([1], byExtendingSelection: false)
         excluded.tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification))
-        #expect(excluded.buttons.isEnabled(forSegment: 1))
+        #expect(excluded.remove.isEnabled)
         excluded.table.keyDown(with: try #require(key("\u{7f}", code: 51)))
         #expect(fixture.preferences.excludedApps == ["com.apple.Passwords", "example.chat"])
-        #expect(!excluded.buttons.isEnabled(forSegment: 1))
+        #expect(!excluded.remove.isEnabled)
 
         fixture.running = []
         let empty = excluded.addMenu().items
@@ -450,7 +496,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
             settings.tabs.selectedTabViewItemIndex = settings.tabs.tabViewItems.firstIndex { $0.viewController === pane }!
             let content = window.contentRect(forFrameRect: window.frame)
             #expect(window.title == pane.title && window.frame.maxY == top)
-            #expect(content.width == 460 && content.height == pane.height)
+            #expect(content.width == 540 && content.height == pane.height)
             // An input method must not be its own client.
             let fields = views(in: pane.view).compactMap { $0 as? NSTextField }
             #expect(!fields.contains { $0.isEditable || $0.isSelectable })
@@ -495,7 +541,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
             _ = open(\.input, of: settings)
             try draw(settings.window, "settings-input-\(name)")
             let history = open(\.history, of: settings)
-            history.amount.stringValue = "12,480 件 / 0.3 MB"
+            history.stage.content = .amount(number: "12,480", rest: "件、0.3 MB", remark: nil)
             try draw(settings.window, "settings-history-\(name)")
             _ = open(\.excluded, of: settings)
             settings.tabs.excluded.table.selectRowIndexes([2], byExtendingSelection: false)
@@ -511,10 +557,16 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         for id in fixture.keys.ids() { fixture.keys.remove(id) }
         fixture.store = HistoryStore(directory: fixture.history, keys: fixture.keys, seed: [], now: { now })
         await fixture.store.flush()
-        let settings = fixture.makeWindow()
-        settings.window.appearance = NSAppearance(named: .aqua)
-        _ = open(\.history, of: settings)
-        try draw(settings.window, "settings-unreadable-light")
+        for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            let settings = fixture.makeWindow()
+            settings.window.appearance = NSAppearance(named: look)
+            let history = open(\.history, of: settings)
+            for (state, word) in [(HistoryStore.State.unreadable, "unreadable"), (.locked, "locked"), (.failed, "failed"), (.taken, "taken")] {
+                history.stage.content = .trouble(try #require(HistoryRules.trouble(state)))
+                settings.tabs.fit()
+                try draw(settings.window, "settings-\(word)-\(name)")
+            }
+        }
     }
 
     /// The window with its title bar and toolbar, without putting it on the screen.
