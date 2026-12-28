@@ -1,0 +1,129 @@
+import AppKit
+import SururiCore
+
+/// The window beside the text with suggestions or candidates. It never takes the focus.
+@MainActor
+public final class CandidateWindow {
+    /// While nothing is selected, only the first suggestions are shown.
+    static let glance = 5
+    static let page = 9
+    private static let gap: CGFloat = 4
+
+    /// Called with the number of the choice that was clicked.
+    public var onPick: (Int) -> Void = { _ in }
+
+    private let panel: NSPanel
+    private let view = CandidateView()
+    /// The number of the choice in the first row.
+    private var first = 0
+    /// Whether the window is above the text. It stays there until it closes.
+    private var isAbove: Bool?
+
+    public init() {
+        panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 150, height: 100), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+
+        let background = NSVisualEffectView()
+        background.material = .menu
+        background.state = .active
+        background.maskImage = Self.mask(CandidateView.Metrics.radius)
+        view.autoresizingMask = [.width, .height]
+        view.frame = background.bounds
+        background.addSubview(view)
+        panel.contentView = background
+        view.onPick = { [weak self] row in
+            guard let self else { return }
+            onPick(first + row)
+        }
+    }
+
+    /// Shows the choices next to `anchor`, the place of the text on the screen, or closes the window
+    /// if there are none. `level` is the level of the window with the text.
+    public func show(_ choices: Panel, at anchor: NSRect, level: Int) {
+        guard let (content, first) = Self.content(choices) else { return hide() }
+        self.first = first
+        let size = view.show(content)
+        let screen = NSScreen.screens.first { $0.frame.intersects(anchor.insetBy(dx: -1, dy: -1)) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? anchor
+        let above = isAbove ?? Self.isAbove(anchor, visible)
+        isAbove = above
+        let frame = Self.frame(size, anchor, visible, above: above)
+        if panel.frame != frame {
+            panel.setFrame(frame, display: false)
+            panel.invalidateShadow()
+        }
+        panel.level = NSWindow.Level(max(level + 1, NSWindow.Level.popUpMenu.rawValue))
+        panel.orderFrontRegardless()
+    }
+
+    /// Draws at once. Only for measuring.
+    func display() { panel.displayIfNeeded() }
+
+    public func hide() {
+        isAbove = nil
+        if panel.isVisible { panel.orderOut(nil) }
+    }
+
+    /// What the window shows, and the number of the choice in its first row.
+    static func content(_ choices: Panel) -> (CandidateView.Content, Int)? {
+        let list: ChoiceList
+        let selected: Int?
+        var content = CandidateView.Content()
+        switch choices {
+        case .hidden:
+            return nil
+        case .suggestions(let all, let at):
+            list = all
+            selected = at
+        case .candidates(let all, let at):
+            list = all
+            selected = at
+            if all.count > page { content.footer = "\(at + 1) / \(all.count)" }
+        }
+        if list.isEmpty { return nil }
+        let first = (selected ?? 0) / page * page
+        for i in first..<min(first + (selected == nil ? glance : page), list.count) {
+            let choice = list[i]
+            let tag: CandidateView.Tag? = choice.isCorrection ? .correction : choice.isUsed ? .used : nil
+            // A line break in a text from the history would leave the row.
+            let text = choice.text.replacingOccurrences(of: "\n", with: " ")
+            content.rows.append(.init(number: i - first + 1, text: text, tag: tag))
+        }
+        content.selected = selected.map { $0 - first }
+        return (content, first)
+    }
+
+    /// Above the text only if a full page does not fit below, so that the window does not jump when
+    /// it grows.
+    static func isAbove(_ anchor: NSRect, _ visible: NSRect) -> Bool {
+        let below = anchor.minY - gap - visible.minY
+        return below < CandidateView.Metrics.page && visible.maxY - anchor.maxY > below
+    }
+
+    /// The texts start right under the text that they are for.
+    static func frame(_ size: NSSize, _ anchor: NSRect, _ visible: NSRect, above: Bool) -> NSRect {
+        let x = min(max(anchor.minX - CandidateView.Metrics.text, visible.minX), visible.maxX - size.width)
+        let y = above ? anchor.maxY + gap : anchor.minY - gap - size.height
+        return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
+    }
+
+    private static func mask(_ radius: CGFloat) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
+    }
+}

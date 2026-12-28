@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- No network and no files outside of the app's own container. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- The system reaches an input method under this name. -->
+	<key>com.apple.security.temporary-exception.mach-register.global-name</key>
+	<string>io.github.hytfjwr.inputmethod.Sururi_Connection</string>
+</dict>
+</plist>

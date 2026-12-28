@@ -49,7 +49,7 @@ extension Session {
             suggest()
             return
         case .character(let c) where conversion.showsPanel && (0x31...0x39).contains(c):
-            conversion.pick(Int(c - 0x30))
+            conversion.pick(conversion.index(ofNumber: Int(c - 0x30)))
         case .character(let c):
             commitAll(&reply)
             composition.insert(c)

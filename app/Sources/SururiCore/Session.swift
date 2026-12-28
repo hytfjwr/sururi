@@ -56,6 +56,23 @@ public final class Session {
         return shown(reply)
     }
 
+    /// The person clicked on a choice of the panel. A suggestion is committed, and a candidate is
+    /// picked for its phrase.
+    public func pick(_ index: Int) -> Reply {
+        var reply = Reply()
+        switch stage {
+        case .composing where suggestions.indices.contains(index), .choosing where suggestions.indices.contains(index):
+            stage = .choosing(index)
+            commitAll(&reply)
+        case .converting(var conversion):
+            conversion.pick(index)
+            stage = .converting(conversion)
+        default:
+            break
+        }
+        return shown(reply)
+    }
+
     /// Focus is lost: commits what is shown.
     public func commit() -> Reply {
         var reply = Reply()

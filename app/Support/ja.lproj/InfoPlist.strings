@@ -1,0 +1,5 @@
+CFBundleName = "するり";
+CFBundleDisplayName = "するり";
+"com.apple.inputmethod.Japanese" = "ひらがな (するり)";
+"com.apple.inputmethod.Japanese.Katakana" = "カタカナ (するり)";
+"com.apple.inputmethod.Roman" = "英数 (するり)";

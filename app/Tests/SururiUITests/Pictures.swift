@@ -1,0 +1,38 @@
+import AppKit
+import SururiCore
+import Testing
+
+/// A history of made-up sentences.
+func samplePast() throws -> Past {
+    let session = Session(dictionary: dictionary) { 1_799_900_000 }
+    var rows: [UInt8] = []
+    for sentence in ["kaiginosiryouwookurimasu", "kaiginojikanwohenkousitaidesu", "kaigisituwoyoyakusimasita"] {
+        for key in keys(sentence) + [KeyPress(.space), KeyPress(.enter)] { rows += session.handle(key).rows }
+    }
+    return Past(main: .empty, recent: try HistoryIndex.empty.adding(rows))
+}
+
+/// Draws a view into build/ui/<name>.png.
+@MainActor
+func picture(_ view: NSView, size: NSSize, look: NSAppearance.Name, name: String) throws {
+    let back = NSView(frame: NSRect(origin: .zero, size: NSSize(width: size.width + 40, height: size.height + 40)))
+    back.appearance = NSAppearance(named: look)
+    back.wantsLayer = true
+    view.frame = NSRect(x: 20, y: 20, width: size.width, height: size.height)
+    let box = NSBox(frame: view.frame)
+    box.boxType = .custom
+    box.borderWidth = 0.5
+    box.cornerRadius = 9
+    box.fillColor = look == .aqua ? NSColor(white: 0.96, alpha: 1) : NSColor(white: 0.19, alpha: 1)
+    box.borderColor = .separatorColor
+    back.addSubview(box)
+    back.addSubview(view)
+    let image = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: Int(back.bounds.width) * 2, pixelsHigh: Int(back.bounds.height) * 2, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    image.size = back.bounds.size
+    back.cacheDisplay(in: back.bounds, to: image)
+    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../build/ui").standardizedFileURL
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try #require(image.representation(using: .png, properties: [:])).write(to: folder.appending(path: name + ".png"))
+}

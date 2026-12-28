@@ -59,11 +59,14 @@ struct Conversion {
         showsPanel = false
     }
 
-    /// Picks the candidate with a number on the page that is shown, and goes on.
-    mutating func pick(_ number: Int) {
-        let index = clauses[focus].selected / 9 * 9 + number - 1
-        if index >= clauses[focus].choices.count { return }
+    /// The candidate with a number on the page that is shown.
+    func index(ofNumber number: Int) -> Int { clauses[focus].selected / 9 * 9 + number - 1 }
+
+    /// Picks a candidate of the focused phrase and goes on to the next one.
+    mutating func pick(_ index: Int) {
+        if !clauses[focus].choices.indices.contains(index) { return }
         clauses[focus].selected = index
+        clauses[focus].form = nil
         showsPanel = false
         if focus + 1 < clauses.count { focus += 1 }
     }

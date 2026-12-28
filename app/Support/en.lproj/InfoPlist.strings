@@ -1,0 +1,5 @@
+CFBundleName = "Sururi";
+CFBundleDisplayName = "Sururi";
+"com.apple.inputmethod.Japanese" = "Hiragana (Sururi)";
+"com.apple.inputmethod.Japanese.Katakana" = "Katakana (Sururi)";
+"com.apple.inputmethod.Roman" = "Romaji (Sururi)";

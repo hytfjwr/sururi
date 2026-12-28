@@ -1,0 +1,93 @@
+import Foundation
+import SururiCore
+import SururiStore
+
+/// What the person has set. It is kept in the defaults of the app, and nothing in it is secret.
+@MainActor
+public final class Preferences {
+    /// Called after any change.
+    public var onChange: () -> Void = {}
+
+    private let defaults: UserDefaults
+
+    public init(_ defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        defaults.register(defaults: [
+            Key.symbols: true, Key.space: true, Key.suggests: true, Key.records: true,
+            Key.excluded: [
+                "com.1password.1password", "com.agilebits.onepassword7", "com.apple.keychainaccess", "com.apple.Passwords",
+            ],
+        ])
+    }
+
+    private enum Key {
+        static let digits = "fullWidthDigits"
+        static let symbols = "fullWidthSymbols"
+        static let space = "fullWidthSpace"
+        static let suggests = "suggests"
+        static let records = "recordsHistory"
+        static let count = "historyCount"
+        static let days = "historyDays"
+        static let excluded = "excludedApps"
+    }
+
+    private func set(_ value: Any, _ key: String) {
+        defaults.set(value, forKey: key)
+        onChange()
+    }
+
+    public var fullWidthDigits: Bool {
+        get { defaults.bool(forKey: Key.digits) }
+        set { set(newValue, Key.digits) }
+    }
+
+    public var fullWidthSymbols: Bool {
+        get { defaults.bool(forKey: Key.symbols) }
+        set { set(newValue, Key.symbols) }
+    }
+
+    public var fullWidthSpace: Bool {
+        get { defaults.bool(forKey: Key.space) }
+        set { set(newValue, Key.space) }
+    }
+
+    /// Suggest while typing.
+    public var suggests: Bool {
+        get { defaults.bool(forKey: Key.suggests) }
+        set { set(newValue, Key.suggests) }
+    }
+
+    /// Keep what is committed. The person can pause it from the menu.
+    public var recordsHistory: Bool {
+        get { defaults.bool(forKey: Key.records) }
+        set { set(newValue, Key.records) }
+    }
+
+    /// The most records to keep, or 0 for all.
+    public var historyCount: Int {
+        get { defaults.integer(forKey: Key.count) }
+        set { set(newValue, Key.count) }
+    }
+
+    /// How long to keep records, or 0 for ever.
+    public var historyDays: Int {
+        get { defaults.integer(forKey: Key.days) }
+        set { set(newValue, Key.days) }
+    }
+
+    /// The bundle identifiers of the apps in which nothing is recorded.
+    public var excludedApps: [String] {
+        get { defaults.stringArray(forKey: Key.excluded) ?? [] }
+        set { set(newValue, Key.excluded) }
+    }
+
+    /// The part that the input core needs.
+    public var session: Settings {
+        var settings = Settings()
+        settings.width.digits = fullWidthDigits ? .full : .half
+        settings.width.symbols = fullWidthSymbols ? .full : .half
+        settings.fullWidthSpace = fullWidthSpace
+        settings.suggests = suggests
+        return settings
+    }
+}
