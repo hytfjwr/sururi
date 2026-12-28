@@ -14,7 +14,7 @@ cat > site/fonts/zen-maru-gothic.css <<CSS
   font-family: "Zen Maru Gothic Sururi";
   src: url("zen-maru-gothic.woff2") format("woff2");
   font-weight: 700;
-  font-display: swap;
+  font-display: optional;
   unicode-range: $codes;
 }
 CSS
