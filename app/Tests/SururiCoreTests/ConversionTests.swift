@@ -139,10 +139,13 @@ import Testing
 
     // MARK: The keys
 
-    /// What was typed is among the choices on the first page, with the particles in kana.
+    /// What was typed is among the choices on the first page, with the particles behind a noun in kana.
     @Test(arguments: [
         ("bantoha", "bantoは", "banto"), ("hasi", "hasi", "hasi"), ("konnnitiha", "konnnitiha", "konnnitiha"),
         ("kyouto", "kyouto", "kyouto"), ("rustde", "rustで", "rust"), ("mozcwo", "mozcを", "mozc"), ("Tokyoni", "Tokyoに", "Tokyo"),
+        ("osakewo", "osakeを", "osake"), ("nihongodesu", "nihongoです", "nihongo"), ("kaigisuru", "kaigisuru", "kaigisuru"),
+        ("neyou", "neyou", "neyou"), ("mita", "mita", "mita"), ("tabemasita", "tabemasita", "tabemasita"),
+        ("utukusikatta", "utukusikatta", "utukusikatta"),
     ])
     func theKeysAreAmongTheChoices(keys: String, text: String, head: String) {
         let t = Typist()

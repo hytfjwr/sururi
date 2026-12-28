@@ -116,7 +116,7 @@ extension Session {
                 : ChoiceList(phrase.candidates)
             choices.add(others(range, before: clauses.last?.choices.candidate(0).rightID ?? front.rightID), at: 2)
             // The last one that is seen without turning the page.
-            choices.add([typed(reading, range, head: phrase.candidates[0].parts.first?.readingHead)], at: 8)
+            choices.add([typed(reading, range, like: phrase.candidates[0])], at: 8)
             clauses.append(.init(start: phrase.start, length: phrase.length, choices: choices))
         }
         return end == reading.count && !clauses.isEmpty ? clauses : nil
@@ -135,9 +135,18 @@ extension Session {
         return conversion
     }
 
-    /// The keys of a phrase as they were typed, with the particles behind its head in kana.
-    private func typed(_ reading: Reading, _ range: Range<Int>, head: Int?) -> Candidate {
-        let split = range.lowerBound + min(head ?? range.count, range.count)
+    /// The keys of a phrase as they were typed, with what stands behind a noun in kana: mozcを, but neyou.
+    private func typed(_ reading: Reading, _ range: Range<Int>, like first: Candidate) -> Candidate {
+        var split = range.upperBound
+        if let part = first.parts.first, part.readingHead < range.count {
+            let head = String(decoding: first.text.prefix(part.textHead), as: UTF8.self).unicodeScalars
+            let kana: ClosedRange<Unicode.Scalar> = "ぁ"..."ゖ"
+            // 寝よ and 食べ have an ending behind them. A word all in kana may be a name that is not known.
+            let isInflected = head.last.map(kana.contains) == true && !head.allSatisfy(kana.contains)
+            let at = range.lowerBound + part.readingHead
+            let tail = reading.text(at..<range.upperBound, katakana: false)
+            if !isInflected, Self.behindNouns.contains(where: tail.hasPrefix) { split = at }
+        }
         let keys = composition.keys(in: range.lowerBound..<split)
         let tail = split..<range.upperBound
         let text = keys + Array(reading.text(tail, katakana: false).utf8)
@@ -146,6 +155,12 @@ extension Session {
         return Candidate(
             isCorrection: false, isUsed: false, rightID: 0, parts: [part], reading: keys + reading.codes[tail], text: text)
     }
+
+    /// How everything begins that follows a noun, but not the endings of 見た and 寝よう.
+    private static let behindNouns = [
+        "を", "が", "は", "に", "へ", "と", "で", "も", "の", "や", "か", "まで", "より", "だ", "なら", "など", "じゃ", "って",
+        "こそ", "しか", "さえ", "ばかり", "くらい", "ぐらい",
+    ]
 
     /// What a phrase can be when its keys are read in the other language, such as demo for でも.
     private func others(_ range: Range<Int>, before: UInt16) -> [Candidate] {
