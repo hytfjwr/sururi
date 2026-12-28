@@ -1,0 +1,31 @@
+namespace probe
+
+/// Sums the bytes of `d`, to measure the cost of a call with a slice.
+@export("probe_sum")
+pub fn probe_sum(d: [u8], mut out: [u8]) -> i32 {
+    let acc: u64 = 0
+    for b in d {
+        acc += b.to_u64()
+    }
+    if out.len() > 0 {
+        out[0] = acc.to_u8()
+    }
+    acc.to_i32()
+}
+
+/// Traps when `i` is out of range.
+@export("probe_trap")
+pub fn probe_trap(d: [u8], i: u64) -> i32 {
+    d[i].to_i32()
+}
+
+/// Compresses and decompresses `src` with `dict` as raw content; returns the compressed size.
+@export("probe_zstd")
+pub fn probe_zstd(src: [u8], dict: [u8]) -> i32 {
+    let enc = std.compress.zstd.Encoder.with_dict(std.compress.zstd.EncodeOptions.small(), std.compress.zstd.Dict.raw_content(dict))
+    let out: Vec<u8> = []
+    enc.push(src, mut out)
+    std.compress.zstd.Encoder.finish(move enc, mut out) catch { _ => { return -3 } }
+    let back = std.compress.zstd.decompress_with_dict(out, std.compress.zstd.Dict.raw_content(dict), 1_000_000) catch { _ => { return -1 } }
+    if back.view_of().eq(src) { out.len().to_i32() } else { -2 }
+}
