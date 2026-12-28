@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sururi: type English and Japanese in one go</title>
+<meta name="description" content="A Japanese input method for the Mac. Type sentences that mix Japanese with English words and addresses, without switching. Try the app's own conversion engine on this page.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sururi">
+<meta property="og:description" content="Type English and Japanese in one go. A Japanese input method for the Mac.">
+<meta property="og:url" content="https://hytfjwr.github.io/sururi/en/">
+<meta property="og:image" content="https://hytfjwr.github.io/sururi/social-preview.png">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://hytfjwr.github.io/sururi/en/">
+<link rel="alternate" hreflang="ja" href="https://hytfjwr.github.io/sururi/">
+<link rel="alternate" hreflang="en" href="https://hytfjwr.github.io/sururi/en/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../touch-icon-180.png">
+<link rel="preload" href="../fonts/zen-maru-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../fonts/zen-maru-gothic.css?v=dev">
+<link rel="stylesheet" href="../style.css?v=dev">
+<script type="module" src="../page.js?v=dev" data-root="../" data-web="{{web-bytes}}" data-whole="{{whole-bytes}}"></script>
+</head>
+<body>
+<div class="top">
+  <div class="brand">{{mark}}{{name-en}}</div>
+  <nav aria-label="This site"><a href="#install">Install</a><a href="https://github.com/hytfjwr/sururi">GitHub</a><a href="../" lang="ja" hreflang="ja">日本語</a></nav>
+</div>
+<main>
+<div class="hero" id="hero">
+  <header>
+    <h1>Type English and Japanese in one go.</h1>
+    <p class="lead">Sururi is a Japanese input method for the Mac. On this page the app's own conversion engine runs in your browser. <span data-for="keys" hidden>Type Japanese in Latin letters, with English in it.</span><span data-for="touch" hidden>Touch the drawing below, and type Japanese in Latin letters.</span></p>
+  </header>
+  <div class="surface">
+    <!-- draw main -->
+    <input id="input" type="text" inputmode="url" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type Japanese in Latin letters here" aria-describedby="how" hidden>
+  </div>
+  <div class="answer">
+    <ol class="choices" id="choices" aria-label="Suggestions" lang="ja"></ol>
+    <div class="status" id="status"><p>From the top: the keys that were typed, the kana they make, and the conversion.</p><noscript><p>To type here yourself, turn on JavaScript.</p></noscript></div>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <p class="done" id="done" lang="ja"></p>
+    <p class="unseen" id="said" aria-live="polite" lang="ja"></p>
+  </div>
+  <div class="trial" id="trial" hidden>
+    <div class="samples"><span>Type an example</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
+    <p class="legend" id="how"><span><kbd>Space</kbd> convert</span><span><kbd>↓</kbd> pick a suggestion</span><span><kbd>←</kbd> <kbd>→</kbd> other phrase</span><span><kbd>Enter</kbd> commit</span><span><kbd>Esc</kbd> cancel</span></p>
+  </div>
+</div>
+
+<section>
+  <div class="words"><h2>English words and addresses stay as typed</h2>
+  <p>Japanese is typed on a Mac in Latin letters, which an input method turns into kana and kanji. An English word in the middle normally means one key to leave Japanese and another to come back. Sururi works out from the keys which parts are which. The yellow bands are the keys that passed through as English.</p>
+  <p>Some English words, such as demo and node, are Japanese syllables too, and Sururi can take them the wrong way. The plain letters are always among the choices.</p></div>
+  <figure aria-label="Keys and their conversion. siraberutokihagooglewotukau becomes 調べるときはGoogleを使う, “I use Google to look things up”. siryouhahttps://example.com/kaiginiokimasita becomes 資料はhttps://example.com/kaigiに置きました, “I put the material at” that address.">
+    <!-- draw word -->
+    <!-- draw address -->
+  </figure>
+</section>
+
+<section>
+  <div class="words"><h2>What one key takes</h2>
+  <p>Each bar is 16.7 milliseconds wide, the time in which a 60 Hz screen is drawn once. In it, to the same scale, is the time that Sururi needs for one key.</p></div>
+  <ul class="scale">
+    <li><i class="key"></i><span><b>0.10 ms</b>median, with a history of 1,000,000 records</span></li>
+    <li><i class="most"></i><span><b>0.42 ms</b>99% of the keys take no longer, with the same history</span></li>
+    <li><i class="long"></i><span><b>5.4 ms</b>99% of the keys take no longer, after about 200 characters without a commit</span></li>
+  </ul>
+  <dl class="facts">
+    <div><dt>Size of the app</dt><dd>21 MB</dd></div>
+    <div><dt>Memory, history of 100,000</dt><dd>30.1 MB</dd></div>
+    <div><dt>Start to first conversion, history of 100,000</dt><dd>98 ms</dd></div>
+  </dl>
+  <p class="small">Measured on 28 December 2026, on a MacBook Pro (M4 Pro, 48 GB of memory, macOS 27.3). <a href="https://github.com/hytfjwr/sururi/blob/main/README.en.md#measurements">All results</a> are on GitHub, also where it falls short.</p>
+</section>
+
+<section class="side">
+  <div class="words"><h2>A second look at typos</h2>
+  <p>Type <span lang="ja-Latn">arigaotu</span>, and <span lang="ja">ありがとう</span> (<i lang="ja-Latn">arigatou</i>, “thank you”) is among the suggestions, marked <span lang="ja">もしかして</span>, “did you mean”. Your own reading is never replaced behind your back.</p></div>
+  <figure aria-label="arigaotu is converted as typed, and ありがとう is offered as a correction.">
+    <!-- draw slip -->
+    <!-- choices slip もしかして -->
+  </figure>
+</section>
+
+<section class="two">
+  <div><h2>What you type never leaves your Mac</h2>
+  <p>The app has no permission to use the network, and macOS enforces that.</p>
+  <p>What you commit is kept, encrypted, so that you can find it and paste it again. The key is wrapped by the Secure Enclave, so the files are useless on another Mac.</p>
+  <p class="small">There are things it cannot protect you from. The <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護" hreflang="ja">design document</a> (in Japanese) names them.</p></div>
+  <div><h2>What you type here is not sent either</h2>
+  <p>The conversion runs in your browser. What you type is neither sent nor stored. There are no cookies and no analytics.</p>
+  <p>When you start typing, the page loads the engine and a dictionary with fewer words ({{web-size}}). You can change to the one of the app ({{whole-size}}).</p>
+  <p class="small">GitHub, which serves this page, keeps a log of visits.</p></div>
+</section>
+
+<section class="two">
+  <div><h2>An engine written in Blood</h2>
+  <p>The conversion engine is written in <a href="https://blood-lang.org/">Blood</a>, a young language, and the front in Swift. The engine is a set of functions that take bytes and give bytes back. That is why the same source could be made into WebAssembly and run on this page.</p>
+  <p>The dictionary is never read into memory as a whole, but used where it lies in its file. There is more in the <a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md" hreflang="ja">design document</a> (in Japanese).</p></div>
+  <div id="install"><h2>Build and install it</h2>
+  <p>Sururi runs on Macs with Apple silicon and macOS 15 or later. All you need to build it is Xcode. The menus and settings are in Japanese.</p>
+<pre tabindex="0" aria-label="Commands for installing"><code>git clone https://github.com/hytfjwr/sururi
+cd sururi
+make install</code></pre>
+  <ol class="steps"><li>Open Keyboard in System Settings, and click Edit… beside Input Sources.</li><li>Click +, and choose <span lang="ja">するり</span> under Japanese.</li></ol></div>
+</section>
+</main>
+<footer>
+  {{mark}}
+  <div><p>The mark is one line. It begins as an A and ends as <span lang="ja">あ</span>, without lifting the brush.</p>
+  <ul><li><a href="https://github.com/hytfjwr/sururi">Source (MIT License)</a></li><li><a href="../licenses.html#en">Licences of what is used</a></li><li>This page: {{before-size}} until you type</li></ul></div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>するり：英字も日本語も、ひと続きに打てる日本語入力</title>
+<meta name="description" content="Mac 専用の日本語入力です。英単語やアドレスが混ざった文も、切り替えずに続けて打てます。アプリと同じ変換エンジンを、このページで試せます。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="するり">
+<meta property="og:description" content="英字も日本語も、ひと続きに打てる。Mac 専用の日本語入力です。">
+<meta property="og:url" content="https://hytfjwr.github.io/sururi/">
+<meta property="og:image" content="https://hytfjwr.github.io/sururi/social-preview.png">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://hytfjwr.github.io/sururi/">
+<link rel="alternate" hreflang="ja" href="https://hytfjwr.github.io/sururi/">
+<link rel="alternate" hreflang="en" href="https://hytfjwr.github.io/sururi/en/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="touch-icon-180.png">
+<link rel="preload" href="fonts/zen-maru-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/zen-maru-gothic.css?v=dev">
+<link rel="stylesheet" href="style.css?v=dev">
+<script type="module" src="page.js?v=dev" data-root="" data-web="{{web-bytes}}" data-whole="{{whole-bytes}}"></script>
+</head>
+<body>
+<div class="top">
+  <div class="brand">{{mark}}{{name-ja}}</div>
+  <nav aria-label="このサイト"><a href="#install">入れ方</a><a href="https://github.com/hytfjwr/sururi">GitHub</a><a href="en/" lang="en" hreflang="en">English</a></nav>
+</div>
+<main>
+<div class="hero" id="hero">
+  <header>
+    <h1>英字も日本語も、ひと続きに打てる。</h1>
+    <p class="lead">するりは、Mac 専用の日本語入力です。このページでは、アプリと同じ変換エンジンがブラウザの中で動きます。<span data-for="keys" hidden>キーボードから、ローマ字で打ってみてください。</span><span data-for="touch" hidden>下の絵に触れて、ローマ字で打ってみてください。</span></p>
+  </header>
+  <div class="surface">
+    <!-- draw main -->
+    <input id="input" type="text" inputmode="url" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="ここにローマ字で打つ" aria-describedby="how" hidden>
+  </div>
+  <div class="answer">
+    <ol class="choices" id="choices" aria-label="候補"></ol>
+    <div class="status" id="status"><p>上から、打ったキー、かな、変換した文です。</p><noscript><p>ここで打って試すには、JavaScript を有効にしてください。</p></noscript></div>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <p class="done" id="done"></p>
+    <p class="unseen" id="said" aria-live="polite"></p>
+  </div>
+  <div class="trial" id="trial" hidden>
+    <div class="samples"><span>例を打つ</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
+    <p class="legend" id="how"><span><kbd>スペース</kbd> 変換</span><span><kbd>↓</kbd> 候補を選ぶ</span><span><kbd>←</kbd> <kbd>→</kbd> 文節を移る</span><span><kbd>Enter</kbd> 確定</span><span><kbd>Esc</kbd> 取り消す</span></p>
+  </div>
+</div>
+
+<section>
+  <div class="words"><h2>英単語もアドレスも、打ったまま残る</h2>
+  <p>黄色の帯は、英字のまま通り抜けた打鍵です。どこからどこまでが英字なのかは、前後の言葉と合わせて見分けます。</p>
+  <p>demo や node のように、かなとしても読める英単語は取り違えることがあります。その場合も、打ったままの英字を候補から選べます。</p></div>
+  <figure aria-label="打鍵が変換される様子。siraberutokihagooglewotukau は「調べるときはGoogleを使う」に、siryouhahttps://example.com/kaiginiokimasita は「資料はhttps://example.com/kaigiに置きました」になる。">
+    <!-- draw word -->
+    <!-- draw address -->
+  </figure>
+</section>
+
+<section>
+  <div class="words"><h2>1 打鍵にかかる時間</h2>
+  <p>それぞれの帯の幅は 16.7 ミリ秒です。60 Hz の画面が 1 回書き換わる時間にあたります。その中に、するりが 1 打鍵の処理に使う時間を同じ縮尺で描きました。</p></div>
+  <ul class="scale">
+    <li><i class="key"></i><span><b>0.10 ミリ秒</b>中央値。履歴が 100 万件あるとき</span></li>
+    <li><i class="most"></i><span><b>0.42 ミリ秒</b>99% の打鍵が収まる時間。同じく 100 万件</span></li>
+    <li><i class="long"></i><span><b>5.4 ミリ秒</b>確定せずに 200 文字ほど打ち続けたとき、99% の打鍵が収まる時間</span></li>
+  </ul>
+  <dl class="facts">
+    <div><dt>アプリの大きさ</dt><dd>21 MB</dd></div>
+    <div><dt>メモリ（履歴 10 万件）</dt><dd>30.1 MB</dd></div>
+    <div><dt>起動から最初の変換まで（履歴 10 万件）</dt><dd>98 ミリ秒</dd></div>
+  </dl>
+  <p class="small">2026 年 12 月 28 日に、MacBook Pro（M4 Pro、メモリ 48 GB、macOS 27.3）で測りました。目標に届いていないところも含めた<a href="https://github.com/hytfjwr/sururi#計測の結果">すべての結果</a>は、GitHub にあります。</p>
+</section>
+
+<section class="side">
+  <div class="words"><h2>打ち間違いには「もしかして」</h2>
+  <p>arigaotu と打っても、「ありがとう」が候補に出ます。打ったとおりの読みを、勝手に書き換えることはありません。</p></div>
+  <figure aria-label="arigaotu は「アリが乙」と変換され、候補に「ありがとう」が「もしかして」の印つきで並ぶ。">
+    <!-- draw slip -->
+    <!-- choices slip もしかして -->
+  </figure>
+</section>
+
+<section class="two">
+  <div><h2>打った文は、Mac の外に出ない</h2>
+  <p>アプリは通信の権限を持たないので、送ろうとしても macOS が止めます。</p>
+  <p>確定した文は暗号化して残し、あとから探して貼り付けられます。鍵は Secure Enclave で包んであり、ファイルをほかの Mac に写しても開けません。</p>
+  <p class="small">守りきれない場合もあります。<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護">設計の「履歴の保護」</a>に書いています。</p></div>
+  <div><h2>このページで打った文も、送らない</h2>
+  <p>変換はブラウザの中で行い、打った文は送信も保存もしません。Cookie もアクセス解析も使っていません。</p>
+  <p>打ち始めるとエンジンと、語を減らした辞書（{{web-size}}）を読み込みます。アプリと同じ辞書（{{whole-size}}）に替えることもできます。</p>
+  <p class="small">ページを配信している GitHub には、アクセスの記録が残ります。</p></div>
+</section>
+
+<section class="two">
+  <div><h2>Blood で書いた変換エンジン</h2>
+  <p>変換エンジンは <a href="https://blood-lang.org/">Blood</a> という新しい言語で、画面は Swift で書いています。エンジンは、バイト列を受け取ってバイト列を返すだけの関数の集まりです。そのため、同じソースから WebAssembly を作り、このページでも動かせました。</p>
+  <p>辞書はメモリに読み込まず、ファイルのまま参照します。くわしくは<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md">設計の文書</a>に書いています。</p></div>
+  <div id="install"><h2>ソースから作って入れる</h2>
+  <p>macOS 15 以降の、Apple シリコンの Mac で動きます。作るのに必要なのは Xcode だけです。</p>
+<pre tabindex="0" aria-label="入れるためのコマンド"><code>git clone https://github.com/hytfjwr/sururi
+cd sururi
+make install</code></pre>
+  <ol class="steps"><li>システム設定の「キーボード」を開き、入力ソースの「編集…」を押します。</li><li>「＋」を押し、「日本語」から「するり」を選びます。</li></ol></div>
+</section>
+</main>
+<footer>
+  {{mark}}
+  <div><p>A で書き始めて、筆を離さずに「あ」で終わる。するりの印は、1 本の線です。</p>
+  <ul><li><a href="https://github.com/hytfjwr/sururi">ソース（MIT License）</a></li><li><a href="licenses.html">使っているもののライセンス</a></li><li>このページは、打ち始めるまで {{before-size}}</li></ul></div>
+</footer>
+</body>
+</html>

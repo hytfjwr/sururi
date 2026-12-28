@@ -1,0 +1,95 @@
+// Shows the drawing of weave.js in the page and lets it glide from one frame to the next.
+import { layout, shapes, heightOf } from './weave.js?v=dev'
+
+const NS = 'http://www.w3.org/2000/svg'
+const ROWS = ['k', 'top', 'mid', 'low']
+
+export class Loom {
+  constructor(svg, size) {
+    this.svg = svg
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)')
+    svg.replaceChildren()
+    svg.removeAttribute('viewBox')
+    this.bands = svg.appendChild(document.createElementNS(NS, 'g'))
+    this.texts = svg.appendChild(document.createElementNS(NS, 'g'))
+    this.caret = svg.appendChild(document.createElementNS(NS, 'path'))
+    this.caret.setAttribute('class', 'caret')
+    this.ruler = document.createElement('canvas').getContext('2d')
+    this.ruler.font = `100px ${getComputedStyle(svg).getPropertyValue('--font-type')}`
+    this.widths = new Map()
+    this.measure = text => {
+      if (!this.widths.has(text)) this.widths.set(text, this.ruler.measureText(text).width / 100)
+      return this.widths.get(text)
+    }
+    this.resize(size)
+    new ResizeObserver(() => this.show(this.frame, true)).observe(svg)
+  }
+
+  resize(size) {
+    this.size = size
+    this.svg.style.height = heightOf(size) + 'px'
+    if (this.frame) this.show(this.frame, true)
+  }
+
+  show(frame, atOnce = false) {
+    if (!frame) return
+    this.frame = frame
+    this.goal = layout(frame, this.size, this.svg.clientWidth, this.measure)
+    // Nothing glides to or from an empty line: the first key comes out of the middle.
+    if (atOnce || !frame.keys || !this.now?.top.length || this.calm.matches) {
+      cancelAnimationFrame(this.ticket)
+      this.ticket = 0
+      this.now = structuredClone(this.goal)
+    } else {
+      for (const row of ROWS) {
+        const now = this.now[row], goal = this.goal[row]
+        // What is new comes out of the end.
+        while (now.length < goal.length) now.push(now.at(-1))
+        now.length = goal.length
+      }
+      if (!this.ticket) {
+        this.last = performance.now()
+        this.ticket = requestAnimationFrame(t => this.step(t))
+      }
+    }
+    this.paint()
+  }
+
+  step(t) {
+    const part = 1 - Math.exp(-Math.min(50, Math.max(0, t - this.last)) / 45)
+    this.last = t
+    let left = 0
+    for (const row of ROWS) {
+      const now = this.now[row]
+      this.goal[row].forEach((goal, i) => {
+        left = Math.max(left, Math.abs(goal - now[i]))
+        now[i] += (goal - now[i]) * part
+      })
+    }
+    const isDone = left < .3
+    if (isDone) this.now = structuredClone(this.goal)
+    this.paint()
+    this.ticket = isDone ? 0 : requestAnimationFrame(t => this.step(t))
+  }
+
+  paint() {
+    const { bands, texts, caret } = shapes(this.frame, this.size, this.now)
+    const fit = (group, name, count) => {
+      while (group.childElementCount < count) group.append(document.createElementNS(NS, name))
+      while (group.childElementCount > count) group.lastChild.remove()
+      return group.children
+    }
+    const set = (e, name, value) => { if (e.getAttribute(name) !== String(value)) e.setAttribute(name, value) }
+    const paths = fit(this.bands, 'path', bands.length)
+    bands.forEach(([look, d], i) => { set(paths[i], 'class', look); set(paths[i], 'd', d) })
+    const letters = fit(this.texts, 'text', texts.length)
+    texts.forEach(([look, x, y, size, text], i) => {
+      const e = letters[i]
+      set(e, 'class', look); set(e, 'x', x.toFixed(1)); set(e, 'y', y.toFixed(1)); set(e, 'font-size', size.toFixed(1))
+      if (e.textContent !== text) e.textContent = text
+    })
+    const x = this.frame.keys ? caret[0] : this.svg.clientWidth / 2
+    set(this.caret, 'class', caret[3])
+    set(this.caret, 'd', `M${x} ${caret[1]}L${x} ${caret[2]}`)
+  }
+}
