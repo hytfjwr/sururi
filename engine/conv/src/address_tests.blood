@@ -1,0 +1,72 @@
+namespace conv.address
+
+/// The keys with the address in brackets, and a stroke in front of the last word of its path.
+fn show(keys: str) -> str {
+    let d: [u8] = keys
+    let v = find(d)
+    if v.from == v.end { return keys.clone() }
+    let out = d[0..v.from].to_vec()
+    out.push('[')
+    out.push_bytes(d[v.from..v.to])
+    if v.to < v.end { out.push('|') }
+    out.push_bytes(d[v.to..v.end])
+    out.push(']')
+    out.push_bytes(d[v.end..])
+    out.into_str() ?? ""
+}
+
+test "pages" {
+    for want in [
+        "[https://example.com/kaigi/|memo]", "[http://localhost:3000/|users]", "[https://example.com/?q=kaigi&n=2#|sita]",
+        "[https://github.com/example/|sururi]", "[https://|sururi]", "[https://ja.example.org/wiki/Sururi_(IME)]", "[vscode://file/|kaigi]",
+        "[https://example.co.jp/|kaigi]", "[https://example.io]", "[localhost:3000/|matome]", "[example.com/|matome]",
+        "[192.168.0.1:8080/|kanri]", "[https://example.co].", "[ssh://git@example.com:22/|kaigi]", "[https://example.com/kaigi.|html]",
+        "[https://example.com/]", "[https://example.com/a2]", "[https://example.com/|kaisya-annai]", "[https://example.com/2026|-kaigi]", "[https://example.com]?", "[https://]",
+    ] {
+        let keys: Vec<u8> = []
+        let text: [u8] = want
+        for k in text { if k != '[' && k != ']' && k != '|' { keys.push(k) } }
+        assert show(keys.into_str() ?? "") == want
+    }
+}
+
+test "Japanese in front of an address and behind it" {
+    for want in [
+        "kochira[https://example.com/|kaigi]", "[https://example.com]wohiraku", "[https://example.com/|kaigi],mite",
+        "[localhost:3000]niakusesu", "[http://localhost:3000]wo", "[http://localhost]wo", "[tanaka@localhost]ni", "[192.168.0.1:80]ha", "[https://example.com/|kaigi].",
+        "korewo,[~/|kaigini]",
+    ] {
+        let keys: Vec<u8> = []
+        let text: [u8] = want
+        for k in text { if k != '[' && k != ']' && k != '|' { keys.push(k) } }
+        assert show(keys.into_str() ?? "") == want
+    }
+    assert show("(https://example.com/a(b)c)desu") == "([https://example.com/a(b)|c])desu"
+    assert show("kotira(localhost:3000)") == "kotira([localhost:3000])"
+}
+
+test "mail" {
+    for keys in ["tanaka@example.com", "tanaka.tarou+kaigi@mail.example.co.jp", "info@sururi.jp", "t_1@sururi.io", "a@b.ne.jp"] {
+        assert show(keys) == "[$keys]"
+    }
+    assert show("tanaka@example.comniokuru") == "[tanaka@example.com]niokuru"
+    assert show("tanaka@example.com.") == "[tanaka@example.com]."
+    assert show("kaigiha(tanaka@example.com)") == "kaigiha([tanaka@example.com])"
+    assert show("git@github.com:example/sururi.git") == "[git@github.com:example/sururi.|git]"
+    // While the name goes on, it stays one.
+    assert show("tanaka@example.co.j") == "[tanaka@example.co.j]"
+}
+
+test "files" {
+    assert show("~/kaigi/memo") == "[~/kaigi/|memo]" && show("./sururi") == "[./|sururi]" && show("../kaigi") == "[../|kaigi]"
+    assert show("../") == "[../]" && show("~/.zshrc") == "[~/.|zshrc]" && show("~/.") == "[~/.]"
+}
+
+test "sentences are no addresses" {
+    for keys in [
+        "", "@", "://", "1://", "kaigi", "kore.sore", "kore/sore", "2026/12/28", "10:30", "1.5/2", "kaigi@roppongi", "kaigi@roppongi.sankasimasu",
+        "@tanaka", "kaigi@koenn.aimasyou", "example.com", ".", "..", "/", "a@b", "3@.com", "localhost", "192.168.0.1",
+    ] {
+        assert show(keys) == keys
+    }
+}

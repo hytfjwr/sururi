@@ -140,6 +140,53 @@ import Testing
         #expect(committed("sorede<enter>" + keys + "<enter>") == "それで" + text)
     }
 
+    @Test(arguments: [
+        "https://github.com/example/sururi", "http://localhost:3000/users", "localhost:3000/matome", "example.com/matome",
+        "https://example.co.jp/kaigi?q=memo&n=2#sita", "192.168.0.1:8080/kanri", "tanaka@example.com", "info@sururi.jp",
+        "h.satou+kaigi@mail.example.co.jp", "git@github.com:example/sururi.git", "~/Dev/sururi", "./sururi", "../kaigi",
+    ])
+    func addresses(keys: String) {
+        #expect(committed(keys + "<enter>") == keys)
+        #expect(committed(keys + "<space><enter>") == keys)
+        #expect(committed("sorede<enter>" + keys + "<enter>") == "それで" + keys)
+    }
+
+    @Test(arguments: [
+        ("me-ruhatanaka@example.comniokuttekudasai", "メールはtanaka@example.comに送ってください"),
+        ("renrakusakihayamadahanako@example.iodesu", "連絡先はyamadahanako@example.ioです"),
+        ("syousaihahttps://example.com/kaigiwomitekudasai", "詳細はhttps://example.com/kaigiを見てください"),
+        ("localhost:3000niakusesudekinai", "localhost:3000にアクセスできない"),
+        ("https://example.com/usersdeera-gaderu", "https://example.com/usersでエラーが出る"),
+        ("https://example.com/nihon-no-rekisiwoyomu", "https://example.com/nihon-no-rekisiを読む"),
+        ("~/Dev/sururiniaru", "~/Dev/sururiにある"),
+        ("https://example.comwohiraku", "https://example.comを開く"),
+        ("(tanaka@example.com)noken", "（tanaka@example.com）の件"),
+    ])
+    func addressesInASentence(keys: String, text: String) {
+        #expect(shown(keys + "<space>") == text)
+    }
+
+    /// Where the cursor goes in an address, and what is typed into one.
+    @Test(arguments: [
+        ("https://example.com/kaigi<left><left>a<enter>", "https://example.com/kaiagi"),
+        ("https://example.com/kaigi<bs><bs>i<enter>", "https://example.com/kaii"),
+        ("tanaka@example.com<home>h.<enter>", "h.tanaka@example.com"),
+        ("https://example.com/kaigi<space><esc>i<enter>", "https://example.com/kaigii"),
+    ])
+    func editingAnAddress(keys: String, text: String) {
+        #expect(committed(keys) == text)
+    }
+
+    @Test(arguments: [
+        ("kaigi.pdf", "会議.pdf"), ("siryou.xlsxwotenpusimasu", "資料.xlsxを添付します"), ("sekkei.md", "設計.md"), ("hana.jpg", "花.jpg"),
+        ("main.swift", "main.swift"), ("main.go", "main.go"), ("README.md", "README.md"), ("Kaigi.pdf", "Kaigi.pdf"),
+        ("demo.mp4", "demo.mp4"), ("2026-12-28.pdf", "2026-12-28.pdf"), ("kaigi.PDF", "会議.PDF"),
+        ("owatta.pdfwomiru", "終わった。PDFを見る"), ("arimasu.shikasi", "あります。しかし"), ("desu.appuro-do", "です。アップロード"),
+    ])
+    func namesOfFiles(keys: String, text: String) {
+        #expect(shown(keys + "<space>") == text)
+    }
+
     @Test func aSentenceIsConverted() {
         let t = Typist()
         t.type("konoapurike-syonharustdekaite<space>")

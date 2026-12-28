@@ -1,0 +1,157 @@
+/// Addresses among the keys, such as https://example.com/kaigi, tanaka@example.com and ~/kaigi/memo.
+/// They are letters from end to end, although parts of them make kana.
+namespace conv.address
+
+/// The keys of an address: those from `from` on, up to the one in front of `to`.
+/// The name in front of the @ of a mail address, which is at `at`, may start later, behind some
+/// Japanese. The letters and hyphens from `to` to `end` are the last word of a path, but behind the
+/// start of them some Japanese may go on, as in https://example.com/kaiginisanka.
+@derive(Copy)
+pub struct Span {
+    from: u64
+    at: u64
+    to: u64
+    end: u64
+}
+
+pub const NOWHERE: Span = Span { from: 0, at: 0, to: 0, end: 0 }
+
+/// What the address of a page begins with. Where a word starts, any other letters can stand there.
+const SCHEMES: [[u8]; 8] = [b"https", b"http", b"ftp", b"file", b"ssh", b"git", b"wss", b"ws"]
+/// How host names end. Behind these no Japanese sentence goes on, so that a particle can follow at once.
+/// One that starts like another stands behind it.
+const ENDS: [[u8]; 12] = [b"com", b"net", b"org", b"jp", b"dev", b"app", b"gov", b"biz", b"xyz", b"info", b"io", b"co"]
+/// These are read as kana where more letters follow.
+const KANA_ENDS: [[u8]; 6] = [b"ai", b"me", b"edu", b"to", b"site", b"tokyo"]
+
+/// The first address, or `NOWHERE`.
+pub fn find(keys: [u8]) -> Span {
+    // Where the word starts that `p` is in, and where the name in front of an @ can.
+    let word: u64 = 0
+    let name: u64 = 0
+    for p in 0..keys.len() {
+        let k = keys[p]
+        if p == word {
+            let rest = keys[p..]
+            if rest.starts_with(b"~/") || rest.starts_with(b"./") || rest.starts_with(b"../") { return path(keys, p, p, p + 2) }
+            if host_end(keys, p) is .Some(end) {
+                if goes_on(keys, end) { return behind_host(keys, p, p, end) }
+            }
+        }
+        if k == ':' && keys[p..].starts_with(b"://") {
+            let from = scheme(keys, word, p)
+            if from < p {
+                return if host_end(keys, p + 3) is .Some(end) { behind_host(keys, from, from, end) } else { path(keys, from, from, p + 3) }
+            }
+        }
+        if k == '@' && name < p {
+            if host_end(keys, p + 1) is .Some(end) { return behind_host(keys, name, p, end) }
+        }
+        if !is_name_key(k) && k != '.' && k != '-' && k != '+' { name = p + 1 }
+        if divides(k) || k == '(' || k == '[' || k == '{' { word = p + 1 }
+    }
+    NOWHERE
+}
+
+/// Where the scheme starts whose colon is at `p`, or `p` if there is none.
+fn scheme(keys: [u8], word: u64, p: u64) -> u64 {
+    for name in SCHEMES {
+        if keys[word..p].ends_with(name) { return p - name.len() }
+    }
+    for k in keys[word..p] {
+        if !is_letter(k) { return p }
+    }
+    word
+}
+
+/// Whether a path or a port follows a host name.
+fn goes_on(keys: [u8], end: u64) -> bool {
+    end < keys.len() && (keys[end] == '/' || (keys[end] == ':' && end + 1 < keys.len() && is_name_key(keys[end + 1])))
+}
+
+/// The address whose host name ends in front of `end`.
+fn behind_host(keys: [u8], from: u64, at: u64, end: u64) -> Span {
+    let p = end
+    if goes_on(keys, p) && keys[p] == ':' && base.kana.is_digit(keys[p + 1]) {
+        p += 1
+        while p < keys.len() && base.kana.is_digit(keys[p]) { p += 1 }
+    }
+    let asks = p + 1 < keys.len() && (keys[p] == '?' || keys[p] == '#') && is_name_key(keys[p + 1])
+    if asks || (p < keys.len() && keys[p] == '/') || (p == end && goes_on(keys, p)) { return path(keys, from, at, p + 1) }
+    Span { from, at, to: p, end: p }
+}
+
+/// The address with a path that has started in front of `p`.
+fn path(keys: [u8], from: u64, at: u64, p: u64) -> Span {
+    let end = path_end(keys, p)
+    let to = end
+    while to > p && (is_letter(keys[to - 1]) || keys[to - 1] == '-') { to -= 1 }
+    Span { from, at, to, end }
+}
+
+/// The end of the host at `p`: four numbers, or a name if one of its parts is how such names end.
+fn host_end(keys: [u8], p: u64) -> Option<u64> {
+    if keys[p..].starts_with(b"localhost") { return .Some(p + 9) }
+    if number_end(keys, p) is .Some(end) { return .Some(end) }
+    let stop = p
+    while stop < keys.len() && (is_alnum(keys[stop]) || keys[stop] == '.' || keys[stop] == '-') { stop += 1 }
+    let to = stop
+    let from = stop
+    while from > p + 1 {
+        from -= 1
+        if keys[from] != '.' { continue }
+        let part = keys[from + 1..to]
+        let is_end = false
+        for name in ENDS { is_end = is_end || part == name }
+        for name in KANA_ENDS { is_end = is_end || part == name }
+        // Behind a full stop the name goes on, unless that ends the sentence.
+        if is_end { return .Some(if to < stop && stop > to + 1 { stop } else { to }) }
+        for name in ENDS {
+            if part.starts_with(name) && is_letter(part[name.len()]) { return .Some(from + 1 + name.len()) }
+        }
+        to = from
+    }
+    .None
+}
+
+/// The end of an address of four numbers.
+fn number_end(keys: [u8], start: u64) -> Option<u64> {
+    let p = start
+    for i in 0..4 {
+        let from = p
+        while p < keys.len() && base.kana.is_digit(keys[p]) { p += 1 }
+        if p == from || p > from + 3 { return .None }
+        if i < 3 {
+            if p >= keys.len() || keys[p] != '.' { return .None }
+            p += 1
+        }
+    }
+    .Some(p)
+}
+
+/// The end of a path that has started in front of `p`. A comma, a quotation mark and a bracket that was
+/// not opened belong to the sentence around it, and so does a full stop with nothing behind it.
+fn path_end(keys: [u8], p: u64) -> u64 {
+    let end = p
+    let open: u64 = 0
+    while end < keys.len() {
+        let k = keys[end]
+        if divides(k) { return end }
+        if k == '(' || k == '[' || k == '{' { open += 1 }
+        if k == ')' || k == ']' || k == '}' {
+            if open == 0 { return end }
+            open -= 1
+        }
+        end += 1
+    }
+    if end > p && keys[end - 1] == '.' && is_alnum(keys[end - 2]) { end - 1 } else { end }
+}
+
+/// Whether it stands between an address and what is beside it.
+fn divides(k: u8) -> bool { k <= ' ' || k == ',' || k == '"' || k == '\'' || k == '<' || k == '>' }
+
+fn is_name_key(k: u8) -> bool { is_alnum(k) || k == '_' }
+
+fn is_alnum(k: u8) -> bool { is_letter(k) || base.kana.is_digit(k) }
+
+fn is_letter(k: u8) -> bool { base.kana.is_alpha(k) }

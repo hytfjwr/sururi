@@ -32,8 +32,10 @@ func seeds(from first: UInt64, _ usual: UInt64 = 6) -> [UInt64] {
             .down, .home, .end, .pageUp, .pageDown, .function(6), .function(7), .function(8), .function(9),
             .function(10), .eisu, .kana, .other,
         ]
+        let addresses = ["https://", "@example.com", "localhost:3000/", "~/", ".pdf", "example.com/"]
         let t = Typist()
         for i in 0..<4000 {
+            if i % 200 < 3 { t.type(addresses.randomElement(using: &random)!) }
             var key: KeyPress
             if Int.random(in: 0..<100, using: &random) < 65 {
                 key = KeyPress(.character(letters.randomElement(using: &random)!))

@@ -51,8 +51,8 @@ const BEHIND: u64 = 1
 const OPEN: u64 = 2
 /// Only a mark: nothing yet says that the word in front is English.
 const DOUBT: u64 = 3
-/// The word in front has a capital at its start that is not a part of its proper spelling, or is not in
-/// the dictionary. Either it goes on, as Tanaka does behind Ta, or a particle follows.
+/// The word in front has a capital at its start, and is short or not in the dictionary. Either it goes
+/// on, as Tanaka does behind Ta, or a particle follows.
 const RAISED: u64 = 4
 const SLOTS: u64 = 5
 
@@ -63,8 +63,10 @@ pub struct Weights {
     fresh: i32
     /// What each key costs that such a word has less than four.
     short: i32
-    /// An English word right behind another one.
+    /// An English word right behind another one, and there the ending of a file's name or the last word
+    /// of a path.
     joined: i32
+    ending: i32
     /// A letter that is neither, and how much more that is when it makes kana.
     stray: i32
     wasted: i32
@@ -109,13 +111,16 @@ pub struct Weights {
     held: i32
     /// A usual English word that is all there is, and makes kana only in part: vga is no vが then.
     alone: i32
+    /// A mail address right behind Japanese, and each letter of an unknown name in it.
+    mail: i32
+    spelled: i32
 }
 
 pub const WEIGHTS: Weights = Weights {
-    ambiguous: -200, fresh: 1500, short: 900, joined: 1500, stray: 3400, wasted: 5000, unknown: 2500, digit: 1500, mark: 0,
+    ambiguous: -200, fresh: 1500, short: 900, joined: 1500, ending: -2500, stray: 3400, wasted: 5000, unknown: 2500, digit: 1500, mark: 0,
     front: 1500, version: -1500,
     single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, guess: 1250, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
-    leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0, held: 3000, alone: -3000,
+    leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0, held: 3000, alone: -3000, mail: 4000, spelled: 1500,
 }
 
 /// English words that cost less are in the project's own list of what people write in Japanese.
@@ -166,6 +171,17 @@ fn Typed.goes_on(t: Typed) -> bool { !t.ended && t.cursor == t.keys.len() }
 @inline
 fn Typed.is_fresh(t: Typed, p: u64, q: u64) -> bool { !t.ended && p <= t.cursor && t.cursor <= q }
 
+/// The first address among the keys around the cursor, from `p` on. None of its keys has become kana.
+fn Typed.address(t: Typed, p: u64) -> conv.address.Span {
+    let from = std.num.max(t.cursor, p)
+    while from > p && t.flags[from - 1] & KANA == 0 { from -= 1 }
+    let to = std.num.max(t.cursor, p)
+    while to < t.keys.len() && t.flags[to] & KANA == 0 { to += 1 }
+    let v = conv.address.find(t.keys.view_of()[from..to])
+    if v.to == 0 { return v }
+    conv.address.Span { from: from + v.from, at: from + v.at, to: from + v.to, end: from + v.end }
+}
+
 /// The best way so far to be in the middle of an English word that the dictionary does not have.
 @derive(Copy)
 struct Run {
@@ -195,6 +211,7 @@ struct Net {
     kana: Vec<bool>
     /// English words that the person has written before.
     learned: Vec<conv.past.Old>
+    addresses: Vec<conv.address.Span>
 }
 
 /// The cost of a spelling that people seldom use for kana, by its first keys.
@@ -327,6 +344,7 @@ fn build(
         shows: Vec.with_capacity(n),
         kana: Vec.filled(n, false),
         learned: [],
+        addresses: [],
     }
     g.l.nodes.push(conv.lattice.Node {
         start: 0, end: 0, lid: before, rid: before, value: 0, flags: 0, word: 0, cost: 0, prev: NONE, next_end: NONE,
@@ -349,8 +367,35 @@ fn build(
     let held = first_held(x, d, t)
     let sure = NO_RUN
     let doubt = NO_RUN
+    let address = if t.find { t.address(0) } else { conv.address.NOWHERE }
+    let names = name_costs(x, d, t.keys, address, w)
+    let mail = NO_RUN
     for p in 0..n {
+        if p > address.at && p < address.to { continue }
+        if p > 0 && p == address.to {
+            address = t.address(p)
+            names = name_costs(x, d, t.keys, address, w)
+            mail = NO_RUN
+        }
         g.enter(x, d, p)
+        if p >= address.from && p < address.to {
+            let start = g.start(x, d, t, address, p, names[p - address.from], w)
+            if start.cost < mail.cost { mail = start }
+            if p == address.at {
+                if mail.prev != NONE {
+                    let from = conv.lattice.Reach { cost: mail.cost, node: mail.prev }
+                    g.put(from, mail.start.to_u64(), address.to, BEHIND, id, id, AS_TYPED, WORD, 0)
+                    g.addresses.push(address)
+                    sure = NO_RUN
+                    doubt = NO_RUN
+                    continue
+                }
+                // It is none.
+                address = t.address(address.to)
+                names = name_costs(x, d, t.keys, address, w)
+                mail = NO_RUN
+            }
+        }
         let k = t.keys[p]
         let stays = t.flags[p] & STAYS != 0
         if stays && !t.find {
@@ -417,6 +462,71 @@ fn build(
     g.enter(x, d, n)
     g.put(g.any_but_open(d, 0), n, n, FREE, 0, 0, 0, 0, 0)
     g
+}
+
+/// Nobody has a longer name in front of the @. It is a sentence.
+const MAX_NAME: u64 = 32
+
+/// What it costs to start the address at `p`, where the name up to the @ costs `name`.
+fn Net.start(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, address: conv.address.Span, p: u64, name: i32, w: Weights) -> Run {
+    if p == address.from {
+        let r = g.any(d, x.unknown_id)
+        let whole = if p == address.at { 0 } else { std.num.min(name, w.unknown + w.spelled * (address.at - p).to_i32()) }
+        return if address.at > p + MAX_NAME { NO_RUN } else { Run { cost: r.cost + whole, start: p.to_u32(), prev: r.node, ..NO_RUN } }
+    }
+    // Behind a particle or something else of that kind that has a word in front of it.
+    let r = g.free.reach(d, x.unknown_id)
+    if r.node == NONE || name >= conv.lattice.FAR || !is_letter(t.keys[p]) { return NO_RUN }
+    let v = g.l.nodes[r.node.to_u64()]
+    if v.start.to_u64() <= address.from || x.pos(d, v.rid) & base.dic.POS_FUNCTIONAL == 0 { return NO_RUN }
+    Run { cost: r.cost + w.mail + name, start: p.to_u32(), prev: r.node, ..NO_RUN }
+}
+
+/// For each key of the name in front of an @, what the rest of it costs as names, words and initials.
+fn name_costs(x: base.dic.Dic, d: [u8], keys: Vec<u8>, address: conv.address.Span, w: Weights) -> Vec<i32> {
+    let n = address.at - address.from
+    let costs: Vec<i32> = Vec.filled(n + 1, conv.lattice.FAR)
+    costs[n] = 0
+    let initial = false
+    for i in 1..std.num.min(n, MAX_NAME) + 1 {
+        let p = n - i
+        let from = address.from + p
+        if !is_letter(keys[from]) {
+            costs[p] = costs[p + 1]
+            initial = false
+            continue
+        }
+        let best = if initial { conv.lattice.FAR } else { add(costs[p + 1], w.stray) }
+        initial = best < conv.lattice.FAR
+        let node: u64 = 0
+        let in_dic = true
+        let q = p
+        while q < n && is_letter(keys[address.from + q]) {
+            if in_dic {
+                node = x.next(d, node, base.spell.fold(keys[address.from + q]))
+                in_dic = node != 0
+            }
+            q += 1
+            let len = q - p
+            let cost = conv.lattice.FAR
+            if len > 3 { cost = w.unknown + w.spelled * len.to_i32() }
+            if in_dic && len > 1 && x.keys.is_end(d, node) {
+                let (first, _) = x.words_of(d, x.keys.key_of(d, node))
+                let v = x.word(d, first)
+                let flags = x.pair(d, v.pair).flags
+                // What is short is a word only if it is a usual one or a part of its own.
+                let sure = len > 3 || v.cost < USUAL || (len == 3 && flags & base.dic.NAME != 0)
+                    || (q < n && !is_letter(keys[address.from + q])) || (p > 0 && !is_letter(keys[from - 1]))
+                if flags & base.dic.EXTRA == 0 && sure { cost = std.num.min(cost, v.cost) }
+            }
+            if add(costs[q], cost) < best && cost < conv.lattice.FAR {
+                best = add(costs[q], cost)
+                initial = false
+            }
+        }
+        costs[p] = best
+    }
+    costs
 }
 
 @inline
@@ -768,7 +878,8 @@ fn Net.add_known(
                 // A word of two letters can be the start of a name. A longer one is no accident.
                 let raised = q - p < 3 && capitals == 1 && base.spell.is_upper(typed[0]) && !is_surface(x, d, v.value, typed)
                 let slot = if raised { RAISED } else { BEHIND }
-                g.put(g.english(d, pair.lid, w.joined), p, q, slot, pair.lid, pair.rid, v.value, WORD | KNOWN, cost)
+                let joined = if t.keys[p] == '.' || g.ends_address(p) { w.ending } else { w.joined }
+                g.put(g.english(d, pair.lid, joined), p, q, slot, pair.lid, pair.rid, v.value, WORD | KNOWN, cost)
                 break
             }
         }
@@ -912,10 +1023,24 @@ fn Net.write(
     out.push_u16_le(0)
     let units: u16 = 0
     let latin = false
+    let last_word = conv.address.NOWHERE
     for i in 0..path.len() {
         let v = g.l.nodes[path[i].to_u64()]
         let p = v.start.to_u64()
         let end = v.end.to_u64()
+        for a in g.addresses {
+            if p == a.to { last_word = a }
+        }
+        if p < last_word.end {
+            if g.leaves(x, d, t, path, i, last_word) {
+                last_word = conv.address.NOWHERE
+            } else {
+                for q in p..end { put_unit(1, ENGLISH, [t.keys[q]], mut out) }
+                units += (end - p).to_u16()
+                latin = true
+                continue
+            }
+        }
         if v.flags & (WORD | MARK) != 0 {
             let next = i + 1 < path.len() && g.l.nodes[path[i + 1].to_u64()].flags & (WORD | MARK) != 0
             let text = g.spelled(x, d, main, recent, t.keys.view_of()[p..end], v, !latin && !next)
@@ -956,6 +1081,26 @@ fn Net.write(
         }
     }
     out.put_u16_le(at + 2, units)
+}
+
+/// Whether the last word of a path starts at `p`.
+fn Net.ends_address(g: Net, p: u64) -> bool {
+    let last = g.addresses.len()
+    last > 0 && g.addresses[last - 1].to == p
+}
+
+/// Whether the Japanese behind an address starts with the node at `i` of a way through: with the first
+/// word that can follow any name and has a word in front of it and one behind it. The last one is not
+/// needed when the word in front is an English one.
+fn Net.leaves(g: Net, x: base.dic.Dic, d: [u8], t: Typed, path: Vec<u32>, i: u64, a: conv.address.Span) -> bool {
+    let v = g.l.nodes[path[i].to_u64()]
+    let p = v.start.to_u64()
+    if v.flags & (WORD | MARK | NUMBER) != 0 || g.groups[p].count == 0 || x.pos(d, v.lid) & base.dic.POS_FOLLOWS == 0 { return false }
+    if p == a.to && !base.kana.is_digit(t.keys[p - 1]) { return false }
+    let next = v.end.to_u64()
+    // It is a part of the name in nihon-no-rekishi.
+    if t.keys[p] == '-' || t.keys[p - 1] == '-' || (next < t.keys.len() && t.keys[next] == '-') { return false }
+    (i > 0 && p > a.to && g.l.nodes[path[i - 1].to_u64()].flags & KNOWN != 0) || (next < t.keys.len() && (next >= a.end || g.groups[next].count > 0))
 }
 
 /// What the keys of a phrase in kana are when it starts with an English word that people write in

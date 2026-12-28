@@ -51,6 +51,9 @@ fn weights(args: Vec<str>) -> conv.mix.Weights {
         if f[0] == "short" { w.short = v }
         if f[0] == "version" { w.version = v }
         if f[0] == "joined" { w.joined = v }
+        if f[0] == "ending" { w.ending = v }
+        if f[0] == "mail" { w.mail = v }
+        if f[0] == "spelled" { w.spelled = v }
         if f[0] == "stray" { w.stray = v }
         if f[0] == "wasted" { w.wasted = v }
         if f[0] == "unknown" { w.unknown = v }

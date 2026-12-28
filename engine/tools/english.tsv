@@ -1,18 +1,87 @@
 # English words and names that people write in Japanese text, in their proper case.
 # Each line: the word, how common it is there (1: every week, 4: now and then), and other keys that
 # it is typed with, separated by commas. Spaces in a word are not typed.
+.app	3
+.avi	3
 .bashrc	4	bashrc
+.bat	3
+.bmp	3
+.conf	3
+.cpp	3
+.css	3
+.csv	3
+.dll	3
+.dmg	3
+.doc	3
 .dockerignore	4	dockerignore
+.docx	3
 .editorconfig	4	editorconfig
 .env	3	env
+.epub	3
 .eslintrc	4	eslintrc
+.exe	3
+.gif	3
 .gitconfig	4	gitconfig
 .gitignore	3	gitignore
+.go	3
+.gz	3
+.heic	3
 .htaccess	4	htaccess
+.html	3
+.ics	3
+.ipynb	3
+.java	3
+.jpeg	3
+.jpg	3
+.js	3
+.json	3
+.jsx	3
+.key	3
+.kt	3
+.log	3
+.m4a	3
+.md	3
+.mjs	3
+.mov	3
+.mp3	3
+.mp4	3
 .NET	3	dotnet
 .npmrc	4	npmrc
+.numbers	3
+.pages	3
+.pdf	3
+.php	3
+.plist	3
+.png	3
+.ppt	3
+.pptx	3
 .prettierrc	4	prettierrc
+.ps1	3
+.py	3
+.rb	3
+.rs	3
+.rtf	3
+.scss	3
+.sh	3
+.sql	3
+.svg	3
+.swift	3
+.toml	3
+.ts	3
+.tsv	3
+.tsx	3
+.txt	3
 .vimrc	4	vimrc
+.vue	3
+.wav	3
+.webm	3
+.webp	3
+.xls	3
+.xlsx	3
+.xml	3
+.yaml	3
+.yml	3
+.zip	3
 .zshrc	3	zshrc
 0day	4
 17LIVE	4

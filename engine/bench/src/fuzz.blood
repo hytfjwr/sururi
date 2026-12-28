@@ -3,6 +3,12 @@
 /// argument shows the inputs.
 namespace bench.fuzz
 
+/// What addresses and names of files are made of.
+const PARTS: [[u8]; 14] = [
+    b"https://", b"@example.com", b"example.com", b"localhost:3000", b"~/", b"./", b"192.168.0.1:80", b"tanaka", b"users", b".pdf", b"@", b"://",
+    b".co.jp/", b"-no-",
+]
+
 /// So many picks join the large index together.
 const RECENT: u64 = 60
 
@@ -65,15 +71,20 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
     let wrong: u64 = 0
     for _ in 0..count {
         let keys: Vec<u8> = []
-        // Mostly letters that make kana, sometimes anything that can be typed, and sometimes what was
-        // typed before.
-        let kind = rng.below(6)
+        // Mostly letters that make kana, sometimes anything that can be typed or parts of addresses, and
+        // sometimes what was typed before.
+        let kind = rng.below(7)
         if kind == 0 {
             keys.append_copy(last)
         } else {
             // Now and then more than fits into one conversion.
-            for _ in 0..1 + if rng.below(100) == 0 { rng.below(conv.mix.MAX_KEYS) } else { rng.below(30) } {
-                keys.push(if kind == 1 { (0x21 + rng.below(94)).to_u8() } else { b"aiueokstnhmyrwgzdbpaiueonn-,."[rng.below(29)] })
+            let len = 1 + if rng.below(100) == 0 { rng.below(conv.mix.MAX_KEYS) } else { rng.below(30) }
+            while keys.len() < len {
+                if kind == 2 && rng.below(4) == 0 && keys.len() + 20 < conv.mix.MAX_KEYS {
+                    keys.push_bytes(PARTS[rng.below(PARTS.len())])
+                } else {
+                    keys.push(if kind == 1 { (0x21 + rng.below(94)).to_u8() } else { b"aiueokstnhmyrwgzdbpaiueonn-,."[rng.below(29)] })
+                }
             }
         }
         last = keys.view_of()[0..keys.len()].to_vec()
@@ -92,7 +103,10 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
         }
         let out: Vec<u8> = []
         conv.mix.run(x, d, h.main, h.recent, past, t, before, conv.mix.WEIGHTS, mut out)
-        if keys_of(out) != keys.len() { wrong += 1 }
+        if keys_of(out) != keys.len() {
+            wrong += 1
+            if show { std.sys.Stdio.write_out("  ${keys_of(out)} of ${keys.len()} keys, cursor ${t.cursor}, find ${t.find}, ended ${t.ended}\n")? }
+        }
         let r = conv.mix.read(out)
         out.clear()
         conv.mix.other(x, d, h.main, h.recent, past, t, before, conv.mix.LEANING, mut out)

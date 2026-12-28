@@ -355,3 +355,48 @@ test "keys that are said to be kana and are none still come out" {
         }
     }
 }
+
+test "an address stays in letters" {
+    let d = tests.small.dic()?
+    for keys in ["https://example.com/kami/node", "tanaka@example.com", "localhost:3000/kami", "~/kami/demo", "git@github.com:kami/node.git"] {
+        assert split(d, keys) == "[$keys]" && ended(d, keys) == "[$keys]"
+    }
+    assert split(d, "korehahttps://example.comwohiraku").starts_with("これは[https://example.com]を")
+    assert split(d, "tanaka@example.comni") == "[tanaka@example.com]に"
+    assert split(d, "https://example.com/kami,kore") == "[https://example.com/kami]、これ"
+    // Between two of them a comma is one of ASCII.
+    assert split(d, "kami@example.com,node@example.com,~/kami") == "[kami@example.com,][node@example.com,][~/kami]"
+    // The last word of a path goes on until a particle has something behind it, or a known word in front.
+    assert split(d, "https://example.com/kamini") == "[https://example.com/kamini]"
+    assert split(d, "https://example.com/kaminikaku") == "[https://example.com/kami]にかく"
+    assert split(d, "https://example.com/githubni") == "[https://example.com/github]に"
+    assert split(d, "https://example.com/kami-ni-kaku") == "[https://example.com/kami-ni-kaku]"
+    assert split(d, "localhost:3000ni") == "[localhost:3000]に" && split(d, "localhost:3000/p2nikaku") == "[localhost:3000/p2]にかく"
+    // The cursor stands in it.
+    assert split(d, "https://example.com/ka^mi") == "[https://example.com/kami]"
+    // Kana that are there already are no part of it.
+    assert split(d, "|k|o|r|ehttps://kami/node") == "これ[https://kami/node]"
+    assert split(d, "https://kami^|k|a|m|i") == "[https://kami]かみ"
+    assert show(split_with(d, [], typed("https://kami", false, false))) != "[https://kami]"
+}
+
+test "Japanese in front of a mail address stays Japanese" {
+    let d = tests.small.dic()?
+    for name in ["node", "github", "kami", "kami.demo", "k.kami", "kami_k", "kami12", "kdemo"] {
+        assert split(d, "koreha$name@example.comni") == "これは[$name@example.com]に"
+        assert split(d, "$name@example.com") == "[$name@example.com]"
+    }
+    // Two letters are no name, and nothing but a word with its particle stands in front of one.
+    assert split(d, "korehano@example.com") == "[korehano@example.com]"
+    assert split(d, "korekami@example.com") == "[korekami@example.com]"
+    // No name is that long.
+    assert split(d, "korekorekorekorekorekorekorekoreno@example.com") == "これこれこれこれこれこれこれこれの[@][example.][com]"
+    assert split(d, "korekorekorekorekorekorekorekoreno@example.com,~/kami").ends_with("[com,][~/kami]")
+}
+
+test "a file's name goes on with its ending" {
+    let d = tests.small.dic()?
+    assert split(d, "kami.txt") == "かみ[.txt]" && split(d, "kami.txtha") == "かみ[.txt]は"
+    assert split(d, "github.txt") == "[github][.txt]" && split(d, "Kami.txt") == "[Kami][.txt]"
+    assert split(d, "arigatou.tenki") == "ありがとう。てんき"
+}
