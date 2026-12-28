@@ -1,0 +1,33 @@
+/// `phrases <dictionary> <file>`: each line of the file is a reading and the text that it stands for.
+/// Prints the lines that are converted to anything else, and how many are right.
+namespace bench.phrases
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let text = std.sys.Fs.read(args[1])?
+    let x = base.dic.open(d)
+    let v = text.view_of()
+    let at: u64 = 0
+    let shown = ""
+    let right: u64 = 0
+    let all: u64 = 0
+    while at < v.len() {
+        let from = at
+        let end = std.bytes.next_line(v, mut at)
+        if from == end || v[from] == '#' { continue }
+        let tab = std.bytes.find_byte(v, from, end, '\t')
+        let reading = std.bytes.to_str(v[from..tab]) ?? ""
+        let want = std.bytes.to_str(v[std.num.min(tab + 1, end)..end]) ?? ""
+        all += 1
+        let .Some(key) = base.kana.encode(reading) else {
+            shown.push("$reading is no reading\n")
+            continue
+        }
+        let out: Vec<u8> = []
+        conv.convert.run(x, d, [], [], conv.past.Past.new(0), key, [], 0, 1, mut out)
+        let got = bench.eval.top(out, bench.eval.heads_of(out), "")
+        if got == want { right += 1 } else { shown.push("$want: $got\n") }
+    }
+    std.sys.Stdio.write_out("${shown}right: ${bench.typo.percent(right, all)}, $right of $all\n")?
+}
