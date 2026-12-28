@@ -43,6 +43,7 @@ priv struct Grammar {
     segmenter: tools.rules.Segmenter
     breaks: tools.rules.BreakTable
     ids: tools.words.Ids
+    adverb: u16
     /// In the order of `META_UNKNOWN_ID` onwards.
     special: Vec<u16>
 }
@@ -74,6 +75,7 @@ priv fn grammar(t: Inputs, features: Vec<str>, file_ids: u64) -> Grammar fails {
             noun: find_id(features, "名詞,一般,*,*,*,*,*", true)?,
             symbol: find_id(features, "記号,一般", false)?,
         },
+        adverb: find_id(features, "副詞,一般,*,*,*,*,*", true)?,
         special,
     }
 }
@@ -127,6 +129,7 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
 
     let gathered = tools.words.gather(t.words, g.ids)?
     tools.words.hide_unfinished(mut gathered.lexicon, features)
+    let adverbs = tools.collocations.adverbs(t.collocations, mut gathered.lexicon, g.adverb)?
     let japanese = gathered.lexicon.list.len()
     let english = tools.english.add(mut gathered.lexicon, t.english, g.special[0])?
     let spelling = tools.english.spelling(gathered.lexicon, japanese)
@@ -198,6 +201,7 @@ pub fn compose(t: Inputs) -> Composed fails { tools.source.Bad } {
         "words ${book.order.len()}",
         "English words $english",
         "names in letters $names",
+        "words added as adverbs $adverbs",
         "words that go together ${together.pairs}",
         "of them not in the dictionary ${together.unknown}",
         "key nodes ${keys.labels.len()}",

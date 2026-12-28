@@ -435,9 +435,6 @@ fn read_as(value: u64, key: [u8]) -> u64 {
 /// Stands for the start of the input where `left_hash` wants a surface.
 pub const START: u32 = 0xFFFFFFFF
 
-/// Stands for any word where `couple_hash` wants a stem.
-pub const ANY: u64 = 0
-
 /// The hash of a word in front of `gap`, the reading of the particles that follow it.
 @inline
 pub fn left_hash(value: u32, key: [u8], gap: [u8]) -> u64 {
@@ -465,6 +462,18 @@ fn Dic.last_kanji(x: Dic, d: [u8], value: u32) -> Option<(u64, u64)> {
         tail += 1
     }
     .None
+}
+
+/// Whether a surface has hiragana in front of a kanji and only hiragana behind it, such as に勤めて.
+pub fn Dic.begins_with_kana(x: Dic, d: [u8], value: u32) -> bool {
+    if value >= KATAKANA { return false }
+    let .Some((node, _)) = x.last_kanji(d, value) else { return false }
+    let above = x.values.parent(d, node)
+    while above != 0 {
+        node = above
+        above = x.values.parent(d, node)
+    }
+    is_hiragana(std.bytes.load_u16_le(d, x.values.labels + node * 2).to_u32())
 }
 
 /// A number for the part of a word that stays when it is inflected, which is what comes before the

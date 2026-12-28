@@ -7,7 +7,7 @@ The file with the sentences and their readings is at
 https://downloads.tatoeba.org/exports/per_language/jpn/jpn_transcriptions.tsv.bz2
 It is only needed to make the table again, for example after a change of the dictionary.
 
-Every sentence is converted without the table. Where another word comes out than the sentence has, the
+Every sentence is converted without the pairs. Where another word comes out than the sentence has, the
 two words that follow each other there are kept, unless they say too little or do more harm than good.
 10,000 sentences are left out of this, and scored at the end. It takes about half a minute.
 """
@@ -50,6 +50,7 @@ ALIKE = '''超越 早速 見観診視 聞聴 長永 町街 良善好 暖温 作�
 EITHER = set('''分 触 良 善 出来 全 総 有 無 居 為 事 物 時 所 程 達 等 様 難 易 欲 貰 沢山 何処 此処 其処 共 毎 殆
 勿論 多分 丁度 一杯 溜 掛 付 宜 致 頂 戴 下 御 我 又 既 未 尚 且 於 迄 位 僅 遂 更 是非 流石 折角 矢張 可愛 可笑 煩
 旨 巧 上手 凄 酷 非道 辛 嬉 皆 貴方 貴女 此 其 彼処 如何 何故 何時 幾 余 殊 専 概 略 敢 強 恐 恰 宛 嘗 曾'''.split())
+BEHIND = 'behind'
 SAME = {(a, b) for group in ALIKE for a in group for b in group if a != b}
 
 
@@ -162,9 +163,17 @@ def paths(dic, sentences):
         out = []
         for w in s.split(' ')[1:]:
             start, end, kind, surface = w.split(':', 3)
-            if int(start) != (out[-1][1] if out else 0):
+            start, end = int(start), int(end)
+            if start != (out[-1][1] if out else 0):
                 sys.exit(f'the words of a conversion leave a gap or overlap:{s}')
-            out.append((int(start), int(end), kind == 'C', surface))
+            kanji = HAS_KANJI.search(surface)
+            # に勤めて is one word in the dictionary, a particle with a verb in it. The verb can only be
+            # the word behind of a pair.
+            if kind == 'F' and kanji and kanji.start() and HIRAGANA.match(surface[:kanji.start()]):
+                out.append((start, start + kanji.start(), False, surface[:kanji.start()]))
+                out.append((start + kanji.start(), end, BEHIND, surface[kanji.start():]))
+            else:
+                out.append((start, end, kind == 'C', surface))
         return out
 
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
@@ -182,7 +191,8 @@ def pairs(words, reading):
         if content:
             if left and start - left[1] <= 5:
                 out.append((left, reading[left[1]:start], (start, end, surface)))
-            left = (start, end, surface)
+            if content != BEHIND:
+                left = (start, end, surface)
     return out
 
 
@@ -371,10 +381,11 @@ def main():
     sentences = [s for s in sentences if s not in out]
     print(f'{len(sentences)} sentences to learn from, {len(test)} to score with')
 
-    without = build('without', '', '')
+    own_text = open(OWN, encoding='utf-8').read()
+    # A word that any word can follow is no pair, but an adverb.
+    without = build('without', ''.join(re.findall(r'^[^#\n]*\t\*\n', own_text, re.M)), '')
     base = list(paths(without, sentences))
     seen = Seen(sentences, base)
-    own_text = open(OWN, encoding='utf-8').read()
     own = read_own()
     surfaces, stems = readings_of_dictionary()
     # What is written by hand goes first about words that are read the same.

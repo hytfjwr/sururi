@@ -127,26 +127,27 @@ test "a word that often begins a sentence comes first only there" {
 }
 
 test "a word that needs no particle goes with any word right behind it" {
-    let d = dic("昨日\t\t*\n髪\tを\t切\n機能\t\t雨\n")?
+    let d = dic("昨日/きのう\t\t*\n髪\tを\t切\n")?
+    assert convert(dic("")?, "きのうかみをかいて") == "機能|紙を|書いて|"
     assert convert(d, "きのうかみをかいて") == "昨日|紙を|書いて|"
     // What is behind it can still change, and so can what is in front of it.
     assert convert(d, "きのうかみをきる") == "昨日|髪を|切る|"
     assert convert(d, "かみをきるのはきのうはし") == "髪を|切るのは|昨日|橋|"
-    // Not with a particle, and not where the other word goes with the one behind it.
+    // The other word stays where a particle follows.
     assert convert(d, "きのうをかいて") == "機能を|書いて|"
-    assert convert(d, "きのうあめ") == "機能|雨|"
-    // Not at the end or in front of a comma, but behind one.
-    assert convert(d, "きのう、かみ") == "機能|、|紙|"
-    assert convert(d, "はし、きのうかみ") == "橋|、|昨日|紙|"
-    // Not where the cheapest words are cut in another place.
-    let longer = dic_and("はきのう\t1\t1\t7500\t葉機能\n", "昨日\t\t*\n")?
-    assert convert(longer, "はきのうかみ") == "葉機能|紙|"
-    // Not as a part of a longer word, but behind a particle.
-    assert convert(d, "はしきのうかみ") == "橋|機能|紙|"
-    assert convert(d, "はしはきのうかみ") == "橋は|昨日|紙|"
-    // The same is true of what was committed in front.
-    assert top(lists(d, [], "きのうかみ", [], 1)) == "機能|紙|"
-    assert top(lists(d, [], "きのうかみ", [], 3)) == "昨日|紙|"
+    // Both are in the list, and each only once.
+    let list = "${lists(d, [], "きのうかみ", [], 0)[0]} "
+    assert list.starts_with("昨日 機能 ") && list.split("昨日").len() == 2
+}
+
+test "a verb that the dictionary only has with a particle goes with the word in front" {
+    let more = "かいしゃ\t1\t1\t3000\t会社\nかいけつ\t1\t1\t3000\t解決\nにつとめて\t3\t3\t300\tに努めて\nにつとめて\t3\t3\t900\tに勤めて\n"
+    assert convert(dic_and(more, "")?, "かいしゃにつとめて") == "会社に努めて|"
+    let d = dic_and(more, "会社\tに\t勤\n")?
+    assert convert(d, "かいしゃにつとめて") == "会社に勤めて|"
+    assert convert(d, "かいけつにつとめて") == "解決に努めて|"
+    // Only with the particle that it has.
+    assert convert(dic_and(more, "会社\tで\t勤\n")?, "かいしゃにつとめて") == "会社に努めて|"
 }
 
 test "a longer word goes with what its end goes with" {

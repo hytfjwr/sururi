@@ -9,6 +9,7 @@ const COUNTER: u64 = 6
 const VERB: u64 = 7
 const ADJECTIVE: u64 = 8
 const NAME: u64 = 9
+const ADVERB: u64 = 10
 
 const WORDS: str = "きょう\t1\t1\t3000\t今日\nきょう\t1\t1\t4500\t京\nきょう\t1\t1\t5500\t教\n
 は\t3\t3\t500\tは\nが\t3\t3\t500\tが\nを\t3\t3\t400\tを\nの\t3\t3\t400\tの\nに\t3\t3\t500\tに\nはは\t1\t1\t4000\t母\n
@@ -23,13 +24,13 @@ const WORDS: str = "きょう\t1\t1\t3000\t今日\nきょう\t1\t1\t4500\t京\n�
 たなか\t9\t9\t4000\t田中\nなか\t1\t1\t3000\t中\nき\t1\t1\t4500\t木\nよう\t1\t1\t5000\t用\nあり\t1\t1\t5000\tアリ\nてん\t1\t1\t4500\t点\n"
 
 fn connection() -> str {
-    let out = "10\n"
-    for rid in 0..10 {
-        for lid in 0..10 {
+    let out = "11\n"
+    for rid in 0..11 {
+        for lid in 0..11 {
             let cost: u64 = if lid == PARTICLE { if rid == NOUN || rid == VERBAL_NOUN || rid == COUNTER || rid == NAME { 100 } else { 3000 } }
                 else if lid == COUNTER { if rid == NUMBER { 0 } else { 4000 } }
                 else if rid == PARTICLE || rid == 0 || lid == 0 { 200 }
-                else if rid == ADJECTIVE { 500 }
+                else if rid == ADJECTIVE || rid == ADVERB { 500 }
                 else { 2500 }
             out.push("$cost\n")
         }
@@ -73,7 +74,7 @@ pub fn dic() -> Vec<u8> fails { tools.source.Bad } {
 
 /// The same with more words, and with a table of words that go together.
 pub fn dic_with(more: str, together: str) -> Vec<u8> fails { tools.source.Bad } {
-    let id_def = "0 BOS/EOS,*,*\n1 名詞,一般,*,*,*,*,*\n2 記号,一般,*,*,*,*,*\n3 助詞,格助詞,*\n4 名詞,サ変接続,*\n5 名詞,数,アラビア数字\n6 名詞,接尾,助数詞\n7 動詞,自立,*,*,五段,基本形\n8 形容詞,自立,*,*,*,基本形\n9 名詞,固有名詞,人名,姓,*,*,*\n"
+    let id_def = "0 BOS/EOS,*,*\n1 名詞,一般,*,*,*,*,*\n2 記号,一般,*,*,*,*,*\n3 助詞,格助詞,*\n4 名詞,サ変接続,*\n5 名詞,数,アラビア数字\n6 名詞,接尾,助数詞\n7 動詞,自立,*,*,五段,基本形\n8 形容詞,自立,*,*,*,基本形\n9 名詞,固有名詞,人名,姓,*,*,*\n10 副詞,一般,*,*,*,*,*\n"
     let matcher = "Unknown 名詞,サ変接続\nFunctional 助詞\nCounterSuffixWord 名詞,接尾,助数詞\nContentNoun 名詞,一般\nNumber 名詞,数\n"
     for name in [
         "KanjiNumber", "WeakCompoundNounPrefix", "WeakCompoundVerbPrefix", "WeakCompoundFillerPrefix",

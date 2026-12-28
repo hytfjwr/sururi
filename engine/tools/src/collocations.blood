@@ -3,7 +3,7 @@
 /// Each line of a table has three fields: the words in front, the kana between the two, and the stems
 /// of the words behind. Words are separated by spaces, and every one in front goes with every one
 /// behind. A line without a word in front is about the words that often begin a sentence. `*` behind
-/// stands for any word.
+/// stands for any word, see `adverbs`.
 namespace tools.collocations
 
 /// A table, and what to call it in a message.
@@ -26,8 +26,16 @@ pub struct Sets {
 struct Named {
     slots: Map<str, u64>
     lists: Vec<Vec<u64>>
+    /// The same for words that the dictionary only has with a particle in front of them.
+    joined: Vec<Vec<Joined>>
     /// The words that a table has with a reading.
     read: Map<str, bool>
+}
+
+/// A particle with a verb in it, such as に勤めて: the kana in front of the verb, and the number of all.
+struct Joined {
+    gap: Vec<u8>
+    number: u64
 }
 
 /// A line of a table, with the slots of its words.
@@ -38,13 +46,14 @@ struct Line {
 }
 
 fn Named.new() -> Named {
-    Named { slots: Map.new(), lists: [], read: Map.new() }
+    Named { slots: Map.new(), lists: [], joined: [], read: Map.new() }
 }
 
 priv fn Named.want(mut n: Named, name: [u8]) -> u64 {
     if n.slots.lookup_bytes(name) is .Some(i) { return i }
     n.slots.insert(tools.source.owned(name), n.lists.len())
     n.lists.push([])
+    n.joined.push([])
     let slash = std.bytes.find_byte(name, 0, name.len(), '/')
     if slash < name.len() { n.read.insert(tools.source.owned(name[..slash]), true) }
     n.lists.len() - 1
@@ -89,6 +98,17 @@ fn stem(s: [u8]) -> ([u8], u64) {
     if end == 0 { (s, 0) } else { (s[..end], tail) }
 }
 
+/// How many bytes of hiragana a surface begins with.
+fn kana_in_front(s: [u8]) -> u64 {
+    let i: u64 = 0
+    while i < s.len() {
+        let (c, next) = tools.source.char_at(s, i)
+        if !base.dic.is_hiragana(c) { break }
+        i = next
+    }
+    i
+}
+
 fn parse(
     t: Table, mut lefts: Named, mut rights: Named, mut out: Vec<Line>,
 ) fails { tools.source.Bad } {
@@ -102,6 +122,7 @@ fn parse(
         if f.len() != 3 {
             fail tools.source.Bad { what: "${t.name} line $number: expected words, the kana between, and words" }
         }
+        if line[f[2].from..f[2].to] == b"*" { continue }
         let .Some(gap) = base.kana.encode(tools.source.owned(line[f[1].from..f[1].to])) else {
             fail tools.source.Bad { what: "${t.name} line $number: only kana can stand between two words" }
         }
@@ -115,6 +136,49 @@ fn parse(
     }
 }
 
+/// What a word costs as an adverb.
+const ADVERB: i32 = 1700
+
+/// Adds the words with `*` behind them as adverbs, and returns how many these are. In mozc's data 昨日 is
+/// a noun, which seldom stands right in front of another word as in 昨日髪を切った. `id` is the part of
+/// speech of an adverb. The predictions have the noun already.
+pub fn adverbs(tables: Vec<Table>, mut x: tools.words.Lexicon, id: u16) -> u64 fails { tools.source.Bad } {
+    let count: u64 = 0
+    for t in tables {
+        let d: [u8] = t.text
+        let number: u64 = 0
+        for span in tools.source.lines(d) {
+            number += 1
+            let line = d[span.from..span.to]
+            if tools.source.is_comment(line) { continue }
+            let f = tools.source.tab_fields(line)
+            if f.len() != 3 || line[f[2].from..f[2].to] != b"*" { continue }
+            let front = line[f[0].from..f[0].to]
+            for w in tools.source.tokens(front) {
+                let word = front[w.from..w.to]
+                let slash = std.bytes.find_byte(word, 0, word.len(), '/')
+                let key = base.kana.encode(tools.source.owned(word[std.num.min(slash + 1, word.len())..])) ?? []
+                if key.is_empty() || f[1].from < f[1].to {
+                    fail tools.source.Bad { what: "${t.name} line $number: * wants words with a reading in front, and nothing between" }
+                }
+                x.add(key, word[..slash], id, id, ADVERB, base.dic.NO_PREDICT)?
+                count += 1
+            }
+        }
+    }
+    count
+}
+
+/// The hashes of words in front of `gap`. Those of a word with several parts of speech are the same.
+fn hashes(x: tools.words.Lexicon, b: tools.book.Book, s: tools.book.Surfaces, words: Vec<u64>, gap: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for at in words {
+        let h = base.dic.left_hash(s.number[at], x.key(b.order[at].to_u64()), gap)
+        if !out.contains(h) { out.push(h) }
+    }
+    out
+}
+
 /// Reads the tables. `d` is the dictionary file without the sets.
 pub fn sets(
     tables: Vec<Table>, d: [u8], x: tools.words.Lexicon, b: tools.book.Book, s: tools.book.Surfaces,
@@ -123,7 +187,6 @@ pub fn sets(
     let rights = Named.new()
     let lines: Vec<Line> = []
     for t in tables { parse(t, mut lefts, mut rights, mut lines)? }
-    if rights.slots.lookup("*") is .Some(slot) { rights.note(slot, base.dic.ANY) }
     let dic = base.dic.open(d)
     for at in 0..b.order.len() {
         let e = b.order[at].to_u64()
@@ -132,8 +195,16 @@ pub fn sets(
         let key = x.key(e)
         for slot in lefts.slots_of(x.surface(e), key) { lefts.note(slot, at) }
         let (name, tail) = stem(x.surface(e))
-        for slot in rights.slots_of(name, key[..key.len() - std.num.min(tail, key.len())]) {
-            rights.note(slot, dic.stem(d, s.number[at], key))
+        let number = dic.stem(d, s.number[at], key)
+        for slot in rights.slots_of(name, key[..key.len() - std.num.min(tail, key.len())]) { rights.note(slot, number) }
+        if dic.pos(d, x.list[e].lid) & base.dic.POS_FUNCTIONAL == 0 { continue }
+        // に勤めて: に is what stands between the two, and 勤めて the word behind.
+        let front = kana_in_front(x.surface(e))
+        if front == 0 || front == x.surface(e).len() { continue }
+        let gap = front / 3
+        let (verb, ending) = stem(x.surface(e)[front..])
+        for slot in rights.slots_of(verb, key[gap..key.len() - std.num.min(ending, key.len() - gap)]) {
+            rights.joined[slot].push(Joined { gap: key[..gap].to_vec(), number })
         }
     }
     let first: Vec<u64> = []
@@ -141,25 +212,33 @@ pub fn sets(
     let pairs: u64 = 0
     let unknown: u64 = 0
     for l in lines {
-        // The hashes of each word in front. Those of a word of several parts of speech are the same.
-        let fronts: Vec<Vec<u64>> = []
-        if l.lefts.is_empty() { fronts.push([base.dic.left_hash(base.dic.START, [], l.gap)]) }
+        // For each word in front its hashes with the kana between the two, and those without.
+        let fronts: Vec<(Vec<u64>, Vec<u64>)> = []
+        if l.lefts.is_empty() { fronts.push(([base.dic.left_hash(base.dic.START, [], l.gap)], [])) }
         for slot in l.lefts {
-            let hashes: Vec<u64> = []
-            for at in lefts.lists[slot] {
-                let h = base.dic.left_hash(s.number[at], x.key(b.order[at].to_u64()), l.gap)
-                if !hashes.contains(h) { hashes.push(h) }
-            }
-            fronts.push(hashes)
+            let list = lefts.lists[slot]
+            fronts.push((hashes(x, b, s, list, l.gap), hashes(x, b, s, list, [])))
         }
-        for hashes in fronts {
-            for h in hashes { first.push(h) }
+        for (with, without) in fronts {
+            for h in with { first.push(h) }
             for slot in l.rights {
                 pairs += 1
-                if hashes.is_empty() || rights.lists[slot].is_empty() { unknown += 1 }
-                for h in hashes {
-                    for v in rights.lists[slot] { both.push(base.dic.couple_hash(h, v)) }
+                let found = false
+                for h in with {
+                    for v in rights.lists[slot] {
+                        both.push(base.dic.couple_hash(h, v))
+                        found = true
+                    }
                 }
+                for j in rights.joined[slot] {
+                    if j.gap.view_of() != l.gap.view_of() { continue }
+                    for h in without {
+                        first.push(h)
+                        both.push(base.dic.couple_hash(h, j.number))
+                        found = true
+                    }
+                }
+                if !found { unknown += 1 }
             }
         }
     }

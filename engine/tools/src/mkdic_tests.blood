@@ -1,8 +1,8 @@
 namespace tools.mkdic
 
-/// Made-up inputs: eight ids and one special one, small enough to read through.
+/// Made-up inputs: nine ids and one special one, small enough to read through.
 priv fn inputs() -> Inputs {
-    let id_def = "0 BOS/EOS,*,*\n1 名詞,一般,*,*,*,*,*\n2 記号,一般,*,*,*,*,*\n3 助詞,格助詞,が\n4 名詞,サ変接続,*\n5 名詞,数,アラビア数字\n6 名詞,固有名詞,人名,姓\n7 名詞,固有名詞,人名,名\n"
+    let id_def = "0 BOS/EOS,*,*\n1 名詞,一般,*,*,*,*,*\n2 記号,一般,*,*,*,*,*\n3 助詞,格助詞,が\n4 名詞,サ変接続,*\n5 名詞,数,アラビア数字\n6 名詞,固有名詞,人名,姓\n7 名詞,固有名詞,人名,名\n8 副詞,一般,*,*,*,*,*\n"
     let matcher = "Unknown 名詞,サ変接続\n"
     for name in [
         "Functional", "KanjiNumber", "WeakCompoundNounPrefix", "WeakCompoundVerbPrefix",
@@ -14,9 +14,9 @@ priv fn inputs() -> Inputs {
         matcher.push("$name 無し\n")
     }
     matcher.push("Number 名詞,数\nLastName 名詞,固有名詞,*,姓\nFirstName 名詞,固有名詞,*,名\n")
-    let connection = "8\n"
-    for rid in 0..8 {
-        for lid in 0..8 {
+    let connection = "9\n"
+    for rid in 0..9 {
+        for lid in 0..9 {
             connection.push("${if lid == 3 { 100 } else { rid * 10 + lid }}\n")
         }
     }
@@ -87,9 +87,9 @@ test "the written file passes its own check and reads back" {
     assert words_of(d, "よし") == "𠮷:700:0 吉～:32766:0 "
     assert words_of(d, "ぱ") == "秘:64:4 "
     let x = base.dic.open(d)
-    assert x.ids == 9
+    assert x.ids == 10
     assert x.unknown_id == 4 && x.number_id == 5 && x.last_name_id == 6 && x.first_name_id == 7
-    assert x.link(d, 2, 5) == 25 && x.link(d, 8, 0) == 0 && x.link(d, 8, 5) == 30000
+    assert x.link(d, 2, 5) == 25 && x.link(d, 9, 0) == 0 && x.link(d, 9, 5) == 30000
     assert !x.breaks(d, 1, 3) && x.breaks(d, 3, 1) && x.breaks(d, 0, 3)
     assert x.start_cost(d, 3) == 500 && x.end_cost(d, 1) == 20
     assert x.pos(d, 5) == base.dic.POS_NUMBER
@@ -118,6 +118,19 @@ test "words that go together are counted, and those that are missing too" {
     tools.check.verify(c.file, c.model)?
     i.collocations.push(tools.collocations.Table { name: "three", text: "顔\n" })
     assert (try compose(i)).is_err()
+}
+
+test "a word that any word can follow is an adverb as well" {
+    let i = inputs()
+    i.collocations = [tools.collocations.Table { name: "one", text: "顔/かお\t\t*\n" }]
+    let c = compose(i)?
+    assert words_of(c.file, "かお") == "かお:300:0 カオ:600:0 顔:1700:4 顔:5000:0 貌:0:2 "
+    assert c.counts.contains("words added as adverbs 1") && c.counts.contains("words that go together 0")
+    // It needs a reading, and nothing can stand between.
+    for text in ["顔\t\t*\n", "顔/\t\t*\n", "顔/顔\t\t*\n", "顔/かお\tに\t*\n"] {
+        i.collocations = [tools.collocations.Table { name: "one", text: text.clone() }]
+        assert (try compose(i)).is_err()
+    }
 }
 
 test "an English list with a mistake is refused" {

@@ -34,6 +34,8 @@ test "the lines of a table" {
     assert parsed("# comment\n\n歯\tを\t磨\n歯 髪/かみ\tには\t磨 切\n")? == "0,-1-0, 0,1,-2-0,1, "
     // Words that begin a sentence have nothing in front.
     assert parsed("\t\t昨日/きのう 地震\n")? == "-0-0,1, "
+    // Words that any word can follow are no pairs.
+    assert parsed("昨日/きのう\t\t*\n歯\tを\t磨\n")? == "0,-1-0, "
 }
 
 test "a table with a mistake is refused, and the message says where" {

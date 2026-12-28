@@ -41,12 +41,17 @@ struct Change {
     /// How many words of the path stay in front of `left`, and whether what is between the two stays.
     keep: u64
     same_gap: bool
-    /// The left word goes with any word, which says nothing about the right one.
-    any: bool
 }
 
 fn is_content(x: base.dic.Dic, d: [u8], v: conv.lattice.Node) -> bool {
     x.pos(d, v.lid) & base.dic.POS_FUNCTIONAL == 0 && v.flags & conv.lattice.TAIL == 0
+}
+
+/// Whether `v` can be the right one of a pair. に勤めて is a particle in the dictionary, and に努めて
+/// another one.
+fn is_right(x: base.dic.Dic, d: [u8], v: conv.lattice.Node) -> bool {
+    v.flags & conv.lattice.TAIL == 0
+        && (x.pos(d, v.lid) & base.dic.POS_FUNCTIONAL == 0 || x.begins_with_kana(d, v.value))
 }
 
 fn left_of(l: conv.lattice.Lattice, key: [u8], id: u32, end: u64) -> u64 {
@@ -63,16 +68,6 @@ fn ends_with(x: base.dic.Dic, d: [u8], key: [u8], long: conv.lattice.Node, short
     a.view_of().ends_with(b)
 }
 
-/// Whether the word `path[j]` is no part of a longer one with the word in front of it or with `r` behind
-/// it: フラッシュ機能なし stays as it is, and so does 機能 in front of a comma.
-fn alone(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], path: [u32], j: u64, r: conv.lattice.Node) -> bool {
-    let k = key[r.start.to_u64()]
-    if !base.kana.is_kana(k) && !base.kana.is_digit(k) && !base.kana.is_alpha(k) { return false }
-    let before = if j == 0 { 0 } else { path[j - 1] }
-    let v = l.nodes[before.to_u64()]
-    v.rid == 0 || !is_content(x, d, v) || !base.kana.is_kana(key[v.start.to_u64()])
-}
-
 fn known(x: base.dic.Dic, d: [u8], left: u64, stem: u64) -> bool {
     x.couples.has(d, base.dic.couple_hash(left, stem))
 }
@@ -85,7 +80,7 @@ fn others(
     let start = r.start.to_u64()
     for id in l.first[start]..l.first[start + 1] {
         let v = l.nodes[id.to_u64()]
-        if v.end == r.end && is_content(x, d, v) {
+        if v.end == r.end && is_right(x, d, v) {
             let stem = x.stem(d, v.value, key[start..v.end.to_u64()])
             out.push(Right { id, cost: v.word + x.link(d, v.rid, after), stem })
         }
@@ -101,7 +96,7 @@ pub fn apply(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], mut p
         let here = i
         i += 1
         let r = l.nodes[path[here].to_u64()]
-        if !is_content(x, d, r) { continue }
+        if !is_right(x, d, r) { continue }
         let start = r.start.to_u64()
         let after = l.nodes[path[here + 1].to_u64()].lid
         if start == 0 {
@@ -119,7 +114,7 @@ pub fn apply(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], mut p
         let a = l.nodes[path[j].to_u64()]
         let best = Change {
             total: a.cost + between(x, d, l, path[j + 1..here], a.rid, r.lid) + r.word + x.link(d, r.rid, after),
-            left: conv.lattice.NONE, link: conv.lattice.NONE, right: path[here], keep: 0, same_gap: false, any: false,
+            left: conv.lattice.NONE, link: conv.lattice.NONE, right: path[here], keep: 0, same_gap: false,
         }
         rights.clear()
         // The two that are there are among those that are tried.
@@ -138,28 +133,22 @@ pub fn apply(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], mut p
                 if v.end == a.end && v.start > a.start && ends_with(x, d, key, a, v) { id = path[j] }
                 let cost = l.nodes[id.to_u64()].cost
                 if rights.is_empty() { others(x, d, l, key, r, after, mut rights) }
-                let any = v.start == a.start && v.end == a.end && known(x, d, left, base.dic.ANY) && alone(x, d, l, key, path, j, r)
                 for w in rights {
                     if cost + w.cost - BONUS >= best.total { continue }
-                    let pair = known(x, d, left, w.stem)
-                    if !pair && !any { continue }
+                    if !known(x, d, left, w.stem) { continue }
                     // 乗りこむ is only another way to write 乗り込む.
                     if w.id != path[here] && x.begins_with_stem(d, r.value, l.nodes[w.id.to_u64()].value) { continue }
                     let c = way(x, d, l, path, j, here, id, w.id)
                     let total = cost + c.total + w.cost - BONUS
                     if total >= best.total { continue }
                     let .Some(keep) = joins(l, path, id, held, j) else { continue }
-                    best = Change { total, left: id, keep, right: w.id, any: !pair, ..c }
+                    best = Change { total, left: id, keep, right: w.id, ..c }
                 }
             }
         }
         if best.left == conv.lattice.NONE { continue }
         i = put(l, best, j, here, mut path)
-        held = if best.any {
-            Held { words: i - 1, end: start, firm: true }
-        } else {
-            Held { words: i, end: r.end.to_u64(), firm: true }
-        }
+        held = Held { words: i, end: r.end.to_u64(), firm: true }
     }
 }
 
@@ -205,7 +194,7 @@ fn way(
     let a = l.nodes[left.to_u64()]
     let b = l.nodes[right.to_u64()]
     let none = conv.lattice.NONE
-    let best = Change { total: conv.lattice.FAR, left, link: none, right, keep: 0, same_gap: false, any: false }
+    let best = Change { total: conv.lattice.FAR, left, link: none, right, keep: 0, same_gap: false }
     if a.end == l.nodes[path[j].to_u64()].end {
         best = Change { total: between(x, d, l, path[j + 1..here], a.rid, b.lid), same_gap: true, ..best }
     } else if a.end == b.start {
