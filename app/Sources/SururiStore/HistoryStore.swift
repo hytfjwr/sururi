@@ -63,12 +63,15 @@ public final class HistoryStore: Sendable {
         var unsaved: [UInt8] = []
         var unsavedCount = 0
         var saveFailed = false
+        /// What was the newest record has been deleted, so the next one has nothing to carry on.
+        var isCut = false
         var damaged = 0
         var syncScheduled = false
         var limitsApplied: UInt32 = 0
         var limitsFailed = false
         /// Keys, and the files of each, that are of no use any more and could not be removed yet.
         var leftovers: Set<[UInt8]> = []
+        var lastCleaning: UInt32 = 0
         /// One for each time that the records were numbered anew.
         var renumberings: [Renumbering] = []
 

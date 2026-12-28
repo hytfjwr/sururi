@@ -232,6 +232,8 @@ import Testing
         let again = await place.reopen()
         #expect(try await texts(again) == [entry(9000).text] && again.hasLeftovers)
         #expect(chmod(old.path, 0o700) == 0)
+        // A minute later it is tried again.
+        place.clock.set(baseTime + 60)
         await add([entry(9001)], to: again)
         try await wait { !again.hasLeftovers }
         #expect(!FileManager.default.fileExists(atPath: old.path) && again.count == 2)
@@ -269,23 +271,68 @@ import Testing
         try await store.delete(try await all(store)[3])
         #expect(store.count == 699 && store.state == .ready && store.hasLeftovers && place.keys.all.count == 2)
         place.keys.state.withLock { $0.failsRemove = false }
+        place.clock.set(baseTime + 60)
         await add([entry(9000)], to: store)
         try await wait { !store.hasLeftovers }
         #expect(place.keys.all.count == 1 && place.keys.all[0].id != old)
     }
 
-    @Test func nothingIsDeletedIfTheKeysCannotBeListed() async throws {
+    /// A keychain that does not answer keeps nothing from being deleted.
+    @Test(arguments: [false, true]) func everythingWithoutAListOfTheKeys(_ failsRemove: Bool) async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.store()
+        await add(entries, to: store)
+        place.keys.state.withLock {
+            $0.failsIDs = true
+            $0.failsRemove = failsRemove
+        }
+        try await store.deleteAll()
+        #expect(try place.files().isEmpty && store.count == 0 && !indexHolds(store, "番"))
+        #expect(store.hasLeftovers == failsRemove && place.keys.all.count == (failsRemove ? 1 : 0))
+
+        place.keys.state.withLock {
+            $0.failsIDs = false
+            $0.failsRemove = false
+        }
+        let again = await place.reopen()
+        #expect(again.state == .ready && again.count == 0 && place.keys.all.isEmpty)
+    }
+
+    @Test func nothingIsDeletedIfTheFirstStepFails() async throws {
         let place = Place()
         defer { place.remove() }
         let store = place.store()
         await add([entry(0)], to: store)
         let before = try place.files()
-        place.keys.state.withLock { $0.failsIDs = true }
-        await #expect(throws: MemoryKeyKeeper.Failure.self) { try await store.deleteAll() }
+        #expect(chmod(place.directory.path, 0o500) == 0)
+        await #expect(throws: StoreError.failed) { try await store.deleteAll() }
+        #expect(chmod(place.directory.path, 0o700) == 0)
         #expect(try place.files() == before && store.count == 1 && indexHolds(store, entry(0).text))
         await add([entry(1)], to: store)
-        place.keys.state.withLock { $0.failsIDs = false }
         #expect(await place.reopen().count == 2)
+    }
+
+    /// What carries on a sentence that has been deleted does not join the one before.
+    @Test(arguments: [true, false]) func goingOnAfterADeletion(_ isOnDisk: Bool) async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.keys.state.withLock { $0.failsCreate = !isOnDisk }
+        let store = place.store()
+        await add([entry(8), entry(0), entry(1)], to: store)
+        for i in [0, 1] { try await store.delete(try await all(store)[i]) }
+        var more = [entry(2), entry(3)]
+        more[0].continues = true
+        more[1].continues = true
+        await add(more, to: store, portion: 1)
+        #expect(try await texts(store) == [more.map(\.text).joined(), entry(0).text])
+
+        // An older one is no reason to cut.
+        try await store.delete(try await all(store)[1])
+        more[0] = entry(4)
+        more[0].continues = true
+        await add([more[0]], to: store)
+        #expect(try await texts(store) == [[2, 3, 4].map { entry($0).text }.joined()])
     }
 
     @Test func sentencesAcrossRecords() async throws {

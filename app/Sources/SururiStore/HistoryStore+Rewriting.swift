@@ -32,16 +32,17 @@ extension HistoryStore {
         let old = try snapshot()
         var index = IndexBuilder()
         var numbers = Renumbering()
+        var broken = false
         guard disk.generation != nil else {
             // Nothing is on disk yet: only the rows in memory change.
             var kept: [UInt8] = []
             var position = 0
-            var broken = false
             Self.filter(
                 old.tail, from: old.tailFirst, position: &position, broken: &broken, keep: keep, into: &kept, &numbers)
             index.add(kept[...])
             disk.unsaved = kept
             disk.unsavedCount = Rows.records(kept).count
+            disk.isCut = disk.isCut || broken
             disk.renumberings.append(numbers)
             live.replaceMain(index.finish(), dropHanded: true)
             report()
@@ -51,7 +52,7 @@ extension HistoryStore {
         let key = try keys.create()
         let generation: Generation
         do {
-            generation = try write(old, keep: keep, key: key, index: &index, &numbers)
+            generation = try write(old, keep: keep, key: key, index: &index, &numbers, &broken)
             try makeCurrent(key.id)
         } catch {
             discard([key.id])
@@ -60,6 +61,7 @@ extension HistoryStore {
         disk.generation = generation
         disk.unsaved = []
         disk.unsavedCount = 0
+        disk.isCut = disk.isCut || broken
         disk.damaged = 0
         disk.saveFailed = false
         disk.renumberings.append(numbers)
@@ -69,9 +71,11 @@ extension HistoryStore {
     }
 
     /// New files with the records that stay. The newest sentence goes to the journal, so that
-    /// records that carry it on stay in one piece with it.
+    /// records that carry it on stay in one piece with it. `broken` says in the end that the newest
+    /// record is not among them.
     private func write(
-        _ old: Snapshot, keep: Keep, key: DataKey, index: inout IndexBuilder, _ numbers: inout Renumbering
+        _ old: Snapshot, keep: Keep, key: DataKey, index: inout IndexBuilder, _ numbers: inout Renumbering,
+        _ broken: inout Bool
     ) throws -> Generation {
         let words = try chooseDictionary(old, keep: keep)
         var generation = try Generation.create(directory, key: key, dictionary: words)
@@ -79,7 +83,6 @@ extension HistoryStore {
         var written: UInt64 = 0
         var position = 0
         var next: UInt64 = 0
-        var broken = false
 
         func writeBlock(_ length: Int) throws {
             try generation.writeBlock(Array(rows[..<length]), first: written)

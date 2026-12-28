@@ -12,8 +12,13 @@ extension HistoryStore {
         // What did not work before may work now.
         if disk.loaded { ensureLoaded() }
         let before = disk.count
+        let start = disk.unsaved.count
         disk.unsaved += rows
         disk.unsavedCount += records
+        if disk.isCut {
+            disk.unsaved[start + Rows.flagsAt] &= ~Rows.continues
+            disk.isCut = false
+        }
         live.hand(bytes: rows.count, records: records)
         // Loading writes them.
         guard disk.loaded else { return }
@@ -80,13 +85,16 @@ extension HistoryStore {
     }
 
     /// The key goes first: without it the files say nothing. What fails is tried again later.
-    func removeLeftovers() {
+    private func removeLeftovers() {
+        guard !disk.leftovers.isEmpty else { return }
+        disk.lastCleaning = now()
         for id in disk.leftovers {
             let files = Generation.directory(directory, id)
             let isKeyGone = (try? keys.remove(id)) != nil
             try? FileManager.default.removeItem(at: files)
             if isKeyGone, !FileManager.default.fileExists(atPath: files.path) { disk.leftovers.remove(id) }
         }
+        Files.syncDirectory(directory)
     }
 
     func prepareDirectory() throws {
@@ -101,7 +109,8 @@ extension HistoryStore {
         queue.asyncAfter(deadline: .now() + 1) {
             self.disk.syncScheduled = false
             try? self.disk.generation?.syncJournal()
-            if !self.disk.leftovers.isEmpty {
+            // The system may ask the person about a key, so that is not done all the time.
+            if !self.disk.leftovers.isEmpty, self.now() &- self.disk.lastCleaning >= 60 {
                 self.removeLeftovers()
                 self.report()
             }

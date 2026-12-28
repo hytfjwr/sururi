@@ -56,8 +56,10 @@ final class File {
         }
     }
 
+    /// What has been written reaches the disk before anything that is written from now on. A power
+    /// cut can still take the last moment.
     func sync() throws {
-        guard fsync(descriptor) == 0 else { throw StoreError.failed }
+        guard fcntl(descriptor, F_BARRIERFSYNC) == 0 || fsync(descriptor) == 0 else { throw StoreError.failed }
     }
 
     func truncate(to length: Int) throws {
@@ -81,11 +83,14 @@ enum Files {
         try url.setResourceValues(values)
     }
 
-    /// Makes new and renamed names in a directory last. A failure is nothing that could be undone.
+    /// Makes the names in a directory last, and all that has been synced before. Without
+    /// `F_FULLFSYNC` the disk may keep it to itself for many seconds, and a power cut would bring
+    /// back what has been deleted. A failure is nothing that could be undone.
     static func syncDirectory(_ url: URL) {
         let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return }
-        fsync(descriptor)
+        // Not every file system can do it.
+        if fcntl(descriptor, F_FULLFSYNC) != 0 { fsync(descriptor) }
         close(descriptor)
     }
 

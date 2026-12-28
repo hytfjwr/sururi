@@ -28,6 +28,7 @@ import Testing
         ("swift", [2]), ("SWIFT", [2]), ("api", [2]), ("会議 資料", [0]), ("会議　しりょう", [0]), ("会議 天気", []),
         ("てんき 今日", [3]), ("", [6, 5, 4, 3, 2, 1, 0]), ("   ", [6, 5, 4, 3, 2, 1, 0]), ("zzz", []), ("q", []),
         ("12", [6]), ("12gatu", [6]), ("3.5", [6]), ("13", []), ("-", [2, 1]), ("...", []),
+        ("１２", [6]), ("12月", [6]), ("月3", [6]), ("Ｓｗｉｆｔ", [2]), ("ＡＰＩ　ｓｗｉｆｔ", [2]),
     ])
     func terms(_ text: String, _ expected: [Int]) async throws {
         let place = await filled()
@@ -38,7 +39,7 @@ import Testing
 
     @Test(arguments: [
         ("議の", ["議の"]), ("SWIFT", ["Swift"]), ("WIF", ["wif"]), ("てんき", ["今日は天気"]), ("", []),
-        ("天気 今日", ["今日", "天気"]),
+        ("天気 今日", ["今日", "天気"]), ("12月", ["１２月"]), ("ｗｉｆ", ["wif"]),
     ])
     func marks(_ text: String, _ expected: [String]) async throws {
         let place = await filled()
@@ -53,6 +54,8 @@ import Testing
         #expect(kana.count == 3 + 255 + 3 + 255)
         #expect(SearchQuery(String(repeating: "会", count: 200), dictionary: dictionary).bytes.count == 3 + 255)
         #expect(SearchQuery("", dictionary: dictionary).bytes.isEmpty)
+        // 255 letters, and 85 of 3 bytes in the other width.
+        #expect(SearchQuery(String(repeating: "!", count: 300), dictionary: dictionary).bytes.count == 3 + 255 + 3 + 255)
     }
 
     @Test func newestFirstAcrossBlocksAndJournal() async throws {

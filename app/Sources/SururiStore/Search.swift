@@ -17,20 +17,44 @@ public struct SearchQuery: Sendable, Equatable {
             bytes += value
         }
         for (i, term) in text.split(whereSeparator: \.isWhitespace).prefix(255).enumerated() {
-            var surface: [UInt8] = []
-            for scalar in term.unicodeScalars {
-                let next = Array(String(scalar).utf8)
-                if surface.count + next.count > Self.maxNeedle { break }
-                surface += next
+            // Letters and marks are found in either width.
+            var surfaces = [Self.utf8(term.unicodeScalars)]
+            for width in [Self.half, Self.full] {
+                let surface = Self.utf8(term.unicodeScalars.map(width))
+                if !surfaces.contains(surface) { surfaces.append(surface) }
             }
-            if surface.contains(where: Self.isLetter) {
-                needle(i, .surfaceLower, surface.map { Self.lowercased($0) })
-            } else {
-                needle(i, .surface, surface)
+            for surface in surfaces {
+                if surface.contains(where: Self.isLetter) {
+                    needle(i, .surfaceLower, surface.map { Self.lowercased($0) })
+                } else {
+                    needle(i, .surface, surface)
+                }
             }
             if let codes = Self.reading(term, dictionary) { needle(i, .reading, Array(codes.prefix(Self.maxNeedle))) }
         }
         self.bytes = bytes
+    }
+
+    /// As many whole characters as fit into a needle.
+    private static func utf8(_ scalars: some Sequence<Unicode.Scalar>) -> [UInt8] {
+        var out: [UInt8] = []
+        for scalar in scalars {
+            let next = Array(String(scalar).utf8)
+            if out.count + next.count > maxNeedle { break }
+            out += next
+        }
+        return out
+    }
+
+    /// Full-width letters, digits and marks are in the order of ASCII.
+    private static let widening: UInt32 = 0xFEE0
+
+    private static func full(_ c: Unicode.Scalar) -> Unicode.Scalar {
+        (0x21...0x7E).contains(c.value) ? Unicode.Scalar(c.value + widening) ?? c : c
+    }
+
+    private static func half(_ c: Unicode.Scalar) -> Unicode.Scalar {
+        (0x21 + widening...0x7E + widening).contains(c.value) ? Unicode.Scalar(c.value - widening) ?? c : c
     }
 
     private static func isLetter(_ c: UInt8) -> Bool { (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c) }

@@ -39,9 +39,10 @@ extension HistoryStore {
     public func deleteAll() async throws {
         try await onQueue {
             try self.takeDirectory(patience: 0)
-            let stored = try self.keys.ids()
             // Without this file the others are no history, whatever becomes of them.
             try Files.remove(self.currentURL)
+            // The folders have the names of their keys. A key without one has never been used.
+            let stored = (try? self.keys.ids()) ?? []
             let old = self.disk
             self.disk = Disk()
             self.disk.lock = old.lock
@@ -53,6 +54,7 @@ extension HistoryStore {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: self.directory.path)) ?? [] {
                 try? FileManager.default.removeItem(at: self.directory.appending(path: name))
             }
+            Files.syncDirectory(self.directory)
             self.report()
         }
     }

@@ -83,6 +83,8 @@ import Testing
         defer { place.remove() }
         var store = place.store()
         var model: [Entry] = []
+        /// The newest record is gone.
+        var isCut = false
         var number = 0
         /// What a search has found, perhaps some time ago, and the texts of the records in it.
         var found: [(sentence: Sentence, texts: Set<String>)] = []
@@ -112,6 +114,7 @@ import Testing
                 kept.append(e)
             }
             model = kept
+            if broken { isCut = true }
         }
 
         for _ in 0..<120 {
@@ -119,13 +122,15 @@ import Testing
             case 0..<10:
                 // Sometimes enough for blocks.
                 let count = Int.random(in: 0..<10, using: &random) == 0 ? 600 : Int.random(in: 1...3, using: &random)
-                let more = (0..<count).map { _ in
+                var more = (0..<count).map { _ in
                     number += 1
                     var e = entry(number, padding: Int.random(in: 0...60, using: &random))
                     e.continues = Int.random(in: 0..<3, using: &random) == 0
                     return e
                 }
                 store.add(rows(more))
+                if isCut { more[0].continues = false }
+                isCut = false
                 model += more
             case 10, 11:
                 if found.isEmpty || Int.random(in: 0..<3, using: &random) == 0 {
@@ -153,6 +158,7 @@ import Testing
                 await store.flush()
                 store = place.store()
                 found = []
+                isCut = false
             default:
                 await store.flush()
                 #expect(store.count == model.count && store.damaged == 0 && store.state == .ready)

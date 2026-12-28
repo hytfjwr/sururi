@@ -26,11 +26,11 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .executableTarget(
-            name: "Sururi", dependencies: ["SururiUI"],
+            name: "Sururi", dependencies: ["SururiCore", "SururiStore", "SururiUI"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .executableTarget(
-            name: "Meter", dependencies: ["SururiUI"],
+            name: "Meter", dependencies: ["SururiEngine", "SururiCore", "SururiStore", "SururiUI"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .testTarget(
@@ -38,15 +38,15 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .testTarget(
-            name: "SururiCoreTests", dependencies: ["SururiCore"],
+            name: "SururiCoreTests", dependencies: ["SururiEngine", "SururiCore"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .testTarget(
-            name: "SururiStoreTests", dependencies: ["SururiStore"],
+            name: "SururiStoreTests", dependencies: ["SururiStore"], exclude: ["Fixtures"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
         .testTarget(
-            name: "SururiUITests", dependencies: ["SururiUI"],
+            name: "SururiUITests", dependencies: ["SururiCore", "SururiStore", "SururiUI"],
             swiftSettings: [.unsafeFlags(["-I", engine])]
         ),
     ]

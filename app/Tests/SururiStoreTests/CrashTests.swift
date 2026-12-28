@@ -31,6 +31,26 @@ import Testing
         #expect(try await texts(again) == ([entry(20)] + entries.dropLast().reversed()).map(\.text))
     }
 
+    /// A disk that was full for a moment, and a torn entry that could not be cut off.
+    @Test func anEntryThatWasWrittenAgain() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let entries = (0..<20).map { entry($0) }
+        await add(entries, to: place.store(), portion: 1)
+        let whole = try Data(contentsOf: place.journal)
+        var torn = whole
+        try append([entry(20, padding: 9)], to: &torn, try #require(place.key), from: 20)
+        torn.removeLast(30)
+        try append([entry(20), entry(21)], to: &torn, try #require(place.key), from: 20)
+        try torn.write(to: place.journal)
+
+        let store = await place.reopen()
+        #expect(store.count == 22 && store.damaged == 0)
+        #expect(try await texts(store) == (0..<22).reversed().map { entry($0).text })
+        let again = await place.reopen()
+        #expect(again.count == 22 && again.damaged == 0)
+    }
+
     /// The journal as it was just before the switch to a block, and the files after the switch.
     private func switched(_ place: Place) async throws -> (entries: [Entry], oldJournal: Data) {
         let store = place.store()

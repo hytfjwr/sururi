@@ -85,7 +85,8 @@ struct JournalEntry {
     }
 
     /// The first entry from `offset` on that can be read, where the one at `offset` has this number.
-    /// The length of a damaged one may be wrong, so the next can be anywhere behind it.
+    /// The length of a damaged one may be wrong, so the next can be anywhere behind it. It has the
+    /// same number if the first is a torn write that was tried again.
     static func next(_ data: Data, from offset: Int, _ key: DataKey, number: UInt64) -> JournalEntry? {
         if let entry = JournalEntry(data, at: offset, key, number: number) { return entry }
         // Few places look like the start of an entry. There are many only if all are damaged.
@@ -93,7 +94,7 @@ struct JournalEntry {
         var at = offset + shortest
         while at < data.count {
             if end(data, at: at) != nil {
-                for skipped in 1...UInt64((at - offset) / shortest) {
+                for skipped in 0...UInt64((at - offset) / shortest) {
                     if let entry = JournalEntry(data, at: at, key, number: number + skipped) { return entry }
                     tries -= 1
                     if tries == 0 { return nil }
