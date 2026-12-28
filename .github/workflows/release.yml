@@ -28,8 +28,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # What is published can never be taken back. So the last step must not turn out to be impossible then.
+  tap:
+    name: Rights in the tap
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: read # to check out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/update-tap.sh --check
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
   build:
     name: Build
+    needs: tap
     if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
     timeout-minutes: 30
