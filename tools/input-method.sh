@@ -68,21 +68,21 @@ install)
     }
     mkdir -p "$DIR"
     check_name
-    # Put together under another name, so that a copy that fails leaves the old app in place.
-    NEW="${DIR:?}/.Sururi.app.new"
-    OLD="${DIR:?}/.Sururi.app.old"
-    # If the last time was interrupted between the two moves, this is the only one.
-    [ -e "$APP" ] || [ ! -e "$OLD" ] || mv "$OLD" "$APP"
-    rm -rf "${NEW:?}" "${OLD:?}"
-    trap 'rm -rf "${NEW:?}"' EXIT
-    ditto build/Sururi.app "$NEW"
-    codesign --verify --strict "$NEW"
-    [ ! -e "$APP" ] || mv "$APP" "$OLD"
-    mv "$NEW" "$APP" || {
-        [ ! -e "$OLD" ] || mv "$OLD" "$APP"
-        exit 1
+    # Put together in a folder of its own beside it, so that a copy that fails leaves the old app in
+    # place. However this ends, the old one goes back if there is no other.
+    WORK=$(mktemp -d "${DIR:?}/.Sururi.XXXXXX")
+    tidy() {
+        if [ ! -e "$APP" ] && [ -e "$WORK/old/Sururi.app" ]; then mv "$WORK/old/Sururi.app" "$APP" || return; fi
+        rm -rf "${WORK:?}"
     }
-    rm -rf "${OLD:?}"
+    trap tidy EXIT
+    trap 'exit 1' HUP INT TERM
+    mkdir "$WORK/old"
+    ditto build/Sururi.app "$WORK/Sururi.app"
+    codesign --verify --strict "$WORK/Sururi.app"
+    [ ! -e "$APP" ] || mv "$APP" "$WORK/old/"
+    mv "$WORK/Sururi.app" "$APP"
+    tidy
     # The system starts the new one with the next key.
     stop
     echo "Installed: $APP"
