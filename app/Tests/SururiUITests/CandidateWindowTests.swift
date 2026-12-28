@@ -212,12 +212,41 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
     /// Draws the window's content into build/ui, to be looked at.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SURURI_PICTURES"] != nil))
     func pictures() throws {
+        let system = Palette.ask
+        defer { Palette.ask = system }
+        func content(_ typed: String, _ more: [KeyPress] = [], past: Bool = true) throws -> CandidateView.Content {
+            try #require(CandidateWindow.content(panel(keys(typed) + more, past: past ? samplePast() : .none))).0
+        }
+        let long = CandidateView.Content(rows: [
+            .init(text: String(repeating: "次の会議までに確かめておきます。", count: 4), tag: .used), .init(text: "次の会議"),
+        ], next: 0)
+        let corrected = try content("kaigidi", [KeyPress(.tab), KeyPress(.down)])
+        let cases: [(String, CandidateView.Content)] = [
+            ("typing", try content("kaigi")), ("tab", try content("kaigi", [KeyPress(.tab)])),
+            ("correction", try content("kaigidi")), ("correction-selected", corrected),
+            ("conversion", try content("kikaiwo", [KeyPress(.space), KeyPress(.space)], past: false)),
+            ("typed-first", try content("mozc")), ("long", long),
+        ]
+        func draw(_ content: CandidateView.Content, _ look: NSAppearance.Name, _ name: String, scale: CGFloat = 1) throws {
+            let view = CandidateView()
+            let size = view.show(content)
+            view.setFrameSize(size)
+            try picture(view, size: NSSize(width: size.width * scale, height: size.height * scale), look: look, name: "panel-" + name)
+        }
         for (name, look) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
-            for (i, typed) in [keys("kaigi"), keys("arigatpu"), keys("kikaiwo") + [KeyPress(.space), KeyPress(.space)], keys("yorosikuonegai") + [KeyPress(.tab)]].enumerated() {
-                let view = CandidateView()
-                let content = try #require(CandidateWindow.content(panel(typed, past: samplePast()))).0
-                try picture(view, size: view.show(content), look: look, name: "panel-\(i)-\(name)")
+            for (state, content) in cases { try draw(content, look, "\(state)-\(name)") }
+            try draw(cases[1].1, look, "large-\(name)", scale: 1.5)
+            let accents: [(String, NSColor)] = [
+                ("purple", .systemPurple), ("pink", .systemPink), ("red", .systemRed), ("orange", .systemOrange),
+                ("yellow", .systemYellow), ("green", .systemGreen), ("graphite", .systemGray),
+            ]
+            for (accent, color) in accents {
+                Palette.ask = { (color, false) }
+                try draw(corrected, look, "accent-\(accent)-\(name)")
             }
+            Palette.ask = { (.controlAccentColor, true) }
+            try draw(corrected, look, "contrast-\(name)")
+            Palette.ask = system
         }
     }
 

@@ -100,8 +100,12 @@ final class FooterView: NSView {
             x -= Self.capGap + width
             let cap = NSBezierPath(
                 roundedRect: NSRect(x: x, y: middle - Self.cap.height / 2, width: width, height: Self.cap.height), xRadius: 4.5, yRadius: 4.5)
-            palette.line.setFill()
+            palette.cap.setFill()
             cap.fill()
+            if palette.increases {
+                palette.second.setStroke()
+                cap.stroke()
+            }
             key.draw(x: x + (width - key.width) / 2, baseline: TextLine.baseline(middle, Self.keyFont))
             x -= Self.gap
         }

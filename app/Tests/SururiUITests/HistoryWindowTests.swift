@@ -758,7 +758,21 @@ private final class Search {
                 try search.type("nantokakantoka")
                 await search.settle()
             }),
+            ("long", { search in
+                try search.type("kaigi")
+                await search.settle()
+                try search.commandDown()
+            }),
+            ("scrolled", { search in try search.commandDown() }),
+            ("failed", { search in
+                search.keys.state.withLock { $0.failsCreate = true }
+                try search.commandBackspace()
+                try search.enter()
+                await search.settle()
+            }),
         ]
+        let system = Palette.ask
+        defer { Palette.ask = system }
         for (look, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
             for (name, act) in cases {
                 let search = await Search((more + meetings + english).sorted { $0.time < $1.time })
@@ -766,7 +780,32 @@ private final class Search {
                 try await act(search)
                 search.window.view.layoutSubtreeIfNeeded()
                 try picture(search.window.view, size: HistoryView.size, look: appearance, name: "history-\(name)-\(look)")
+                if name == "results" {
+                    Palette.ask = { (.controlAccentColor, true) }
+                    try picture(search.window.view, size: HistoryView.size, look: appearance, name: "history-contrast-\(look)")
+                    Palette.ask = { (.systemGray, false) }
+                    try picture(search.window.view, size: HistoryView.size, look: appearance, name: "history-graphite-\(look)")
+                    Palette.ask = system
+                }
             }
+            let empty = await Search([])
+            await empty.open()
+            try picture(empty.window.view, size: HistoryView.size, look: appearance, name: "history-empty-\(look)")
+            let lost = await Search()
+            lost.keys.state.withLock { $0.isLost = true }
+            await lost.start()
+            await lost.open()
+            try picture(lost.window.view, size: HistoryView.size, look: appearance, name: "history-unreadable-\(look)")
+            // Only what has been committed since can be found.
+            let part = await Search()
+            part.keys.state.withLock { $0.failsKeys = true }
+            await part.start()
+            part.store.add(meetings.suffix(2).flatMap(\.rows))
+            await part.open()
+            try picture(part.window.view, size: HistoryView.size, look: appearance, name: "history-incomplete-\(look)")
+            let many = await Search(numbered(250))
+            await many.open()
+            try picture(many.window.view, size: HistoryView.size, look: appearance, name: "history-many-\(look)")
         }
     }
 }

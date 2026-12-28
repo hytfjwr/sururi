@@ -33,6 +33,9 @@ import Testing
     /// Dates, numbers, marks, finds and the sentences themselves, wherever they stand.
     @Test func everyTextCanBeReadOnEveryGround() {
         for (palette, name) in Self.palettes() {
+            let cap = Self.seen(palette.cap, on: palette.quiet)
+            let onCap = Contrast.worst(Contrast.mix(cap, Palette.parts(palette.second), palette.second.alphaComponent), [cap])
+            #expect(onCap >= (palette.increases ? 7 : 4.5), "the name of a key, \(name)")
             for ground in [palette.back, palette.quiet, palette.tint] {
                 for text in [palette.label, palette.second, palette.accent, palette.correction] {
                     let ratio = Contrast.worst(Self.seen(text, on: ground), [Palette.parts(ground)])

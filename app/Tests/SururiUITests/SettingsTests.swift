@@ -549,9 +549,9 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
 
             let sheet = DeletePeriodSheet(now: Date(timeIntervalSince1970: Double(now)), calendar: tokyo)
             sheet.loadViewIfNeeded()
-            try picture(sheet.view, size: sheet.view.fittingSize, look: look, name: "settings-period-\(name)")
+            try picture(sheet.view, size: sheet.view.fittingSize, look: look, name: "settings-period-\(name)", ground: .windowBackgroundColor)
             try choose(sheet.choice, "日付を選ぶ")
-            try picture(sheet.view, size: sheet.view.fittingSize, look: look, name: "settings-period-dates-\(name)")
+            try picture(sheet.view, size: sheet.view.fittingSize, look: look, name: "settings-period-dates-\(name)", ground: .windowBackgroundColor)
         }
 
         for id in fixture.keys.ids() { fixture.keys.remove(id) }

@@ -12,20 +12,22 @@ func samplePast() throws -> Past {
     return Past(main: .empty, recent: try HistoryIndex.empty.adding(rows))
 }
 
-/// Draws a view into build/ui/<name>.png.
+/// Draws a view into build/ui/<name>.png. `ground` is for a view that has none of its own.
 @MainActor
-func picture(_ view: NSView, size: NSSize, look: NSAppearance.Name, name: String) throws {
+func picture(_ view: NSView, size: NSSize, look: NSAppearance.Name, name: String, ground: NSColor? = nil) throws {
     let back = NSView(frame: NSRect(origin: .zero, size: NSSize(width: size.width + 40, height: size.height + 40)))
     back.appearance = NSAppearance(named: look)
     back.wantsLayer = true
+    let drawn = view.bounds.size
     view.frame = NSRect(x: 20, y: 20, width: size.width, height: size.height)
     // What is behind a window, so that its edge can be seen.
     let desk = NSBox(frame: back.bounds)
     desk.boxType = .custom
     desk.borderWidth = 0
-    desk.fillColor = look == .aqua ? NSColor(white: 0.86, alpha: 1) : NSColor(white: 0.05, alpha: 1)
+    desk.fillColor = ground ?? (look == .aqua ? NSColor(white: 0.86, alpha: 1) : NSColor(white: 0.05, alpha: 1))
     back.addSubview(desk)
     back.addSubview(view)
+    if drawn.width * 1.01 < size.width, drawn.width > 0 { view.setBoundsSize(drawn) }
     let image = try #require(NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: Int(back.bounds.width) * 2, pixelsHigh: Int(back.bounds.height) * 2, bitsPerSample: 8,
         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))

@@ -16,6 +16,8 @@ struct Palette {
     /// What stands beside the text: dates, numbers, marks.
     let second: NSColor
     let line: NSColor
+    /// The ground of the name of a key.
+    let cap: NSColor
     /// The band behind what is selected, its head at the edge of the window, and the accent colour as text.
     let tint: NSColor
     let head: NSColor
@@ -69,7 +71,9 @@ struct Palette {
             Contrast.worst(ink, [Contrast.mix(back, accent, share)]) >= goal * 1.3
         }
         let tint = Contrast.mix(back, accent, strength ?? 0.04)
-        let grounds = [back, quiet, tint]
+        let capShare = isDark ? 0.10 : 0.055
+        let grounds = [back, quiet, tint, Contrast.mix(quiet, ink, capShare)]
+        cap = Self.color(ink, capShare)
 
         self.back = Self.color(back)
         self.quiet = Self.color(quiet)
@@ -81,7 +85,9 @@ struct Palette {
         second = Self.color(ink, share ?? 1)
         line = Self.color(ink, increases ? 0.5 : isDark ? 0.13 : 0.10)
         head = Self.color(Contrast.reach(increases ? Contrast.enough : Contrast.shape, accent, toward: end, on: [back]))
-        self.accent = Self.color(Contrast.reach(goal, accent, toward: end, on: grounds))
+        // Graphite would make the finds fainter than the text around them.
+        let isGrey = accent.max() - accent.min() < 0.1
+        self.accent = isGrey ? label : Self.color(Contrast.reach(goal, accent, toward: end, on: grounds))
         self.correction = Self.color(Contrast.reach(goal, correction, toward: end, on: grounds))
         rim = increases ? Self.color(ink) : isDark ? Self.color(ink, 0.17) : nil
     }
