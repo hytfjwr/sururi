@@ -34,21 +34,21 @@
 <div class="hero" id="hero">
   <header>
     <h1>Type English and Japanese in one go.</h1>
-    <p class="lead">Sururi is a Japanese input method for the Mac. On this page the app's own conversion engine runs in your browser. <span data-for="keys" hidden>Type Japanese in Latin letters, with English in it.</span><span data-for="touch" hidden>Touch the drawing below, and type Japanese in Latin letters.</span></p>
+    <p class="lead">Sururi is a Japanese input method for the Mac. On this page the app's own conversion engine runs in your browser. <span data-for="keys">Type Japanese in Latin letters, with English in it.</span><span data-for="touch">Touch the drawing below, and type Japanese in Latin letters.</span></p>
   </header>
+  <p class="done" id="done" lang="ja"></p>
   <div class="surface">
     <!-- draw main -->
     <input id="input" type="text" inputmode="url" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type Japanese in Latin letters here" aria-describedby="how" hidden>
+    <p class="notice" id="notice" role="alert" hidden></p>
   </div>
   <div class="answer">
     <ol class="choices" id="choices" aria-label="Suggestions" lang="ja"></ol>
     <div class="status" id="status"><p>From the top: the keys that were typed, the kana they make, and the conversion.</p><noscript><p>To type here yourself, turn on JavaScript.</p></noscript></div>
-    <p class="notice" id="notice" role="alert" hidden></p>
-    <p class="done" id="done" lang="ja"></p>
     <p class="unseen" id="said" aria-live="polite" lang="ja"></p>
   </div>
-  <div class="trial" id="trial" hidden>
-    <div class="samples"><span>Type an example</span><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">kamiwokittekamiwooru</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">arigaotu</button></div>
+  <div class="trial">
+    <div class="samples"><span>Type an example</span><button type="button">konoenjinhaBlooddekaita</button><button type="button">kyouhaZoomdehanasimasyou</button><button type="button">PythonnosukuriputowoVSCodedekaku</button><button type="button">kaigi.pdfwotanaka@example.comniokuru</button><button type="button">kakakuha1,980enndesu</button><button type="button">12gatu31nitino23:59made</button><button type="button">kamiwokittekamiwooru</button><button type="button">hasiwowatattehasidetaberu</button><button type="button">atuihiniatuiotyawonomu</button><button type="button">arigaotu</button></div>
     <p class="legend" id="how"><span><kbd>Space</kbd> convert</span><span><kbd>↓</kbd> pick a suggestion</span><span><kbd>←</kbd> <kbd>→</kbd> other phrase</span><span><kbd>Enter</kbd> commit</span><span><kbd>Esc</kbd> cancel</span></p>
   </div>
 </div>

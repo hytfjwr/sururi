@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { open, Line } from '../../site/engine.js'
-import { draw, frameOf, SMALL, WIDE, PHONE } from '../../site/weave.js'
+import { draw, frameOf, heightOf, SMALL, WIDE, SHORT, PHONE } from '../../site/weave.js'
 import { drawings, plays } from './examples.mjs'
 
 const OUT = 'build/site'
@@ -73,6 +73,7 @@ const parts = {
   mark: inline(mark('mark-line'), 'mark', 'aria-hidden="true"').replace('<path ', '<path pathLength="1" '),
   'name-ja': inline(mark('name-ja'), 'name', 'role="img" aria-label="するり"'),
   'name-en': inline(mark('name-en'), 'name', 'role="img" aria-label="Sururi"'),
+  'wide-height': heightOf(WIDE), 'short-height': heightOf(SHORT), 'phone-height': heightOf(PHONE),
   'web-bytes': sizes.web, 'whole-bytes': sizes.whole,
   'web-size': `${(sizes.web / 1e6).toFixed(1)} MB`, 'whole-size': `${(sizes.whole / 1e6).toFixed(1)} MB`,
 }
