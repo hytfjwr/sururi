@@ -306,6 +306,7 @@ pub fn check(d: [u8]) -> bool {
         && section_len(d, S_BREAK_LEFT) >= ids
         && section_len(d, S_BREAK_BITS) >= bit_bytes(classes)
         && section_len(d, S_POS) >= ids * 8
+        && base.romaji.fits(d, section(d, S_ROMAJI), section_len(d, S_ROMAJI))
         && section_len(d, S_SPELL) >= base.spell.SIZE
         && base.tags.fits(section_len(d, S_LEFTS))
         && base.tags.fits(section_len(d, S_COUPLES))

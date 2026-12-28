@@ -18,6 +18,7 @@ pub const OUTPUT_MAX: u64 = 6
 pub const PENDING_MAX: u64 = 7
 pub const SPELL_MAX: u64 = 3
 pub const SPELL_BYTES: u64 = 4
+const SPELLINGS: u64 = base.kana.CODE_END - base.kana.KANA_FIRST.to_u64()
 
 /// What one key does: the next state and the codes that come out.
 @derive(Copy)
@@ -31,6 +32,13 @@ pub struct Step {
 @inline
 pub fn states(d: [u8], at: u64) -> u64 {
     std.bytes.load_u32_le(d, at).to_u64()
+}
+
+/// Whether a section of `len` bytes has room for its states and the spellings.
+pub fn fits(d: [u8], at: u64, len: u64) -> bool {
+    if len < STATES_AT { return false }
+    let n = states(d, at)
+    n > 0 && n <= STATES_MAX && len >= STATES_AT + n * (STATE_BYTES + KEYS * 8) + SPELLINGS * SPELL_BYTES
 }
 
 /// `key` must be printable ASCII.

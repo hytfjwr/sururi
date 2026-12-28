@@ -114,6 +114,14 @@ test "the usual keys of a character" {
     assert spelled(d, 0x3063) == ""
 }
 
+test "a section that is cut short, or has no states, does not fit" {
+    let d = automaton()?
+    assert base.romaji.fits(d, 0, d.len())
+    for len in [0u64, 4, 8, d.len() - 1] { assert !base.romaji.fits(d, 0, len) }
+    d[0] = 0
+    assert !base.romaji.fits(d, 0, d.len())
+}
+
 test "rules that cannot be laid out are refused" {
     assert (try parse_rules("a\t字\n")).is_err()
     assert (try section(parse_rules("a\tあ\na\tい\n")?)).is_err()
