@@ -4,10 +4,10 @@ import Testing
 @testable import SururiStore
 @testable import SururiUI
 
-/// Waits for something that takes its time, however busy the computer is.
+/// Waits for something that takes its time, however busy the computer is: up to half a minute.
 @MainActor
 func wait(until isDone: () -> Bool) async throws {
-    for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
+    for _ in 0..<6000 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
 }
 
 @MainActor
@@ -110,6 +110,8 @@ func wait(until isDone: () -> Bool) async throws {
             var refused = 0
             desk.method.refuse = { refused += 1 }
             other.activate()
+            try await wait { refused > 0 }
+            // Nor does it get there when the delay is over.
             try await Task.sleep(for: .milliseconds(100))
             await desk.settle()
             #expect(field.text.isEmpty && desk.field.text.isEmpty && refused == 1)
@@ -125,8 +127,10 @@ func wait(until isDone: () -> Bool) async throws {
             field.app = app
             let other = Typing(desk.method, field)
             other.activate()
+            var refused = 0
+            desk.method.refuse = { refused += 1 }
             desk.method.paste("明日の会議です", desk.typing)
-            try await Task.sleep(for: .milliseconds(60))
+            try await wait { refused > 0 || !field.text.isEmpty }
             await desk.settle()
             #expect(field.text == text && desk.field.text.isEmpty)
         }

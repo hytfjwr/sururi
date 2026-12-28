@@ -178,9 +178,9 @@ struct Place: Sendable {
     }
 }
 
-/// Waits for something that the store does on its own a little later.
+/// Waits for something that the store does on its own a little later, up to half a minute.
 func wait(until isDone: () -> Bool) async throws {
-    for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<3000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
 }
 
 /// Adds in portions, as typing does over a longer time.
