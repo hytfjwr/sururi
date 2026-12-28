@@ -75,6 +75,12 @@ public final class Preferences {
         set { set(newValue, Key.days) }
     }
 
+    /// The two above, as the store takes them.
+    public var limits: HistoryStore.Limits {
+        HistoryStore.Limits(
+            count: historyCount > 0 ? historyCount : nil, seconds: historyDays > 0 ? historyDays * 86400 : nil)
+    }
+
     /// The bundle identifiers of the apps in which nothing is recorded.
     public var excludedApps: [String] {
         get { defaults.stringArray(forKey: Key.excluded) ?? [] }

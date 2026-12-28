@@ -1,0 +1,92 @@
+import Foundation
+import SururiStore
+
+/// One value that a pop-up offers.
+struct LimitChoice: Equatable {
+    var title: String
+    var value: Int
+}
+
+/// What the history tab says and decides, apart from its views.
+enum HistoryRules {
+    private static let counts: [LimitChoice] = [
+        .init(title: "無制限", value: 0), .init(title: "1 万件", value: 10_000), .init(title: "10 万件", value: 100_000),
+        .init(title: "50 万件", value: 500_000), .init(title: "100 万件", value: 1_000_000),
+    ]
+
+    private static let days: [LimitChoice] = [
+        .init(title: "無期限", value: 0), .init(title: "1 か月", value: 30), .init(title: "3 か月", value: 90),
+        .init(title: "6 か月", value: 180), .init(title: "1 年", value: 365), .init(title: "3 年", value: 1095),
+    ]
+
+    /// The limits to choose from. A stored value that is not among them is one more.
+    static func countChoices(_ stored: Int) -> [LimitChoice] {
+        counts.contains { $0.value == stored } ? counts : counts + [.init(title: "\(grouped(stored)) 件", value: stored)]
+    }
+
+    static func dayChoices(_ stored: Int) -> [LimitChoice] {
+        days.contains { $0.value == stored } ? days : days + [.init(title: "\(grouped(stored)) 日", value: stored)]
+    }
+
+    private static func grouped(_ number: Int) -> String {
+        number.formatted(.number.locale(Locale(identifier: "ja_JP")))
+    }
+
+    static func amount(count: Int, size: Int, loading: Bool) -> String {
+        if loading { return "読み込み中" }
+        let megabytes = size < 50_000 ? "0.1 MB 未満" : String(format: "%.1f MB", Double(size) / 1e6)
+        return "\(grouped(count)) 件 / \(megabytes)"
+    }
+
+    /// What is wrong with the history, or nil.
+    static func trouble(_ state: HistoryStore.State, damaged: Int) -> String? {
+        switch state {
+        case .unreadable:
+            "鍵かファイルが足りず、履歴を読めません。ファイルはそのまま残してあります。「すべて…」で消すと、新しく記録を始められます。"
+        case .failed:
+            "履歴を読み書きできませんでした。ディスクの空きを確かめてから、するりを開き直してください。"
+        case .loading, .ready:
+            damaged > 0 ? "読めない部分が \(grouped(damaged)) か所あります。" : nil
+        }
+    }
+
+    /// Whether keeping at most `limit` records deletes some of `records`. 0 keeps all.
+    static func deletes(keeping limit: Int, of records: Int) -> Bool {
+        limit > 0 && records > limit
+    }
+
+    /// Whether keeping records for `days` deletes the oldest one. 0 keeps all.
+    static func deletes(keepingDays days: Int, oldest: UInt32?, now: Date) -> Bool {
+        guard days > 0, let oldest else { return false }
+        return Int(oldest) < Int(now.timeIntervalSince1970) - days * 86400
+    }
+}
+
+/// A period of the history to delete.
+enum DeletePeriod: Equatable {
+    case lastHour, today, lastWeek, lastMonth
+    /// Whole days, both included.
+    case days(from: Date, through: Date)
+
+    /// Seconds since 1970, both ends included, or nil if the period ends before it starts.
+    func seconds(now: Date, calendar: Calendar) -> ClosedRange<UInt32>? {
+        func second(_ date: Date) -> UInt32 { UInt32(clamping: Int(date.timeIntervalSince1970.rounded(.down))) }
+        func ago(_ unit: Calendar.Component, _ count: Int) -> Date {
+            calendar.date(byAdding: unit, value: -count, to: now) ?? now
+        }
+        let start: Date
+        var end = second(now)
+        switch self {
+        case .lastHour: start = ago(.hour, 1)
+        case .today: start = calendar.startOfDay(for: now)
+        case .lastWeek: start = ago(.day, 7)
+        case .lastMonth: start = ago(.day, 30)
+        case .days(let from, let through):
+            start = calendar.startOfDay(for: from)
+            let last = calendar.startOfDay(for: through)
+            guard start <= last, let next = calendar.date(byAdding: .day, value: 1, to: last) else { return nil }
+            end = second(calendar.startOfDay(for: next)) - 1
+        }
+        return second(start)...max(second(start), end)
+    }
+}
