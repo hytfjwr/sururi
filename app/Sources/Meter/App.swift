@@ -9,9 +9,9 @@ private final class Field: TextClient {
     private(set) var characters = 0
     func insert(_ text: String) { characters += text.count }
     func mark(_ marked: Marked) {}
-    func rect(at index: Int) -> NSRect? {
+    func place(at index: Int) -> TextPlace? {
         let screen = NSScreen.main?.frame ?? .zero
-        return NSRect(x: screen.midX + 15 * Double(index % 20), y: screen.midY, width: 1, height: 18)
+        return TextPlace(NSRect(x: screen.midX + 15 * Double(index % 20), y: screen.midY, width: 1, height: 18))
     }
     var level: Int { 0 }
     var app: String? { "com.example.editor" }

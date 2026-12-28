@@ -16,8 +16,16 @@ public final class CandidateWindow {
     private let view = CandidateView()
     /// The number of the choice in the first row.
     private var first = 0
-    /// Whether the window is above the text. It stays there until it closes.
-    private var isAbove: Bool?
+    /// Where the window is, seen from the text. It stays there until it closes.
+    private var side: Side?
+
+    enum Side {
+        case below, above
+        /// Beside a vertical line.
+        case left, right
+
+        var isVertical: Bool { self == .left || self == .right }
+    }
 
     public init() {
         panel = NSPanel(
@@ -48,15 +56,18 @@ public final class CandidateWindow {
 
     /// Shows the choices next to `anchor`, the place of the text on the screen, or closes the window
     /// if there are none. `level` is the level of the window with the text.
-    public func show(_ choices: Panel, at anchor: NSRect, level: Int) {
+    public func show(_ choices: Panel, at place: TextPlace, level: Int) {
         guard let (content, first) = Self.content(choices) else { return hide() }
+        let anchor = place.rect
         self.first = first
         let size = view.show(content)
         let screen = Self.index(of: anchor, among: NSScreen.screens.map(\.frame)).map { NSScreen.screens[$0] }
         let visible = (screen ?? .main)?.visibleFrame ?? anchor
-        let above = isAbove ?? Self.isAbove(anchor, visible)
-        isAbove = above
-        let frame = Self.frame(size, anchor, visible, above: above)
+        // An app that says only later where its text is may say then that it is vertical.
+        let kept = side.flatMap { $0.isVertical == place.isVertical ? $0 : nil }
+        let side = kept ?? Self.side(place, visible)
+        self.side = side
+        let frame = Self.frame(size, anchor, visible, side)
         if panel.frame != frame {
             panel.setFrame(frame, display: false)
             panel.invalidateShadow()
@@ -69,7 +80,7 @@ public final class CandidateWindow {
     func display() { panel.displayIfNeeded() }
 
     public func hide() {
-        isAbove = nil
+        side = nil
         if panel.isVisible { panel.orderOut(nil) }
     }
 
@@ -103,11 +114,16 @@ public final class CandidateWindow {
         return (content, first)
     }
 
-    /// Above the text only if a full page does not fit below, so that the window does not jump when
-    /// it grows.
-    static func isAbove(_ anchor: NSRect, _ visible: NSRect) -> Bool {
+    /// Where the next lines come, below or on the left, and on the other side only if the largest window
+    /// does not fit there, so that it does not jump when it grows.
+    static func side(_ place: TextPlace, _ visible: NSRect) -> Side {
+        let anchor = place.rect
+        if place.isVertical {
+            let left = anchor.minX - gap - visible.minX
+            return left < CandidateView.Metrics.maxWidth && visible.maxX - anchor.maxX > left ? .right : .left
+        }
         let below = anchor.minY - gap - visible.minY
-        return below < CandidateView.Metrics.page && visible.maxY - anchor.maxY > below
+        return below < CandidateView.Metrics.page && visible.maxY - anchor.maxY > below ? .above : .below
     }
 
     /// The screen that the text is on. A place at the edge of one touches the next one too.
@@ -116,12 +132,21 @@ public final class CandidateWindow {
             ?? screens.firstIndex { $0.intersects(anchor.insetBy(dx: -1, dy: -1)) }
     }
 
-    /// The texts start right under the text that they are for.
-    static func frame(_ size: NSSize, _ anchor: NSRect, _ visible: NSRect, above: Bool) -> NSRect {
-        let x = min(max(anchor.minX - CandidateView.Metrics.text, visible.minX), visible.maxX - size.width)
+    /// The texts start right under the text that they are for, or beside its first character.
+    static func frame(_ size: NSSize, _ anchor: NSRect, _ visible: NSRect, _ side: Side) -> NSRect {
+        let x: CGFloat
+        let y: CGFloat
         // The text may have come close to the edge since the side was chosen.
-        let y = above
-            ? min(anchor.maxY + gap, visible.maxY - size.height) : max(anchor.minY - gap - size.height, visible.minY)
+        switch side {
+        case .below, .above:
+            x = min(max(anchor.minX - CandidateView.Metrics.text, visible.minX), visible.maxX - size.width)
+            y = side == .above
+                ? min(anchor.maxY + gap, visible.maxY - size.height) : max(anchor.minY - gap - size.height, visible.minY)
+        case .left, .right:
+            x = side == .right
+                ? min(anchor.maxX + gap, visible.maxX - size.width) : max(anchor.minX - gap - size.width, visible.minX)
+            y = max(min(anchor.maxY, visible.maxY) - size.height, visible.minY)
+        }
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 

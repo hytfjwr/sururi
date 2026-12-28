@@ -19,19 +19,20 @@ final class InputClient: TextClient {
             marked.attributed, selectionRange: NSRange(location: marked.cursor, length: 0), replacementRange: Self.atCursor)
     }
 
-    func rect(at index: Int) -> NSRect? {
+    func place(at index: Int) -> TextPlace? {
         var rect = NSRect.zero
-        _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
-        if !Self.isOnScreen(rect) {
+        let attributes = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
+        var place = TextPlace(rect, orientation: attributes?[IMKTextOrientationName])
+        if !Self.isOnScreen(place) {
             let marked = client.markedRange()
             guard marked.location != NSNotFound else { return nil }
-            rect = client.firstRect(forCharacterRange: NSRange(location: marked.location + index, length: 1), actualRange: nil)
+            place.rect = client.firstRect(forCharacterRange: NSRange(location: marked.location + index, length: 1), actualRange: nil)
         }
-        return Self.isOnScreen(rect) ? rect : nil
+        return Self.isOnScreen(place) ? place : nil
     }
 
-    private static func isOnScreen(_ rect: NSRect) -> Bool {
-        rect.height > 0 && NSScreen.screens.contains { $0.frame.insetBy(dx: -2, dy: -2).contains(rect.origin) }
+    private static func isOnScreen(_ place: TextPlace) -> Bool {
+        place.isKnown && NSScreen.screens.contains { $0.frame.insetBy(dx: -2, dy: -2).contains(place.rect.origin) }
     }
 
     var level: Int { Int(client.windowLevel()) }

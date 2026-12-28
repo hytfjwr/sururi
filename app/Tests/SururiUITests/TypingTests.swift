@@ -21,6 +21,7 @@ final class FakeField: TextClient {
     var level = 3
     /// The rectangles of the characters. The app says nothing about those that are missing.
     var rects: [Int: NSRect] = [:]
+    var isVertical = false
     var asked: [Int] = []
     /// What else the app does while it takes a text or is asked for a place.
     var onInsert: () -> Void = {}
@@ -38,10 +39,10 @@ final class FakeField: TextClient {
         self.marked = marked
     }
 
-    func rect(at index: Int) -> NSRect? {
+    func place(at index: Int) -> TextPlace? {
         asked.append(index)
         onRect()
-        return rects[index]
+        return rects[index].map { TextPlace($0, isVertical: isVertical) }
     }
 
     func select(_ mode: InputMode) { calls.append(.select(mode)) }
@@ -50,11 +51,11 @@ final class FakeField: TextClient {
 @MainActor
 final class FakeChoices: ChoiceWindow {
     var onPick: (Int) -> Void = { _ in }
-    var shown: [(panel: Panel, anchor: NSRect, level: Int)] = []
+    var shown: [(panel: Panel, anchor: NSRect, isVertical: Bool, level: Int)] = []
     var isOpen = false
 
-    func show(_ choices: Panel, at anchor: NSRect, level: Int) {
-        shown.append((choices, anchor, level))
+    func show(_ choices: Panel, at anchor: TextPlace, level: Int) {
+        shown.append((choices, anchor.rect, anchor.isVertical, level))
         isOpen = true
     }
 
@@ -608,6 +609,21 @@ final class Desk {
         try desk.type("nonama")
         await desk.settle()
         #expect(desk.choices.shown.last?.anchor == NSRect(x: 700, y: 480, width: 0, height: 38))
+    }
+
+    /// Vertical lines go on to the left.
+    @Test func theWindowDoesNotCoverTheNextVerticalLine() async throws {
+        let desk = Desk()
+        desk.field.isVertical = true
+        for i in 0..<4 { desk.field.rects[i] = NSRect(x: 700, y: 60 - 15 * Double(i), width: 18, height: 1) }
+        for i in 4..<20 { desk.field.rects[i] = NSRect(x: 676, y: 600 - 15 * Double(i - 4), width: 18, height: 1) }
+        try desk.type("kaigi")
+        await desk.settle()
+        #expect(desk.choices.shown.last?.anchor == NSRect(x: 700, y: 60, width: 18, height: 1))
+        #expect(desk.choices.shown.last?.isVertical == true)
+        try desk.type("situwoyoyaku")
+        await desk.settle()
+        #expect(desk.choices.shown.last?.anchor == NSRect(x: 676, y: 60, width: 42, height: 1))
     }
 
     @Test func anAppThatDoesNotTellWhereItsTextIs() async throws {

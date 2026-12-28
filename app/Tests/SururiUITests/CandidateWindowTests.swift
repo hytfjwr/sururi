@@ -47,17 +47,59 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
         let size = NSSize(width: 200, height: 100)
         let anchor = NSRect(x: 300, y: 500, width: 1, height: 20)
-        #expect(CandidateWindow.frame(size, anchor, screen, above: false) == NSRect(x: 272, y: 396, width: 200, height: 100))
+        #expect(CandidateWindow.frame(size, anchor, screen, .below) == NSRect(x: 272, y: 396, width: 200, height: 100))
         // At the edges of the screen.
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 650, dy: 0), screen, above: false).maxX == 1000)
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: -290, dy: 0), screen, above: false).minX == 0)
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 650, dy: 0), screen, .below).maxX == 1000)
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: -290, dy: 0), screen, .below).minX == 0)
         // A text that has come close to the edge since the window opened.
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: -450), screen, above: false).minY == 0)
-        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: screen.height - 530), screen, above: true).maxY == screen.maxY)
-        #expect(!CandidateWindow.isAbove(anchor, screen))
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: -450), screen, .below).minY == 0)
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: screen.height - 530), screen, .above).maxY == screen.maxY)
+        #expect(CandidateWindow.side(TextPlace(anchor), screen) == .below)
         let low = anchor.offsetBy(dx: 0, dy: -400)
-        #expect(CandidateWindow.isAbove(low, screen))
-        #expect(CandidateWindow.frame(size, low, screen, above: true).minY == 124)
+        #expect(CandidateWindow.side(TextPlace(low), screen) == .above)
+        #expect(CandidateWindow.frame(size, low, screen, .above).minY == 124)
+    }
+
+    /// The next lines come on the left, so that is where the window is.
+    @Test func besideAVerticalLine() {
+        let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = NSSize(width: 200, height: 100)
+        let anchor = NSRect(x: 700, y: 500, width: 20, height: 1)
+        func side(_ x: CGFloat) -> CandidateWindow.Side {
+            CandidateWindow.side(TextPlace(NSRect(x: x, y: 500, width: 20, height: 1), isVertical: true), screen)
+        }
+        #expect(side(700) == .left && side(960) == .left && side(484) == .left)
+        // The widest window would not fit on the left, and there is more room on the right.
+        #expect(side(483) == .right && side(0) == .right)
+        let left = CandidateWindow.frame(size, anchor, screen, .left)
+        #expect(left == NSRect(x: 496, y: 401, width: 200, height: 100))
+        let right = CandidateWindow.frame(size, anchor, screen, .right)
+        #expect(right == NSRect(x: 724, y: 401, width: 200, height: 100))
+        // At the foot of the line and at its head, as the menu bar cuts it.
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: -480), screen, .left).minY == 0)
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: 320), screen, .left).maxY == 800)
+    }
+
+    /// Wherever the line is, no window of any size covers it.
+    @Test func aVerticalLineIsNeverCovered() {
+        let screen = NSRect(x: 0, y: 0, width: 1280, height: 800)
+        for x in stride(from: CGFloat(0), through: 1256, by: 8) {
+            for y in stride(from: CGFloat(0), through: 799, by: 47) {
+                let place = TextPlace(NSRect(x: x, y: y, width: 24, height: 1), isVertical: true)
+                let side = CandidateWindow.side(place, screen)
+                for size in [NSSize(width: 150, height: 33), NSSize(width: 480, height: CandidateView.Metrics.page)] {
+                    let frame = CandidateWindow.frame(size, place.rect, screen, side)
+                    #expect(screen.contains(frame) && (frame.maxX < x || frame.minX > x + 24))
+                }
+            }
+        }
+    }
+
+    @Test func theOrientationThatTheSystemTells() {
+        let wide = NSRect(x: 10, y: 10, width: 20, height: 0)
+        #expect(TextPlace(wide, orientation: NSNumber(value: 0)).isVertical)
+        #expect(!TextPlace(wide, orientation: NSNumber(value: 1)).isVertical && !TextPlace(wide, orientation: nil).isVertical)
+        #expect(TextPlace(wide, isVertical: true).isKnown && !TextPlace(wide).isKnown && !TextPlace(.zero, isVertical: true).isKnown)
     }
 
     /// Draws the window's content into build/ui, to be looked at.
@@ -86,7 +128,7 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         }
         let glance = panel(keys("kaigi"))
         func show(_ i: Int, _ choices: Panel, _ x: Int = 300) {
-            window.show(choices, at: NSRect(x: x, y: 600, width: 1, height: 20), level: 0)
+            window.show(choices, at: TextPlace(NSRect(x: x, y: 600, width: 1, height: 20)), level: 0)
             window.display()
         }
         measure("candidate window, same size") { show($0, choices) }

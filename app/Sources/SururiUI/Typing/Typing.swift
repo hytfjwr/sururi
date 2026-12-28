@@ -6,7 +6,7 @@ import SururiStore
 @MainActor
 protocol ChoiceWindow: AnyObject {
     var onPick: (Int) -> Void { get set }
-    func show(_ choices: Panel, at anchor: NSRect, level: Int)
+    func show(_ choices: Panel, at anchor: TextPlace, level: Int)
     func hide()
 }
 
@@ -40,7 +40,7 @@ public final class Typing {
     private struct Place {
         /// The character that the window is at, and where that is.
         var index: Int
-        var rect: NSRect
+        var text: TextPlace
         var level: Int
     }
 
@@ -205,7 +205,7 @@ public final class Typing {
         guard turn == turns else { return }
         guard choicesAreCurrent else { return hide() }
         method.choices.onPick = { [weak self] in self?.pick($0) }
-        method.choices.show(panel, at: place.rect, level: place.level)
+        method.choices.show(panel, at: place.text, level: place.level)
         isOpen = true
     }
 
@@ -228,24 +228,22 @@ public final class Typing {
     /// kept, because some apps give another answer while the text changes.
     private func findPlace(_ panel: Panel) -> Place {
         let index = marked.focus
-        var place = place ?? Place(index: -1, rect: Self.somewhere, level: client.level)
-        if place.index != index, let rect = client.rect(at: index) {
+        var place = place ?? Place(index: -1, text: Self.somewhere, level: client.level)
+        if place.index != index, let text = client.place(at: index) {
             place.index = index
-            place.rect = rect
+            place.text = text
         }
-        if case .suggestions = panel, let last = client.rect(at: max(0, marked.length - 1)),
-           last.maxY <= place.rect.minY + 1, last.maxY > place.rect.minY - last.height * 4
-        {
-            // The text goes on in another line. The window must not cover it.
-            place.rect = NSRect(x: place.rect.minX, y: last.minY, width: 0, height: place.rect.maxY - last.minY)
+        if case .suggestions = panel, let last = client.place(at: max(0, marked.length - 1)) {
+            // The text may go on in another line. The window must not cover it.
+            place.text.stretch(to: last)
         }
         self.place = place
         return place
     }
 
     /// For apps that do not tell where their text is.
-    private static var somewhere: NSRect {
+    private static var somewhere: TextPlace {
         let visible = NSScreen.main?.visibleFrame ?? .zero
-        return NSRect(x: visible.midX, y: visible.minY + visible.height / 4, width: 0, height: 0)
+        return TextPlace(NSRect(x: visible.midX, y: visible.minY + visible.height / 4, width: 0, height: 0))
     }
 }
