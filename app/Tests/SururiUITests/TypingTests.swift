@@ -22,11 +22,15 @@ final class FakeField: TextClient {
     /// The rectangles of the characters. The app says nothing about those that are missing.
     var rects: [Int: NSRect] = [:]
     var asked: [Int] = []
+    /// What else the app does while it takes a text or is asked for a place.
+    var onInsert: () -> Void = {}
+    var onRect: () -> Void = {}
 
     func insert(_ text: String) {
         calls.append(.insert(text))
         self.text += text
         marked = Marked()
+        onInsert()
     }
 
     func mark(_ marked: Marked) {
@@ -36,6 +40,7 @@ final class FakeField: TextClient {
 
     func rect(at index: Int) -> NSRect? {
         asked.append(index)
+        onRect()
         return rects[index]
     }
 
@@ -79,24 +84,26 @@ final class MemoryKeys: KeyKeeper {
 @MainActor
 final class Desk {
     let folder = FileManager.default.temporaryDirectory.appending(path: "sururi-ui-\(UUID().uuidString)", directoryHint: .isDirectory)
-    let suite = "sururi-ui-\(UUID().uuidString)"
     let choices = FakeChoices()
     let field = FakeField()
     let preferences: Preferences
     let store: HistoryStore
     var isSecure = false
+    var front: String? = "com.example.editor"
     private(set) lazy var method = InputMethod(
-        dictionary, store, preferences, choices: choices, isSecure: { [unowned self] in isSecure })
+        dictionary, store, preferences, choices: choices, isSecure: { [unowned self] in isSecure },
+        front: { [unowned self] in front })
     private(set) lazy var typing = Typing(method, field)
 
     init() {
-        preferences = Preferences(UserDefaults(suiteName: suite)!)
-        store = HistoryStore(directory: folder, keys: MemoryKeys(), seed: [], now: { 1_800_000_000 })
+        // A path as the name keeps the file in the folder that is removed.
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        preferences = Preferences(UserDefaults(suiteName: folder.appending(path: "defaults").path)!)
+        store = HistoryStore(directory: folder.appending(path: "history"), keys: MemoryKeys(), seed: [], now: { 1_800_000_000 })
         store.start()
     }
 
     isolated deinit {
-        UserDefaults.standard.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -473,5 +480,91 @@ final class Desk {
         }
         #expect(clauses == Array(0..<marked.segments.count) && marked.segments.count > 2)
         #expect(styles.first == NSUnderlineStyle.thick.rawValue && styles.dropFirst().allSatisfy { $0 == NSUnderlineStyle.single.rawValue })
+    }
+
+    /// The panel for saving is an app of its own, but what is typed there is the business of the one
+    /// in front.
+    @Test func aPanelOfAnAppThatIsLeftOut() async throws {
+        let desk = Desk()
+        desk.preferences.excludedApps = ["com.example.secrets"]
+        desk.field.app = "com.example.panels"
+        desk.front = "com.example.secrets"
+        try desk.type("kaigi")
+        try desk.enter()
+        await desk.store.flush()
+        #expect(desk.store.count == 0 && desk.typing.obstacle == .excluded)
+        for front in ["com.example.editor", nil] {
+            desk.front = front
+            #expect(desk.typing.obstacle == nil)
+        }
+        try desk.type("kaigi")
+        try desk.enter()
+        await desk.store.flush()
+        #expect(desk.store.count == 1)
+    }
+
+    /// While a slow app is asked for the place, the person goes to another one.
+    @Test func theTextEndsWhileTheAppIsAskedForThePlace() async throws {
+        let desk = Desk()
+        desk.typing.activate()
+        try desk.type("kai")
+        desk.field.onRect = { [unowned desk] in
+            desk.field.onRect = {}
+            desk.typing.deactivate()
+        }
+        await desk.settle()
+        #expect(desk.field.text == "かい" && !desk.choices.isOpen && desk.choices.shown.isEmpty)
+        // The next text begins as always.
+        desk.typing.activate()
+        try desk.type("kai")
+        await desk.settle()
+        #expect(desk.choices.isOpen)
+    }
+
+    /// Only the choices for what is there now are shown.
+    @Test func aKeyComesWhileTheAppIsAskedForThePlace() async throws {
+        let desk = Desk()
+        try desk.type("kai")
+        desk.field.onRect = { [unowned desk] in
+            desk.field.onRect = {}
+            _ = try? desk.type("gi")
+        }
+        await desk.settle()
+        #expect(desk.choices.isOpen && desk.choices.shown.count == 1 && desk.choices.texts.contains("会議"))
+    }
+
+    @Test func aPlaceThatTheAppTellsLate() async throws {
+        let desk = Desk()
+        try desk.type("kai")
+        await desk.settle()
+        let somewhere = try #require(desk.choices.shown.last?.anchor)
+        #expect(somewhere.width == 0)
+        desk.field.rects[0] = NSRect(x: 100, y: 500, width: 1, height: 18)
+        try desk.type("gi")
+        await desk.settle()
+        #expect(desk.choices.shown.last?.anchor == NSRect(x: 100, y: 500, width: 1, height: 18))
+    }
+
+    /// The app moves the focus while it takes the finished text, before the letter that ended it is
+    /// in the field.
+    @Test func theFocusMovesWhileATextIsTaken() async throws {
+        let desk = Desk()
+        desk.typing.activate()
+        try desk.type("kaigi ")
+        desk.field.onInsert = { [unowned desk] in
+            desk.field.onInsert = {}
+            desk.typing.deactivate()
+        }
+        try desk.type("k")
+        await desk.settle()
+        #expect(desk.field.marked.isEmpty && desk.field.text.hasPrefix("会議") && !desk.choices.isOpen)
+        #expect(desk.field.calls.last == .insert(String(desk.field.text.dropFirst(2))))
+        await desk.store.flush()
+        #expect(desk.store.count >= 1)
+        // Nothing of it is left for the next text.
+        desk.typing.activate()
+        try desk.type("asita ")
+        try desk.enter()
+        #expect(desk.field.text.hasSuffix("明日"))
     }
 }

@@ -49,6 +49,9 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         // At the edges of the screen.
         #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 650, dy: 0), screen, above: false).maxX == 1000)
         #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: -290, dy: 0), screen, above: false).minX == 0)
+        // A text that has come close to the edge since the window opened.
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: -450), screen, above: false).minY == 0)
+        #expect(CandidateWindow.frame(size, anchor.offsetBy(dx: 0, dy: screen.height - 530), screen, above: true).maxY == screen.maxY)
         #expect(!CandidateWindow.isAbove(anchor, screen))
         let low = anchor.offsetBy(dx: 0, dy: -400)
         #expect(CandidateWindow.isAbove(low, screen))
@@ -89,5 +92,15 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         measure("candidate window, other place") { show($0, choices, 300 + $0) }
         measure("candidate window, opening") { window.hide(); show($0, choices) }
         window.hide()
+    }
+
+    @Test func theScreenOfTheText() {
+        let screens = [NSRect(x: 0, y: 0, width: 1000, height: 800), NSRect(x: 1000, y: 0, width: 1000, height: 800)]
+        func index(_ x: CGFloat, _ y: CGFloat = 400) -> Int? {
+            CandidateWindow.index(of: NSRect(x: x, y: y, width: 1, height: 20), among: screens)
+        }
+        #expect(index(500) == 0 && index(999) == 0 && index(1000) == 1 && index(1500) == 1)
+        // Just outside, as some apps say at the end of a line.
+        #expect(index(2000) == 1 && index(3000) == nil && index(500, 800) == 0)
     }
 }

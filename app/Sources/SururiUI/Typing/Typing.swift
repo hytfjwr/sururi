@@ -31,6 +31,9 @@ public final class Typing {
     private var place: Place?
     /// Whether the field has the focus.
     private(set) var isActive = false
+    /// Counts what has been handed to the field. An app may move the focus while it takes something,
+    /// and then the next call comes before the one before it is over.
+    private var turns = 0
 
     private struct Place {
         /// The character that the window is at, and where that is.
@@ -73,6 +76,7 @@ public final class Typing {
         commit()
         hide()
         isActive = false
+        method.deactivated(self)
     }
 
     /// Commits what is shown.
@@ -106,13 +110,26 @@ public final class Typing {
     /// Why nothing that is typed here is recorded, apart from the switch in the menu.
     var obstacle: Obstacle? {
         if method.isSecure() { return .password }
-        if app == nil { app = client.app }
-        // One that does not say which it is may be one of them.
-        guard let app, !method.preferences.excludedApps.contains(app) else { return .excluded }
-        return nil
+        findApp()
+        // One that does not say which it is may be one that is left out.
+        guard let app else { return .unknown }
+        // The panels for opening and saving belong to an app of their own. What is typed there counts
+        // for the one in front too.
+        let isExcluded = [app, method.front()].contains { $0.map(method.preferences.excludedApps.contains) == true }
+        return isExcluded ? .excluded : nil
     }
 
-    enum Obstacle { case password, excluded }
+    enum Obstacle { case password, excluded, unknown }
+
+    private func findApp() {
+        if app == nil { app = client.app }
+    }
+
+    func isOfSameApp(as other: Typing) -> Bool {
+        findApp()
+        other.findApp()
+        return app != nil && app == other.app
+    }
 
     /// Puts text into the field that was not typed.
     func insert(_ text: String) {
@@ -140,8 +157,12 @@ public final class Typing {
     }
 
     private func take(_ reply: Reply) {
+        turns += 1
+        let turn = turns
+        if !reply.rows.isEmpty { method.store.add(reply.rows) }
         if !reply.commit.isEmpty {
             client.insert(reply.commit)
+            guard turn == turns else { return }
             marked = Marked()
             // The key may have begun the next text.
             session.records = true
@@ -150,8 +171,8 @@ public final class Typing {
         if reply.marked != marked {
             marked = reply.marked
             client.mark(marked)
+            guard turn == turns else { return }
         }
-        if !reply.rows.isEmpty { method.store.add(reply.rows) }
         // There is one of this for every field, and an index that has been replaced is to go.
         if marked.isEmpty { session.past = .none }
         if let mode = reply.mode { client.select(mode) }
@@ -175,6 +196,9 @@ public final class Typing {
         waiting = nil
         if case .hidden = panel { return hide() }
         let place = findPlace(panel)
+        // Other calls come in while the app is asked. The text may have ended, or gone on.
+        if marked.isEmpty { self.place = nil }
+        guard !marked.isEmpty, waiting == nil else { return }
         method.choices.onPick = { [weak self] in self?.pick($0) }
         method.choices.show(panel, at: place.rect, level: place.level)
         isOpen = true
@@ -187,14 +211,14 @@ public final class Typing {
         take(session.pick(index))
     }
 
-    /// The place of the text that the choices are for. It is asked for once and kept, because some
-    /// apps give another answer while the text changes.
+    /// The place of the text that the choices are for. It is asked for until the app tells it, and then
+    /// kept, because some apps give another answer while the text changes.
     private func findPlace(_ panel: Panel) -> Place {
         let index = marked.focus
         var place = place ?? Place(index: -1, rect: Self.somewhere, level: client.level)
-        if place.index != index {
+        if place.index != index, let rect = client.rect(at: index) {
             place.index = index
-            if let rect = client.rect(at: index) { place.rect = rect }
+            place.rect = rect
         }
         if case .suggestions = panel, let last = client.rect(at: max(0, marked.length - 1)),
            last.maxY <= place.rect.minY + 1, last.maxY > place.rect.minY - last.height * 4

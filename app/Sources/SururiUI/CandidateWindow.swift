@@ -52,8 +52,8 @@ public final class CandidateWindow {
         guard let (content, first) = Self.content(choices) else { return hide() }
         self.first = first
         let size = view.show(content)
-        let screen = NSScreen.screens.first { $0.frame.intersects(anchor.insetBy(dx: -1, dy: -1)) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? anchor
+        let screen = Self.index(of: anchor, among: NSScreen.screens.map(\.frame)).map { NSScreen.screens[$0] }
+        let visible = (screen ?? .main)?.visibleFrame ?? anchor
         let above = isAbove ?? Self.isAbove(anchor, visible)
         isAbove = above
         let frame = Self.frame(size, anchor, visible, above: above)
@@ -109,10 +109,18 @@ public final class CandidateWindow {
         return below < CandidateView.Metrics.page && visible.maxY - anchor.maxY > below
     }
 
+    /// The screen that the text is on. A place at the edge of one touches the next one too.
+    static func index(of anchor: NSRect, among screens: [NSRect]) -> Int? {
+        screens.firstIndex { $0.contains(NSPoint(x: anchor.midX, y: anchor.midY)) }
+            ?? screens.firstIndex { $0.intersects(anchor.insetBy(dx: -1, dy: -1)) }
+    }
+
     /// The texts start right under the text that they are for.
     static func frame(_ size: NSSize, _ anchor: NSRect, _ visible: NSRect, above: Bool) -> NSRect {
         let x = min(max(anchor.minX - CandidateView.Metrics.text, visible.minX), visible.maxX - size.width)
-        let y = above ? anchor.maxY + gap : anchor.minY - gap - size.height
+        // The text may have come close to the edge since the side was chosen.
+        let y = above
+            ? min(anchor.maxY + gap, visible.maxY - size.height) : max(anchor.minY - gap - size.height, visible.minY)
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 

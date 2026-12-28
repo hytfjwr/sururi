@@ -385,6 +385,15 @@ private final class Search {
         try search.commandBackspace()
         try search.command("w")
         #expect(!search.model.isAsking && search.window.isOpen)
+        // The list changes while the question is open.
+        try search.commandBackspace()
+        search.model.edit { $0.paste("会議") }
+        #expect(search.model.isAsking)
+        await search.settle()
+        #expect(!search.model.isAsking && search.model.selection == 0)
+        search.model.edit { $0.clear() }
+        await search.settle()
+        try search.down()
 
         try search.commandBackspace()
         try search.enter()

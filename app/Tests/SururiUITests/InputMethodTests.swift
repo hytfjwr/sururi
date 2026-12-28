@@ -70,4 +70,61 @@ func wait(until isDone: () -> Bool) async throws {
         await desk.settle()
         #expect(desk.field.text == "明日の会議です予定")
     }
+
+    /// Two sentences for two fields, neither of which has the focus.
+    @Test func noSentenceReplacesAnother() async throws {
+        let desk = Desk()
+        let field = FakeField()
+        let other = Typing(desk.method, field)
+        desk.method.pasteDelay = 0.02
+        desk.method.paste("明日の会議です", desk.typing)
+        desk.method.paste("予定", other)
+        desk.method.paste("を送ります", other)
+        try await wait { field.text.hasSuffix("を送ります") }
+        #expect(desk.field.text == "明日の会議です" && field.text == "予定を送ります")
+    }
+
+    /// Some apps make a new field when the focus comes back to the old place.
+    @Test func aNewFieldOfTheSameAppGetsTheSentence() async throws {
+        let desk = Desk()
+        desk.method.pasteDelay = 0.05
+        desk.method.paste("明日の会議です", desk.typing)
+        let field = FakeField()
+        let other = Typing(desk.method, field)
+        other.activate()
+        await desk.settle()
+        #expect(field.text == "明日の会議です")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(field.text == "明日の会議です" && desk.field.text.isEmpty)
+    }
+
+    /// The person has gone to another app, where the sentence does not belong.
+    @Test func aFieldOfAnotherAppDoesNotGetTheSentence() async throws {
+        for app in ["com.example.browser", nil] {
+            let desk = Desk()
+            desk.method.pasteDelay = 0.05
+            desk.method.paste("明日の会議です", desk.typing)
+            let field = FakeField()
+            field.app = app
+            let other = Typing(desk.method, field)
+            other.activate()
+            try await Task.sleep(for: .milliseconds(100))
+            await desk.settle()
+            #expect(field.text.isEmpty && desk.field.text.isEmpty)
+        }
+    }
+
+    @Test func nothingIsLostWhenTheProcessEnds() async throws {
+        let desk = Desk()
+        desk.typing.activate()
+        try desk.type("asita ")
+        #expect(desk.field.text.isEmpty)
+        await desk.method.finish()
+        #expect(desk.field.text == "明日" && desk.field.marked.isEmpty && desk.store.count == 1)
+        // Without the focus there is nothing to commit.
+        desk.typing.deactivate()
+        let calls = desk.field.calls
+        await desk.method.finish()
+        #expect(desk.field.calls == calls)
+    }
 }

@@ -9,6 +9,7 @@ import SururiUI
 enum Sururi {
     private(set) static var method: InputMethod!
     private static var server: IMKServer?
+    private static var signals: (any DispatchSourceSignal)?
 
     /// The system starts the process for the first text field, and it stays until the person logs out.
     static func start() throws {
@@ -26,10 +27,38 @@ enum Sururi {
         store.start()
         method = InputMethod(try DictionaryFile(words), store, preferences)
         server = IMKServer(name: name, bundleIdentifier: id)
+
+        // An update ends the process with this signal. It is to end as it does when the person logs out.
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        // Not from here: while it waits for the end, the main queue must be able to go on.
+        source.setEventHandler {
+            RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        }
+        source.resume()
+        signals = source
+    }
+}
+
+/// Lets the process end only when nothing would be lost.
+@MainActor
+final class Ending: NSObject, NSApplicationDelegate {
+    /// Seconds after which a field or a disk that does not answer is given up.
+    private static let patience = 5.0
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await Sururi.method.finish()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 }
 
 let application = NSApplication.shared
+let ending = Ending()
+application.delegate = ending
 do {
     try Sururi.start()
 } catch {

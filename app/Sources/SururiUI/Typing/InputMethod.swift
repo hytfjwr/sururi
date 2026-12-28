@@ -12,33 +12,39 @@ public final class InputMethod {
     let choices: any ChoiceWindow
     /// Whether some app takes a password now.
     let isSecure: () -> Bool
+    /// The bundle identifier of the app in front.
+    let front: () -> String?
 
     private var history: HistoryWindow?
     private var settings: SettingsWindow?
     /// The app that was in front before the settings.
     private var previous: NSRunningApplication?
-    /// A sentence from the history on its way into a field.
-    private var pasting: (text: String, typing: Typing)?
+    /// The field that has the focus.
+    private weak var active: Typing?
+    /// Sentences from the history on their way into a field.
+    private var pasting: [(text: String, typing: Typing)] = []
     var pasteDelay = 0.3
 
     static var now: UInt32 { UInt32(clamping: Int(Date().timeIntervalSince1970)) }
 
     public convenience init(
         _ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences,
-        isSecure: @escaping () -> Bool = { IsSecureEventInputEnabled() }
+        isSecure: @escaping () -> Bool = { IsSecureEventInputEnabled() },
+        front: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
     ) {
-        self.init(dictionary, store, preferences, choices: CandidateWindow(), isSecure: isSecure)
+        self.init(dictionary, store, preferences, choices: CandidateWindow(), isSecure: isSecure, front: front)
     }
 
     init(
         _ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences, choices: any ChoiceWindow,
-        isSecure: @escaping () -> Bool
+        isSecure: @escaping () -> Bool, front: @escaping () -> String?
     ) {
         self.dictionary = dictionary
         self.store = store
         self.preferences = preferences
         self.choices = choices
         self.isSecure = isSecure
+        self.front = front
         preferences.onChange = { [weak self] in self?.apply() }
         store.onChange = { [weak self] in MainActor.assumeIsolated { self?.settings?.refresh() } }
     }
@@ -76,6 +82,7 @@ public final class InputMethod {
         switch obstacle {
         case .password: return "パスワードを守るため、いまは記録していません"
         case .excluded: return "このアプリでは記録しません"
+        case .unknown: return "どのアプリか分からないため、いまは記録していません"
         case nil: return nil
         }
     }
@@ -128,20 +135,35 @@ public final class InputMethod {
     /// The field gets the text when it has the focus again. An app that never took the focus away
     /// does not say so, nor do some others, so after `pasteDelay` it goes there anyway.
     func paste(_ text: String, _ typing: Typing) {
-        pasting = (text, typing)
+        pasting.append((text, typing))
         DispatchQueue.main.asyncAfter(deadline: .now() + (typing.isActive ? 0 : pasteDelay)) { [weak self] in
             self?.finishPaste()
         }
     }
 
+    private func finishPaste() {
+        let all = pasting
+        pasting = []
+        for (text, typing) in all { typing.insert(text) }
+    }
+
+    // MARK: The focus
+
     func activated(_ typing: Typing) {
-        guard pasting?.typing === typing else { return }
+        active = typing
+        guard !pasting.isEmpty else { return }
+        // An app may have made a new field for the old place. In another app the text has no place.
+        pasting = pasting.filter { $0.typing === typing || typing.isOfSameApp(as: $0.typing) }.map { ($0.text, typing) }
         DispatchQueue.main.async { [weak self] in self?.finishPaste() }
     }
 
-    private func finishPaste() {
-        guard let (text, typing) = pasting else { return }
-        pasting = nil
-        typing.insert(text)
+    func deactivated(_ typing: Typing) {
+        if active === typing { active = nil }
+    }
+
+    /// Before the process ends: what is being typed goes to its field, and all records to the disk.
+    public func finish() async {
+        active?.commit()
+        await store.flush()
     }
 }

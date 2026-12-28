@@ -168,6 +168,8 @@ final class HistoryModel {
         let isNew = selectsFirst
         selectsFirst = false
         selection = sentences.isEmpty ? nil : isNew ? 0 : min(selection ?? 0, sentences.count - 1)
+        // The question is about the sentence that is marked in the list, never about another.
+        if case .asking(let sentence) = footer, sentence != selected { footer = .hints }
         onChange(isNew)
         let action = waiting
         waiting = nil
