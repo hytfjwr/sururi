@@ -1,6 +1,6 @@
 // words.mjs <mozc data> <folder>: copies the data with only the most frequent words, for a dictionary that a
 // page can load. tools/build-site.sh gives the copy to the same mkdic that makes the dictionary of the app.
-import { cpSync, chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 
 const COST = 6400 // The rarest word that stays. Names have to be more frequent than that.
 const NAME = 1200
@@ -9,6 +9,8 @@ const KANJI = 8 // How many single kanji for one reading.
 const STEP = 64 // Costs are rounded to this, which makes the file smaller once it is packed.
 
 const [from, to] = process.argv.slice(2)
+readdirSync(`${from}/dictionary_oss`) // Without the data, nothing is removed for them.
+if (existsSync(to) && !existsSync(`${to}/dictionary_oss`)) throw new Error(`${to} is something else than an old copy.`)
 rmSync(to, { recursive: true, force: true })
 cpSync(from, to, { recursive: true })
 for (const file of readdirSync(to, { recursive: true, withFileTypes: true })) {

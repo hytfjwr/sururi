@@ -119,6 +119,10 @@ for statement in 'NSLog("%@", text)' 'print(text)' 'debugPrint(text)' 'dump(text
 done
 add $swift '    fatalError("cannot convert \(text)")'
 stopped "typed text in the message of a crash" "no message of a crash"
+add $swift '    precondition(
+        words.contains(where: { $0 == (text) }),
+        "cannot convert \(text)")'
+stopped "typed text in the message of a crash, some lines below" "no message of a crash"
 ways="the app hands nothing to other programs"
 add $swift '    NSWorkspace.shared.open(URL(string: "https://example.com/?q=\(text)")!)'
 stopped "an address opened in the browser" "$ways"

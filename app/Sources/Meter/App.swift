@@ -43,7 +43,7 @@ func measureApp(_ file: URL, _ folder: URL?) async throws {
     let preferences = Preferences(UserDefaults(suiteName: suite) ?? .standard)
     defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
     let place = folder ?? FileManager.default.temporaryDirectory.appending(path: "sururi-meter-\(getpid())")
-    let store = openStore(place, now: UInt32(Date().timeIntervalSince1970))
+    let store = try openStore(place, now: UInt32(Date().timeIntervalSince1970))
     store.start()
     // Another app that takes a password meanwhile would turn off half of what is measured.
     let method = InputMethod(dictionary, store, preferences, isSecure: { false })

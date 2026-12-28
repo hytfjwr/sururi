@@ -4,8 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { open, Line } from '../../site/engine.js'
-import { fits, layout, PHONE, SHORT, WIDE } from '../../site/weave.js'
+import { open, Line } from '../../build/site/engine.js'
+import { fits, layout, PHONE, SHORT, WIDE } from '../../build/site/weave.js'
 import { drawings, plays } from './examples.mjs'
 import { headings } from './headings.mjs'
 
@@ -115,7 +115,7 @@ check(code.match(/\bfetch\(/g).length === 2, 'something else than the engine, th
 const range = new Set(read('fonts/zen-maru-gothic.css').toString().match(/U\+[0-9A-F]+/g).map(c => parseInt(c.slice(2), 16)))
 const missing = headings().filter(c => !range.has(c)).map(c => String.fromCodePoint(c))
 check(!missing.length, `the font of the headings has no ${missing.join('')}: run tools/site/font.sh`)
-for (const f of ['Sururi', 'mozc-program', 'mozc', 'mozc-dictionary', 'SCOWL', 'Blood', 'Blood-third-party', 'Unicode', 'ZenMaruGothic']) {
+for (const f of ['Sururi', 'mozc-program', 'mozc', 'mozc-dictionary', 'SCOWL', 'Tatoeba', 'Blood', 'Blood-third-party', 'Unicode', 'ZenMaruGothic']) {
   check(existsSync(`${SITE}/licenses/${f}.txt`) && read(`licenses/${f}.txt`).length > 400, `the licence ${f} is missing`)
 }
 
