@@ -204,3 +204,21 @@ test "the past of an English word is found whatever its capitals" {
     w.end(NOW - 100, 0)
     assert convert(d, tests.small.index(w), "Rust", [])[0].starts_with("*錆 ")
 }
+
+test "behind a word that was committed, a particle may well begin the input" {
+    let d = tests.small.dic()?
+    let x = base.dic.open(d)
+    assert x.start_cost(d, 3) > 0
+    assert conv.lattice.start_cost(x, d, 0, 3) == x.start_cost(d, 3)
+    assert conv.lattice.start_cost(x, d, 1, 3) == x.start_cost(d, 3) / 2
+    let key = tests.small.codes("は")
+    let walls = conv.phrase.walls(key.len(), [])
+    let costs: Vec<i32> = []
+    for before in [0u16, 1] {
+        let l = conv.lattice.build(x, d, key, walls, before)
+        for v in l.nodes {
+            if v.end == 1 && v.lid == 3 { costs.push(v.word) }
+        }
+    }
+    assert costs.len() == 2 && costs[0] - costs[1] == x.start_cost(d, 3) - x.start_cost(d, 3) / 2
+}

@@ -203,3 +203,44 @@ test "what the person chose goes before words that go together" {
     w.end(NOW - 100, 0)
     assert lists(d, tests.small.index(w), "はをみがく", [], 0)[0].starts_with("*葉を 歯を ")
 }
+
+/// The conversion behind a phrase that was committed, which is read as `front`.
+fn behind(d: [u8], front: str, text: str, reading: str) -> str {
+    let x = base.dic.open(d)
+    let p = conv.past.Past.new(NOW)
+    p.front = conv.collocation.Front.of(x, d, tests.small.codes(front), std.bytes.of_str(text))
+    let out: Vec<u8> = []
+    conv.convert.run(x, d, [], [], p, tests.small.codes(reading), [], 1, 20, mut out)
+    top(tests.small.conversion(out))
+}
+
+test "a word goes with the one that was committed just before" {
+    let d = dic_and("おおあめ\t1\t1\t3000\t大雨\nあめ\t1\t1\t3500\t飴\n", "雨\tが\t降\n歯\tを\t磨\n")?
+    assert convert(d, "ふる") == "振る|"
+    assert behind(d, "あめが", "雨が", "ふる") == "降る|"
+    assert behind(d, "おおあめが", "大雨が", "ふる") == "降る|"
+    // The particle can be committed with the word, or begin the input.
+    assert behind(d, "あめ", "雨", "がふる") == "が|降る|"
+    assert behind(d, "あめが", "雨が", "ふるひ") == "降る|火|"
+    // Only that word, and only with that particle.
+    for (front, text) in [("", ""), ("あめが", "飴が"), ("あめを", "雨を"), ("あめ", "雨"), ("あめが", "アメガ")] {
+        assert behind(d, front, text, "ふる") == "振る|"
+    }
+    // It says nothing about what comes behind another word.
+    assert behind(d, "あめが", "雨が", "くるまふる") == "車|振る|"
+    assert behind(d, "あめが", "雨が", "はをみがく") == "歯を|磨く|"
+}
+
+test "a phrase of any length can stand in front" {
+    let d = dic("雨\tが\t降\n")?
+    let x = base.dic.open(d)
+    let none = conv.collocation.Front.of(x, d, [], [])
+    assert none.count == 0
+    // Every end of it is a word, and there is only room for some.
+    let long = ""
+    for _ in 0..60 { long.push("はひ") }
+    let text = ""
+    for _ in 0..60 { text.push("葉日") }
+    let f = conv.collocation.Front.of(x, d, tests.small.codes(long), std.bytes.of_str(text))
+    assert f.count > 0 && f.count <= f.lefts.len()
+}

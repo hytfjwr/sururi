@@ -88,6 +88,14 @@ pub fn Links.new(ids: u64) -> Links {
     }
 }
 
+/// The extra cost of starting the input with left id `lid`. Behind a word that was committed, with right
+/// id `before`, it may well go on with the same phrase.
+@inline
+pub fn start_cost(x: base.dic.Dic, d: [u8], before: u16, lid: u16) -> i32 {
+    let cost = x.start_cost(d, lid)
+    if before == 0 { cost } else { cost / 2 }
+}
+
 /// Cuts `key`. No word crosses a place in `walls`, which holds one flag per position.
 /// `before` is the right id of the word in front of the input, or 0.
 pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) -> Lattice {
@@ -228,7 +236,7 @@ fn Lattice.add_words(
             let pair = x.pair(d, word.pair)
             if pair.flags & base.dic.EXTRA != 0 { break }
             let cost = word.cost
-            if p == 0 { cost += x.start_cost(d, pair.lid) }
+            if p == 0 { cost += start_cost(x, d, l.nodes[0].rid, pair.lid) }
             if i == n { cost += x.end_cost(d, pair.rid) }
             l.add(d, p, i, pair.lid, pair.rid, word.value, pair.flags, cost, mut k)
         }
@@ -262,7 +270,7 @@ fn Lattice.add_stretched(
             let pair = x.pair(d, word.pair)
             if pair.flags & base.dic.EXTRA != 0 { break }
             let cost = word.cost + STRETCHED_COST
-            if p == 0 { cost += x.start_cost(d, pair.lid) }
+            if p == 0 { cost += start_cost(x, d, l.nodes[0].rid, pair.lid) }
             if i == key.len() { cost += x.end_cost(d, pair.rid) }
             l.add(d, p, i, pair.lid, pair.rid, base.dic.SAME_AS_READING, 0, cost, mut k)
         }

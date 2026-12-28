@@ -1,5 +1,8 @@
 /// `phrases <dictionary> <file>`: each line of the file is a reading and the text that it stands for.
 /// Prints the lines that are converted to anything else, and how many are right.
+///
+/// Those that are right are converted once more, each phrase behind the one in front of it as if that
+/// had been committed: "one by one".
 namespace bench.phrases
 
 pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
@@ -7,18 +10,17 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     let d = std.sys.Fs.read(args[0])?
     let text = std.sys.Fs.read(args[1])?
     let x = base.dic.open(d)
-    let v = text.view_of()
-    let at: u64 = 0
     let shown = ""
     let right: u64 = 0
     let all: u64 = 0
-    while at < v.len() {
-        let from = at
-        let end = std.bytes.next_line(v, mut at)
-        if from == end || v[from] == '#' { continue }
-        let tab = std.bytes.find_byte(v, from, end, '\t')
-        let reading = std.bytes.to_str(v[from..tab]) ?? ""
-        let want = std.bytes.to_str(v[std.num.min(tab + 1, end)..end]) ?? ""
+    let single: u64 = 0
+    let singles: u64 = 0
+    for line in tools.source.lines(text) {
+        let row = text[line.from..line.to]
+        if tools.source.is_comment(row) { continue }
+        let fields = tools.source.tab_fields(row)
+        let reading = tools.source.owned(row[fields[0].from..fields[0].to])
+        let want = if fields.len() > 1 { tools.source.owned(row[fields[1].from..fields[1].to]) } else { "" }
         all += 1
         let .Some(key) = base.kana.encode(reading) else {
             shown.push("$reading is no reading\n")
@@ -26,8 +28,33 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
         }
         let out: Vec<u8> = []
         conv.convert.run(x, d, [], [], conv.past.Past.new(0), key, [], 0, 1, mut out)
-        let got = bench.eval.top(out, bench.eval.heads_of(out), "")
-        if got == want { right += 1 } else { shown.push("$want: $got\n") }
+        let heads = bench.eval.heads_of(out)
+        let got = bench.eval.top(out, heads, "")
+        if got != want {
+            shown.push("$want: $got\n")
+            continue
+        }
+        right += 1
+        let past = conv.past.Past.new(0)
+        let before: u16 = 0
+        let front = ""
+        for h in heads {
+            let start = std.bytes.load_u16_le(out, h).to_u64()
+            let here = key[start..start + std.bytes.load_u16_le(out, h + 2).to_u64()]
+            let c = conv.wire.read(out, h + 12)
+            let meant = out.view_of()[c.text..c.text + c.text_len]
+            if start > 0 {
+                let one: Vec<u8> = []
+                conv.convert.run(x, d, [], [], past, here, [], before, 1, mut one)
+                let got = bench.eval.top(one, bench.eval.heads_of(one), "")
+                singles += 1
+                if std.bytes.of_str(got) == meant { single += 1 } else { shown.push("$front, ${tools.source.owned(meant)}: $got\n") }
+            }
+            past.front = conv.collocation.Front.of(x, d, here, meant)
+            before = c.rid
+            front = tools.source.owned(meant)
+        }
     }
-    std.sys.Stdio.write_out("${shown}right: ${bench.typo.percent(right, all)}, $right of $all\n")?
+    shown.push("right: ${bench.typo.percent(right, all)}, $right of $all\n")
+    std.sys.Stdio.write_out("${shown}one by one: ${bench.typo.percent(single, singles)}, $single of $singles\n")?
 }
