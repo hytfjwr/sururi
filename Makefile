@@ -5,7 +5,7 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help build install uninstall restart status log try dictionary test test-engine test-app lint \
-	check-english check measure pictures clean
+	quality check measure pictures clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
 CONFIG ?= release
@@ -56,8 +56,9 @@ log: ## Follow the log of the running process, which never has typed text in it
 
 test: test-engine test-app ## Run all tests
 
-test-engine: ## Run the tests of the engine
-	@cd engine && $(BLOOD) test
+test-engine: build/sururi.dic ## Run the tests of the engine, also with random input
+	@cd engine && $(BLOOD) test && $(BLOOD) build bench.fuzz.main -o ../build/fuzz
+	@for seed in 1 2 3 4; do build/fuzz build/sururi.dic $$seed 15000 || exit 1; done
 
 test-app: build/engine/libsururi.a build/sururi.dic ## Run the tests of the app
 	@swift test --package-path app
@@ -65,10 +66,10 @@ test-app: build/engine/libsururi.a build/sururi.dic ## Run the tests of the app
 lint: ## Check the types and the style of the engine
 	@cd engine && $(BLOOD) check && $(BLOOD) lint
 
-check-english: build/sururi.dic ## Score how well English words are told apart; fails below the goals
-	@tools/check-english.sh
+quality: build/sururi.dic ## Score conversion, corrections and English words; fails below the goals
+	@tools/check-quality.sh
 
-check: lint test check-english ## Run lint, test and check-english
+check: lint test quality ## Run lint, test and quality
 
 RECORDS ?= 0
 measure: build/engine/libsururi.a build/sururi.dic ## Measure speed and memory, with a history of RECORDS

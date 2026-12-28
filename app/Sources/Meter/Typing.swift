@@ -60,6 +60,22 @@ func measureKeys(_ file: URL, _ folder: URL?) async throws {
         _ = session.cancel()
     }
     print("a key: \(spread(typing))")
+    // Somebody may go on for long without converting.
+    for length in [100, 200] {
+        var times: [Double] = []
+        for start in stride(from: 0, to: examples.count, by: 10) {
+            session.settings.suggests = false
+            var codes = 0
+            for example in examples[start...] where codes < length {
+                for key in example.keys { _ = session.handle(key) }
+                codes += example.codes
+            }
+            session.settings.suggests = true
+            for key in examples[start].keys.prefix(10) { times.append(clock.measure { _ = session.handle(key) }.milliseconds) }
+            _ = session.cancel()
+        }
+        print("a key behind \(length) kana: \(spread(times))")
+    }
     print("converting up to 20 kana: \(spread(short))")
     print("converting about 60 kana: \(spread(long))")
 }

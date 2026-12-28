@@ -1,0 +1,75 @@
+#!/bin/sh
+# Scores conversion, the correction of typing mistakes, and how well English words are told from
+# Japanese typing. Fails if a goal is missed. The details are left in build/quality.
+set -eu
+cd "$(dirname "$0")/.."
+BLOOD="$(tools/fetch-blood.sh)/blood"
+MOZC="$(tools/fetch-mozc-data.sh)/src/data"
+SCOWL="$(tools/fetch-scowl.sh)/final"
+OUT=build/quality
+DATA=engine/bench/data
+[ -f build/sururi.dic ] || tools/build-dictionary.sh
+mkdir -p "$OUT"
+for name in eval typo noise mix readings; do
+    (cd engine && "$BLOOD" build "bench.$name.main" -o "../build/$name")
+done
+build/readings "$MOZC" words 40000 > "$OUT/words.txt"
+build/readings "$MOZC" phrases 10000 > "$OUT/phrases.txt"
+# Without those like word's.
+cat "$SCOWL/english-words.10" "$SCOWL/english-words.20" | grep -v "'" > "$OUT/english.txt"
+
+# run <output> <program> <arguments>... leaves nothing behind that looks like a score if it fails.
+run() {
+    file="$OUT/$1"
+    program="build/$2"
+    shift 2
+    "$program" build/sururi.dic "$@" > "$file" || rm -f "$file"
+}
+run eval eval "$MOZC/dictionary_oss/evaluation.tsv" -v &
+run typo typo 1 3000 "$MOZC"/dictionary_oss/dictionary0*.txt &
+run noise noise "$MOZC/dictionary_oss/evaluation.tsv" &
+run tune mix sentences $DATA/mixed-tune.tsv &
+run held mix sentences $DATA/mixed-held.tsv &
+run names mix pairs engine/tools/english.tsv $DATA/mixed-frames.txt &
+run english mix pairs "$OUT/english.txt" $DATA/mixed-frames.txt &
+run japanese-words mix japanese "$OUT/words.txt" &
+run japanese-phrases mix japanese "$OUT/phrases.txt" &
+run typing mix typing $DATA/mixed-tune.tsv &
+run middle mix middle "$OUT/phrases.txt" &
+wait
+
+missed=0
+# line <what> <file> <text in front of the percentage> [least|most <goal>]
+line() {
+    value=$(sed -n "s/.*$3\([0-9.]*\)%.*/\1/p" "$OUT/$2" 2> /dev/null | tail -1)
+    goal=""
+    if [ $# -gt 3 ]; then
+        goal="(goal: at $4 $5%)"
+        awk -v v="$value" -v how="$4" -v g="$5" \
+            'BEGIN { exit !(v != "" && (how == "least" ? v + 0 >= g + 0 : v + 0 <= g + 0)) }' ||
+            { missed=1; goal="$goal MISSED"; }
+    fi
+    printf '%-66s %6s%% %s\n' "$1" "${value:-?}" "$goal"
+}
+echo "Converted as they were meant:"
+line "  mozc's own examples that mozc converts" eval "mozc gets right: " least 80
+line "  those that mozc misses" eval "mozc gets wrong: "
+echo "The word among the first three, typed with a mistake:"
+line "  a key beside the right one, swapped, missing or extra keys" typo "all: " least 80
+echo "Typed without a mistake, but a correction is shown:"
+line "  keys of mozc's examples" noise "corrected without a mistake: "
+echo "Japanese and English told apart as it was meant:"
+line "  sentences that the weights were set with" tune "all: "
+line "  sentences kept out of that" held "all: " least 90
+line "  names and words of the own list in 14 sentences" names "others: " least 95
+line "  the same, those that make kana as well" names "kana as well: "
+line "  common English words in 14 sentences" english "others: " least 95
+line "  the same, those that make kana as well" english "kana as well: "
+echo "Japanese that turned into letters:"
+line "  40,000 common words" japanese-words "turned into letters: " most 0.5
+line "  10,000 sentences" japanese-phrases "turned into letters: " most 0.5
+line "  the same, for a moment while typing" japanese-phrases "keys, "
+line "  with one kana missing in the middle" middle "middle: "
+echo "Not yet as in the end, more than 2 keys in front of the cursor:"
+line "  keys of the first sentences" typing "more than 2: "
+exit $missed

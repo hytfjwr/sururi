@@ -276,11 +276,11 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     let sum: u64 = 0
     let total: u64 = 0
     for kind in 0..4 {
-        std.sys.Stdio.write_out("${KINDS[kind]}: ${right[kind]}/${all[kind]} ${percent(right[kind], all[kind])}\n")?
+        std.sys.Stdio.write_out("${KINDS[kind]}: ${percent(right[kind], all[kind])}, ${right[kind]} of ${all[kind]}\n")?
         sum += right[kind]
         total += all[kind]
     }
     times.sort_u64()
-    std.sys.Stdio.write_out("all: $sum/$total ${percent(sum, total)}; median ${times[times.len() / 2] / 1000} us, 99% ${times[times.len() * 99 / 100] / 1000} us\n")?
+    std.sys.Stdio.write_out("all: ${percent(sum, total)}, $sum of $total; median ${times[times.len() / 2] / 1000} us, 99% ${times[times.len() * 99 / 100] / 1000} us\n")?
     std.sys.Stdio.write_out("typed right, but corrected: ${percent(clean_noise, clean_keys)} of keys, ${percent(clean_ends, clean_words)} of words\n")?
 }

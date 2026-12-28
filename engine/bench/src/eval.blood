@@ -133,5 +133,9 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     times.sort()
     let mid = times[times.len() / 2] / 1000
     let most = times[times.len() * 99 / 100] / 1000
-    std.sys.Stdio.write_out("mozc gets right: ${ok.right}/${ok.all}  mozc gets wrong: ${failed.right}/${failed.all}  time with full lists: median $mid us, 99% $most us\n")?
+    let good = bench.typo.percent(ok.right, ok.all)
+    let better = bench.typo.percent(failed.right, failed.all)
+    std.sys.Stdio.write_out("mozc gets right: $good, ${ok.right} of ${ok.all}\n")?
+    std.sys.Stdio.write_out("mozc gets wrong: $better, ${failed.right} of ${failed.all}\n")?
+    std.sys.Stdio.write_out("time with full lists: median $mid us, 99% $most us\n")?
 }
