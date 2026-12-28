@@ -1,0 +1,158 @@
+# Checks every pull request and every change of main.
+#
+# A pull request can come from anybody, and its code runs here. So this workflow has nothing to take:
+# no secrets, a token that can only read what is public anyway, and no way to leave something behind
+# for a later run. It must stay with `pull_request`; `pull_request_target` would hand all of that over.
+# No built app is offered for download, since it would look as if it came from the project.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  # What tools/download.sh downloads is kept here, and its checksum is checked in every job, also when it comes
+  # from the cache. Only what was downloaded is cached, nothing that was built.
+  SURURI_DOWNLOADS: ${{ github.workspace }}/build/downloads
+
+jobs:
+  build:
+    name: Build and privacy
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: downloads
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
+      - run: sw_vers && xcodebuild -version && swift --version
+      - run: make build
+      - run: make check-privacy
+      - run: make test-check-privacy
+      # Only main fills the cache. What a pull request stores, main would not see, but it would push out
+      # what others need.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push' && steps.downloads.outputs.cache-hit != 'true'
+        with:
+          path: build/downloads
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+
+  engine:
+    name: Engine
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
+      - run: make lint
+      - run: make test-engine
+
+  app:
+    name: App (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read # to check out
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macOS 27
+            runner: xcode-27
+            xcode: Xcode
+          # The oldest macOS that Sururi runs on, with the newest Xcode that there is for it.
+          - os: macOS 15
+            runner: macos-15
+            xcode: Xcode_26.3
+    env:
+      DEVELOPER_DIR: /Applications/${{ matrix.xcode }}.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
+      - run: sw_vers && xcodebuild -version && swift --version
+      - run: make test-app
+
+  quality:
+    name: Quality of conversion
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: read # to check out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
+      - run: make quality
+
+  site:
+    name: Site
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('tools/fetch-*.sh', 'tools/mozc-data.sha256') }}
+      - run: make site
+
+  repository:
+    name: Workflows and secrets
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # to check out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # a secret stays in the history when it is taken out again
+      - run: make check-repository
+
+  # The one name that a rule for main has to ask for. A job that was skipped or cancelled is no success.
+  all:
+    name: All checks
+    if: always()
+    needs: [build, engine, app, quality, site, repository]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

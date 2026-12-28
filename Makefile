@@ -8,7 +8,8 @@
 .NOTPARALLEL:
 .DELETE_ON_ERROR:
 .PHONY: help build install uninstall restart status log try dictionary mark test test-engine test-app lint \
-	quality check measure pictures social-preview clean
+	quality check measure pictures social-preview check-privacy test-check-privacy check-repository site \
+	clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
 CONFIG ?= release
@@ -27,7 +28,7 @@ sources = $(foreach p,$(1),engine/$(p)/package.blood $(wildcard engine/$(p)/src/
 
 help:
 	@awk '/^##@ / { printf "\n%s\n", substr($$0, 5) } \
-		/^[a-z-]+:.*## / { split($$0, a, ":.*## "); printf "  make %-14s %s\n", a[1], a[2] }' $(MAKEFILE_LIST)
+		/^[a-z-]+:.*## / { split($$0, a, ":.*## "); printf "  make %-19s %s\n", a[1], a[2] }' $(MAKEFILE_LIST)
 	@printf '\nExamples: make install CONFIG=debug, make measure RECORDS=100000\n\n'
 
 ##@ Build and install
@@ -73,7 +74,19 @@ lint: ## Check the types and the style of the engine
 quality: build/sururi.dic ## Score conversion, corrections and English words; fails below the goals
 	@tools/check-quality.sh
 
-check: lint test quality ## Run lint, test and quality
+check-privacy: ## Check that the built app cannot use the network, and that typed text is in no log
+	@tools/check-privacy.sh
+
+test-check-privacy: ## Check that check-privacy finds what it is there for
+	@tools/test-check-privacy.sh
+
+check-repository: ## Check the workflows of GitHub, and look for keys and passwords in the history
+	@tools/check-repository.sh
+
+check: lint test quality build ## Run all of these
+	@tools/check-privacy.sh
+	@tools/test-check-privacy.sh
+	@tools/check-repository.sh
 
 RECORDS ?= 0
 measure: build/engine/libsururi.a build/sururi.dic ## Measure speed and memory, with a history of RECORDS
@@ -84,6 +97,12 @@ pictures: build/engine/libsururi.a build/sururi.dic ## Draw the windows into bui
 	@open build/ui
 
 ##@ Other
+
+# For WebAssembly Blood needs wasm-ld, which Xcode does not have. The one of a Rust toolchain does.
+site: ## Build the site into build/site; needs Rust, or BLOOD_WASM_LD with the path of wasm-ld
+	@if [ -x tools/build-site.sh ]; then \
+		BLOOD_WASM_LD="$${BLOOD_WASM_LD:-$$(ls "$$(rustc --print sysroot)"/lib/rustlib/*/bin/gcc-ld/wasm-ld)}" tools/build-site.sh; \
+	else echo "There is no site yet: tools/build-site.sh is missing."; fi
 
 dictionary: build/sururi.dic ## Build the dictionary, if what it is made from has changed
 
@@ -101,7 +120,7 @@ build/engine/libsururi.a: $(call sources,api base conv hist pred) tools/build-en
 	@tools/build-engine.sh
 	@touch $@
 
-build/sururi.dic: $(call sources,base conv hist tools) $(wildcard engine/tools/*.tsv) tools/build-dictionary.sh $(wildcard tools/fetch-*.sh)
+build/sururi.dic: $(call sources,base conv hist tools) $(wildcard engine/tools/*.tsv) tools/build-dictionary.sh tools/download.sh $(wildcard tools/fetch-*.sh)
 	@tools/build-dictionary.sh
 	@touch $@
 

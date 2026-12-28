@@ -1,0 +1,55 @@
+# Puts the site on GitHub Pages, from main only.
+#
+# Two jobs, so that the one that runs our code cannot publish, and the one that can publish runs none of it.
+# Nothing comes from a cache here.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out
+    outputs:
+      built: ${{ steps.site.outputs.built }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: site
+        run: |
+          make site
+          [ ! -f build/site/index.html ] || echo "built=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.site.outputs.built == 'true'
+        with:
+          path: build/site
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      pages: write # to publish the site
+      id-token: write # to prove to Pages that the site comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

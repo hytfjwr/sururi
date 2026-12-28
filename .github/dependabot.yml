@@ -1,0 +1,14 @@
+# Suggests newer versions of the actions that the workflows use. The compiler, the data of the dictionary and
+# the programs of tools/check-repository.sh are not covered: their versions and checksums are in tools/.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A version that somebody has slipped something into is mostly found within days.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
