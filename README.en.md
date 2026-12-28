@@ -8,7 +8,8 @@
 Sururi is a Japanese input method for the Mac.
 You can type a sentence that mixes Japanese with English words, names or URLs in one go, without switching between kana and letters.
 Speed and lightness come first: a key takes 0.1 ms (median) even with a million records in its history, and the app is 21 MB.
-What you type never leaves your Mac.
+What you commit is encrypted and kept as a history on your Mac.
+The app never connects to the network.
 
 The name is the Japanese word for slipping through something smoothly.
 The menus and settings are in Japanese.
