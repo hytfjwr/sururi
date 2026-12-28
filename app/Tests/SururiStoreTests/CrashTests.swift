@@ -32,7 +32,7 @@ import Testing
     }
 
     /// A disk that was full for a moment, and a torn entry that could not be cut off.
-    @Test func anEntryThatWasWrittenAgain() async throws {
+    @Test(arguments: [1, 4, 10, 47, 57]) func anEntryThatWasWrittenAgain(_ written: Int) async throws {
         let place = Place()
         defer { place.remove() }
         let entries = (0..<20).map { entry($0) }
@@ -40,7 +40,7 @@ import Testing
         let whole = try Data(contentsOf: place.journal)
         var torn = whole
         try append([entry(20, padding: 9)], to: &torn, try #require(place.key), from: 20)
-        torn.removeLast(30)
+        torn = torn.prefix(whole.count + written)
         try append([entry(20), entry(21)], to: &torn, try #require(place.key), from: 20)
         try torn.write(to: place.journal)
 
@@ -136,17 +136,40 @@ import Testing
         place.keys.state.withLock { _ = $0.unreadable.insert(hidden.id) }
 
         place.keys.state.withLock { $0.failsRemove = true }
-        let store = await place.reopen()
+        let store = await place.reopen(patience: .init(retry: 0.02))
         #expect(store.count == 1 && store.state == .ready && store.hasLeftovers)
         #expect(place.keys.all.count == 3)
         place.keys.state.withLock { $0.failsRemove = false }
-        place.clock.set(baseTime + 60)
-        await add([entry(1)], to: store)
         try await wait { !store.hasLeftovers }
         #expect(!store.hasLeftovers && place.keys.all.map(\.id) == [current])
         for id in [key.id, hidden.id] {
             #expect(!FileManager.default.fileExists(atPath: Generation.directory(place.directory, id).path))
         }
+    }
+
+    /// Somebody moves the folder away to see whether that helps, and back again.
+    @Test func aFolderThatWasSetAside() async throws {
+        let place = Place()
+        let aside = place.directory.appendingPathExtension("aside")
+        defer {
+            place.remove()
+            try? FileManager.default.removeItem(at: aside)
+        }
+        await add([entry(0)], to: place.store())
+        place.running.end()
+        try FileManager.default.moveItem(at: place.directory, to: aside)
+
+        let fresh = await place.reopen()
+        #expect(fresh.state == .ready && fresh.count == 0)
+        await add([entry(1)], to: fresh)
+        #expect(await place.reopen().count == 1)
+
+        place.running.end()
+        try FileManager.default.removeItem(at: place.directory)
+        try FileManager.default.moveItem(at: aside, to: place.directory)
+        let back = await place.reopen()
+        #expect(back.state == .ready)
+        #expect(try await texts(back) == [entry(0).text])
     }
 
     @Test func aFirstStartThatDidNotFinish() async throws {

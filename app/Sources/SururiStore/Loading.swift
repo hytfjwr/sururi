@@ -27,6 +27,12 @@ extension Generation {
         damaged += zip(frames, frames.dropFirst()).count { $0.first > $1.first }
         frames.sort { $0.first < $1.first }
 
+        // If nothing at all can be opened, more is wrong than a damaged place, and the files stay as they are.
+        if dictionary == nil, !frames.contains(where: { $0.open(data, key) != nil }),
+           JournalEntry.first(journalData, key, behind: 0) == nil {
+            throw StoreError.unreadable
+        }
+
         var generation = try Generation(
             key: key, directory: directory, dictionary: dictionary ?? [], historySize: data.count)
         if scanned.end < data.count { try generation.truncateHistory(to: scanned.end) }
@@ -87,9 +93,7 @@ extension Generation {
         // behind the last block.
         let stated = Format.u64(data, Format.historyHeader)
         let isWhole = data.starts(with: Format.journalMagic + key.id) && stated < Format.maxNumber
-        let read = [stated, end].filter { $0 < Format.maxNumber }.compactMap { number in
-            JournalEntry.next(data, from: at, key, number: number).map { (at: $0.start, number: number) }
-        }.min { $0.at < $1.at }
+        let read = JournalEntry.first(data, key, behind: end)
         if read == nil, !isWhole, data.count > at { throw StoreError.unreadable }
         let first = read?.number ?? (isWhole ? stated : end)
         /// The file holds something that is not taken over.

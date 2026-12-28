@@ -3,13 +3,17 @@ import SururiEngine
 
 /// Opening what is on disk. On the queue.
 extension HistoryStore {
-    /// How many seconds another process that has the history is waited for.
+    /// How many seconds the store waits.
     struct Patience {
-        /// An update has told it to end.
+        /// For another process that has the history. An update has told it to end.
         var usual = 3.0
-        /// Before this process ends, when there will be no other time to save. The other one may take as
-        /// long as this one before it gives up, and loading and saving must still fit in.
+        /// The same before this process ends, when there will be no other time to save. The other one may
+        /// take as long as this one before it gives up, and loading and saving must still fit in.
         var last = 15.0
+        /// Until it tries again, for the first time, what it could not save or remove, though nobody types.
+        var retry = 60.0
+        /// Until it sees whether the limits are due, though nobody types.
+        var limits = 3600.0
     }
 
     /// The first time waits that long. What did not work is tried again later, but not all the time. A
@@ -68,10 +72,10 @@ extension HistoryStore {
         try? FileManager.default.removeItem(at: currentURL.appendingPathExtension("tmp"))
         try? FileManager.default.removeItem(
             at: Generation.journalURL(Generation.directory(directory, id)).appendingPathExtension("tmp"))
-        guard let stored = try? keys.ids(), let ids = try? generationIDs() else { return }
         // Whatever is not the current one is a rewrite that did not finish, or what one has replaced. That
         // goes for a key that cannot be read too: what it opens has been deleted.
-        discard(Set(stored + ids).subtracting([id]))
+        guard let ids = try? generationIDs() else { return }
+        discard(Set(ids).subtracting([id]))
     }
 
     func generationIDs() throws -> [[UInt8]] {
@@ -80,7 +84,7 @@ extension HistoryStore {
 
     /// Without `current` there is no history, and at most the rest of a first start or of deleting
     /// everything that did not finish. But if there are records and the key to read them, `current` has
-    /// been lost.
+    /// been lost. A key without a folder stays: somebody may have moved the folder away, and move it back.
     private func startAnew() throws {
         let stored = try keys.ids()
         let ids = try generationIDs()
@@ -94,6 +98,6 @@ extension HistoryStore {
                 throw StoreError.unreadable
             }
         }
-        discard(stored + ids)
+        discard(ids)
     }
 }

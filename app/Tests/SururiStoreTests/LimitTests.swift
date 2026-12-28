@@ -74,6 +74,19 @@ import Testing
         #expect(try await texts(store) == (11...20).reversed().map { entry($0).text })
     }
 
+    /// The Mac is not used for a month.
+    @Test func anAgeWithoutAnyTyping() async throws {
+        let place = Place()
+        defer { place.remove() }
+        let store = place.another(.init(seconds: 30 * 86400), patience: .init(limits: 0.02))
+        store.start()
+        await add([entry(0)], to: store)
+        #expect(store.count == 1)
+        place.clock.set(baseTime + 31 * 86400)
+        try await wait { store.count == 0 }
+        #expect(store.count == 0 && store.state == .ready && !indexHolds(store, entry(0).text))
+    }
+
     @Test func anAge() async throws {
         let place = Place()
         defer { place.remove() }

@@ -92,6 +92,15 @@ struct JournalEntry {
         return length > 0 && length < Format.sealOverhead || length > Format.maxEntry
     }
 
+    /// Where the first entry of a journal that can be read is, and the number that the journal starts with:
+    /// the one that it says itself, or `end`, the one behind the last block.
+    static func first(_ data: Data, _ key: DataKey, behind end: UInt64) -> (at: Int, number: UInt64)? {
+        guard data.count >= Format.journalHeader else { return nil }
+        return [Format.u64(data, Format.historyHeader), end].filter { $0 < Format.maxNumber }.compactMap { number in
+            next(data, from: Format.journalHeader, key, number: number).map { (at: $0.start, number: number) }
+        }.min { $0.at < $1.at }
+    }
+
     /// The first entry from `offset` on that can be read, where the one at `offset` has this number.
     /// The length of a damaged one may be wrong, so the next can be anywhere behind it. It has the
     /// same number if the first is a torn write that was tried again.
@@ -99,7 +108,7 @@ struct JournalEntry {
         if let entry = JournalEntry(data, at: offset, key, number: number) { return entry }
         // Few places look like the start of an entry. There are many only if all are damaged.
         var tries = 20_000
-        var at = offset + shortest
+        var at = offset + 1
         while at < data.count {
             if end(data, at: at) != nil {
                 for skipped in 0...UInt64((at - offset) / shortest) {
@@ -182,10 +191,11 @@ struct Frame: Sendable {
                 frames.append(frame)
                 at = frame.end
                 end = at
-                continue
+                if at < data.count { continue }
             }
             // A damaged length may have led here, from past the start of the next frame.
             let misled = frames.last.flatMap { $0.open(data, key) == nil ? $0.offset : nil }
+            if misled == nil && at == data.count { break }
             var next = (misled ?? at) + 1
             while next < data.count, Frame(data, at: next)?.open(data, key) == nil { next += 1 }
             if next >= data.count { break }

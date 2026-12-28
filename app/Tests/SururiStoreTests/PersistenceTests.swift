@@ -215,6 +215,20 @@ import Testing
         place.running.start(second)
     }
 
+    /// The process before took long to end, and nobody types any more.
+    @Test func whatCouldNotBeSavedIsSavedLater() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add([entry(0)], to: place.store())
+        let second = place.another(patience: .init(usual: 0, retry: 0.02))
+        await add([entry(1)], to: second)
+        #expect(second.state == .taken)
+        place.running.start(second)
+        try await wait { second.state == .ready }
+        #expect(second.count == 2)
+        #expect(await place.reopen().count == 2)
+    }
+
     /// A failure that says nothing about the files is over at some time.
     @Test func whatFailedIsTriedAgain() async throws {
         let place = Place()
