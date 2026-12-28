@@ -31,6 +31,8 @@ public final class Session {
     var stage = Stage.empty
     var composition: Composition
     var suggestions = ChoiceList([])
+    /// The first suggestion is the text as it is shown already.
+    var suggestsTyped = false
     /// The phrase in front of the input.
     var front = Front.none
     /// When the last record was written, if the next one may go on with its sentence.
@@ -118,6 +120,7 @@ public final class Session {
     public func breakContext() {
         front = .none
         openSentence = nil
+        if case .empty = stage { composition.followsWord = false }
     }
 
     /// Ends the composition without committing it.
@@ -125,6 +128,7 @@ public final class Session {
         stage = .empty
         composition = Composition(dictionary, context)
         suggestions = ChoiceList([])
+        suggestsTyped = false
     }
 
     func switchMode(_ new: InputMode, _ reply: inout Reply) {
@@ -143,11 +147,12 @@ public final class Session {
             reply.marked = Marked(segments: [.init(text: display.text, style: .typing)], cursor: display.cursor)
             if !suggestions.isEmpty { reply.panel = .suggestions(suggestions, selected: nil) }
         case .choosing(let selected):
-            let text = composition.lead + suggestions.candidate(selected).string
+            let candidate = suggestions.candidate(selected)
+            let text = composition.lead(candidate.text) + candidate.string
             reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
             reply.panel = .suggestions(suggestions, selected: selected)
         case .converting(let conversion):
-            reply.marked = conversion.marked
+            reply.marked = conversion.marked(lead: composition.lead(conversion.clauses[0].candidate.text))
             reply.panel = conversion.panel
         }
         return reply

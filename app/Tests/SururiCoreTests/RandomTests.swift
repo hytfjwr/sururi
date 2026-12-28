@@ -1,5 +1,6 @@
 import Foundation
 import SururiCore
+@testable import SururiEngine
 import Testing
 
 /// SplitMix64, so that a failure can be repeated.
@@ -48,8 +49,11 @@ struct Seeded: RandomNumberGenerator {
             if i % 900 == 0 { t.session.settings.width.digits = .half }
             if t.session.mode == .roman { t.press(KeyPress(.kana)) }
         }
-        // The history has all of it. Only the number of spaces in a row is not kept, nor are those
-        // between two sentences.
+        try expectTheHistoryHasAll(of: t, seed)
+    }
+
+    /// Only the number of spaces in a row is not kept, nor are those between two sentences.
+    func expectTheHistoryHasAll(of t: Typist, _ seed: UInt64) throws {
         func words(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         var rest = words(t.written)[...]
         for sentence in try t.sentences() {
@@ -62,7 +66,7 @@ struct Seeded: RandomNumberGenerator {
 
     /// Long compositions, where few keys end them.
     @Test(arguments: [7, 8, 9] as [UInt64])
-    func longCompositions(seed: UInt64) {
+    func longCompositions(seed: UInt64) throws {
         var random = Seeded(state: seed)
         let letters = Array("aiueoksn-.1".utf8)
         let keys: [KeyPress] = Typist.parse("<left><right><bs><del><home><end><space><S-left><S-right><esc><f10><tab>")
@@ -74,5 +78,21 @@ struct Seeded: RandomNumberGenerator {
                 t.press(keys.randomElement(using: &random)!)
             }
         }
+        #expect(t.written.count > 200)
+        try expectTheHistoryHasAll(of: t, seed)
+    }
+
+    /// The history may be damaged in a way that nobody has thought of. Kana can still be typed.
+    @Test func aDamagedHistoryLeavesKana() throws {
+        let t = Typist()
+        t.session.past.recent = try .copying([UInt8](repeating: 0xFF, count: 4096))
+        t.type("kyouha")
+        #expect(t.marked == "きょうは")
+        t.type("<space>")
+        #expect(t.marked == "きょうは")
+        t.type("<space>")
+        #expect(t.marked == "キョウハ")
+        t.type("<enter>rust<enter>")
+        #expect(t.committed.hasPrefix("キョウハ") && !t.reply.rows.isEmpty)
     }
 }

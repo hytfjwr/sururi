@@ -37,6 +37,23 @@ import Testing
         #expect(t.marked == typed || (typed == "ltu" && ["xtu", "ltsu", "xtsu"].contains(t.marked)))
     }
 
+    /// What the cursor has passed stays what it is, whatever is typed or done after that.
+    @Test(arguments: [
+        ("mina<left>n<end><space>", "みんな"), ("mina<left>n<end>de", "みんなで"), ("hoya<left>n<end>de", "ほんやで"),
+        ("hoya<left>n<end><f7>", "ホンヤ"), ("hoya<left>n<end><f10>", "honnya"), ("kai<left>n<end>na", "かんいな"),
+        ("siai<left><left>n<end>de", "しんあいで"), ("kan<left>k<end>i", "かkんい"), ("kan<left>k<end>de", "かkんで"),
+        // The cursor right behind っ.
+        ("katte<left><f7>", "カッテ"), ("gakkou<left><left><space>", "学校"), ("zassi<left><space>", "雑誌"), ("katt<bs><f6>", "かっ"),
+        ("matte<left><left><f7>", "マッテ"), ("kitte<left>i", "きっいて"),
+        // The width of marks.
+        ("sugoi!<left>a", "すごいあ！"), ("(warai)<home>a", "あ（わらい）"), ("(warai)<space><esc>to", "（わらい）と"),
+        ("ka,ki<left><left>ku", "かく、き"), ("[ka]<home><end>", "「か」"), ("10.5<left><left><del>", "105"), ("3.5<home><end>a", "3.5あ"),
+        ("github.com<home><end>ni", "github.comに"), ("sugoi!!<left><left><end>a", "すごい！！あ"),
+    ])
+    func whatTheCursorHasPassedStays(keys: String, text: String) {
+        #expect(shown(keys) == text)
+    }
+
     /// Going through きゃ does not change how it was spelled. An edit in its middle does.
     @Test(arguments: [
         ("kya<left><right>", "kya"), ("kyakya<left><left><left>", "kyakya"), ("syasya<home><right><end>", "syasya"),

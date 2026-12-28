@@ -9,28 +9,64 @@ extension Session {
         case .empty:
             return
         case .composing:
-            let reading = composition.reading(settings.width)
-            let text = reading.text(katakana: mode == .katakana)
-            write([Segment(reading: reading.codes, text: Array(text.utf8))], rightID: 0, flags: Records.direct, &reply)
+            let typed = asTyped()
+            write(Self.direct(typed), rightID: typed.rightID, &reply)
         case .choosing(let selected):
             let candidate = suggestions.candidate(selected)
-            write(Segment.of(candidate), rightID: candidate.rightID, flags: 0, &reply)
+            let isTyped = suggestsTyped && selected == 0
+            write(isTyped ? Self.direct(candidate) : Segment.of(candidate), rightID: candidate.rightID, &reply)
         case .converting(let conversion):
             let candidates = conversion.clauses.map(\.candidate)
-            write(candidates.flatMap(Segment.of), rightID: candidates.last?.rightID ?? 0, flags: 0, &reply)
+            write(candidates.flatMap(Segment.of), rightID: candidates.last?.rightID ?? 0, &reply)
         }
         discard()
     }
 
-    private func write(_ segments: [Segment], rightID: UInt16, flags: UInt8, _ reply: inout Reply) {
-        guard let last = segments.last else { return }
-        reply.commit = composition.lead + String(decoding: segments.flatMap(\.text), as: UTF8.self)
+    /// What has been typed without a conversion. If there are words in letters, it is cut into phrases,
+    /// so that they are remembered as words.
+    func asTyped() -> Candidate {
+        let reading = composition.reading(settings.width)
+        let isKatakana = mode == .katakana
+        var candidate = Candidate.plain(reading.codes, reading.text(katakana: isKatakana))
+        guard reading.hasLetters, reading.count <= DictionaryFile.maxReading,
+              let phrases = try? dictionary.convert(reading.codes, front: front, past: past, now: now(), limit: 1)
+        else { return candidate }
+        var parts: [Candidate.Part] = []
+        var end = 0
+        for phrase in phrases {
+            guard phrase.start == end, phrase.length >= 1, end + phrase.length <= reading.count else { return candidate }
+            end += phrase.length
+            let head = phrase.candidates.first?.parts.first?.readingHead ?? phrase.length
+            func length(_ count: Int) -> Int {
+                reading.text(phrase.start..<phrase.start + min(count, phrase.length), katakana: isKatakana).utf8.count
+            }
+            parts.append(.init(reading: phrase.length, readingHead: head, text: length(phrase.length), textHead: length(head)))
+        }
+        guard end == reading.count, parts.reduce(0, { $0 + $1.text }) == candidate.text.count else { return candidate }
+        candidate.parts = parts
+        candidate.rightID = phrases.last?.candidates.first?.rightID ?? 0
+        return candidate
+    }
+
+    /// Nobody chose how the phrases in kana are written.
+    private static func direct(_ candidate: Candidate) -> [Segment] {
+        Segment.of(candidate).map { segment in
+            var segment = segment
+            segment.isDirect = !segment.reading.contains(where: Ascii.isLetter)
+            return segment
+        }
+    }
+
+    private func write(_ segments: [Segment], rightID: UInt16, _ reply: inout Reply) {
+        guard let first = segments.first, let last = segments.last else { return }
+        let lead = composition.lead(first.text)
+        reply.commit = lead + String(decoding: segments.flatMap(\.text), as: UTF8.self)
         let time = now()
         if records && !isPrivate {
             let goesOn = openSentence.map { time >= $0 && time - $0 <= 60 } ?? false
             // A space is not a part of the words around it, but of the sentence.
-            let between = composition.lead.isEmpty ? space : Records.space
-            reply.rows = Records.rows(segments, time: time, flags: goesOn ? flags | Records.continues | between : flags)
+            let between = lead.isEmpty ? space : Records.space
+            reply.rows = Records.rows(segments, time: time, flags: goesOn ? Records.continues | between : 0)
         }
         space = 0
         // A record must not go on from text that left none.

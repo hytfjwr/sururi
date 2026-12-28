@@ -5,7 +5,7 @@ extension Session {
         composition.finish()
         let reading = composition.reading(settings.width)
         let clauses = clauses(reading) ?? [plainClause(reading)]
-        stage = .converting(Conversion(reading: reading, lead: composition.lead, clauses: clauses))
+        stage = .converting(Conversion(reading: reading, clauses: clauses))
     }
 
     /// Makes one phrase of everything and writes it as a function key says.
@@ -14,8 +14,7 @@ extension Session {
         composition.finish()
         let reading = composition.reading(settings.width)
         let clauses = clauses(reading, fixed: [reading.count]) ?? [plainClause(reading)]
-        var conversion = Conversion(
-            reading: reading, lead: composition.lead, clauses: clauses.count == 1 ? clauses : [plainClause(reading)])
+        var conversion = Conversion(reading: reading, clauses: clauses.count == 1 ? clauses : [plainClause(reading)])
         apply(form, to: &conversion)
         stage = .converting(conversion)
     }
@@ -110,11 +109,24 @@ extension Session {
             var choices = reading.codes[range].contains { $0 < 0x80 }
                 ? ChoiceList(Restyle.phrase(phrase.candidates, reading, range))
                 : ChoiceList(phrase.candidates)
-            let others = others(range, before: clauses.last?.choices.candidate(0).rightID ?? front.rightID)
-            if !others.isEmpty { choices.add(others, at: 2) }
+            choices.add(others(range, before: clauses.last?.choices.candidate(0).rightID ?? front.rightID), at: 2)
+            // The last one that is seen without turning the page.
+            choices.add([typed(reading, range, head: phrase.candidates[0].parts.first?.readingHead)], at: 8)
             clauses.append(.init(start: phrase.start, length: phrase.length, choices: choices))
         }
         return end == reading.count && !clauses.isEmpty ? clauses : nil
+    }
+
+    /// The keys of a phrase as they were typed, with the particles behind its head in kana.
+    private func typed(_ reading: Reading, _ range: Range<Int>, head: Int?) -> Candidate {
+        let split = range.lowerBound + min(head ?? range.count, range.count)
+        let keys = composition.keys(in: range.lowerBound..<split)
+        let tail = split..<range.upperBound
+        let text = keys + Array(reading.text(tail, katakana: false).utf8)
+        let part = Candidate.Part(
+            reading: keys.count + tail.count, readingHead: keys.count, text: text.count, textHead: keys.count)
+        return Candidate(
+            isCorrection: false, isUsed: false, rightID: 0, parts: [part], reading: keys + reading.codes[tail], text: text)
     }
 
     /// What a phrase can be when its keys are read in the other language, such as demo for でも.

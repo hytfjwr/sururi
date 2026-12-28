@@ -5,6 +5,8 @@ struct Segment {
     var text: [UInt8]
     var readingHead: Int
     var textHead: Int
+    /// It was committed as it was typed, without a conversion.
+    var isDirect = false
 
     /// The reading is kept in small letters, as it is looked up.
     init(reading: [UInt8], text: [UInt8]) {
@@ -54,7 +56,8 @@ enum Records {
     private static let maxSegments = 64
     private static let maxReading = 255
 
-    /// The records of one commit, as many as it takes, or nothing if there is nothing to keep.
+    /// The records of one commit, as many as it takes, or nothing if there is nothing to keep. `flags`
+    /// tell how it follows the record before it.
     static func rows(_ segments: [Segment], time: UInt32, flags: UInt8) -> [UInt8] {
         guard segments.allSatisfy({ !$0.reading.isEmpty && !$0.text.isEmpty }) else { return [] }
         let segments = segments.flatMap(pieces)
@@ -63,7 +66,10 @@ enum Records {
         while from < segments.count {
             var end = from
             var readings = 0
-            while end < segments.count, end - from < maxSegments, readings + segments[end].reading.count <= maxReading {
+            let isDirect = segments[from].isDirect
+            while end < segments.count, end - from < maxSegments, readings + segments[end].reading.count <= maxReading,
+                  segments[end].isDirect == isDirect
+            {
                 readings += segments[end].reading.count
                 end += 1
             }
@@ -71,7 +77,7 @@ enum Records {
             let length = some.reduce(8) { $0 + 6 + $1.reading.count + $1.text.count }
             guard length <= 0xFFFF else { return [] }
             rows.appendU16(length)
-            rows.append(from == 0 ? flags : flags & direct | continues)
+            rows.append((from == 0 ? flags : continues) | (isDirect ? direct : 0))
             rows.append(UInt8(some.count))
             rows.appendU32(time)
             for segment in some {
@@ -92,12 +98,15 @@ enum Records {
     private static func pieces(_ segment: Segment) -> [Segment] {
         guard segment.reading.count > maxReading else { return [segment] }
         let text = Array(String(decoding: segment.text, as: UTF8.self).unicodeScalars)
-        guard text.count == segment.reading.count else {
-            return [Segment(reading: Array(segment.reading[..<maxReading]), text: segment.text)]
+        func piece(_ reading: ArraySlice<UInt8>, _ text: [UInt8]) -> Segment {
+            var piece = Segment(reading: Array(reading), text: text)
+            piece.isDirect = segment.isDirect
+            return piece
         }
+        guard text.count == segment.reading.count else { return [piece(segment.reading[..<maxReading], segment.text)] }
         return stride(from: 0, to: text.count, by: maxReading).map { from in
             let range = from..<min(from + maxReading, text.count)
-            return Segment(reading: Array(segment.reading[range]), text: text[range].flatMap { Array(String($0).utf8) })
+            return piece(segment.reading[range], text[range].flatMap { Array(String($0).utf8) })
         }
     }
 }

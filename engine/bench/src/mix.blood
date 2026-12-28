@@ -59,7 +59,6 @@ fn weights(args: Vec<str>) -> conv.mix.Weights {
         if f[0] == "kana" { w.kana = v }
         if f[0] == "symbol" { w.symbol = v }
         if f[0] == "rest" { w.rest = v }
-        if f[0] == "stuck" { w.stuck = v }
         if f[0] == "partial" { w.partial = v }
         if f[0] == "unfinished" { w.unfinished = v }
         if f[0] == "fall" { w.fall = v }

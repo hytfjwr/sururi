@@ -161,6 +161,84 @@ import Testing
         }
     }
 
+    /// And after that it is converted, written with a function key and committed as it is shown,
+    /// wherever the cursor is.
+    @Test(arguments: 41...46 as ClosedRange<UInt64>)
+    func whatIsShownIsWhatIsConverted(seed: UInt64) {
+        var random = Seeded(state: seed)
+        for _ in 0..<60 {
+            let keys = Self.text(&random, parts: 3)
+            let moves = String(repeating: "<left>", count: Int.random(in: 1..<9, using: &random))
+            let t = Typist()
+            type(keys, into: t)
+            t.type(moves)
+            let text = t.marked
+            for end in ["<enter>", "<space><enter>", "<f6><esc><enter>", "<space><space><esc><enter>", "<end><enter>"] {
+                let u = Typist()
+                type(keys, into: u)
+                u.type(moves + end)
+                let what = "\(keys)\(moves)\(end): \(text)"
+                if end != "<space><enter>" { #expect(u.committed == text, "\(what)") }
+                let read = Record.read(u.rows).flatMap(\.segments).map(\.reading).joined()
+                #expect(read == Self.plain(text), "\(what)")
+            }
+        }
+    }
+
+    /// In a text without words, kana can be typed anywhere. Nothing changes behind them, and in front
+    /// of them only what makes a word with them.
+    @Test(arguments: 61...66 as ClosedRange<UInt64>)
+    func kanaBetweenKana(seed: UInt64) {
+        var random = Seeded(state: seed)
+        var same = 0
+        var total = 0
+        for _ in 0..<100 {
+            let t = Typist()
+            let keys = (0..<5).map { _ in Self.kana.randomElement(using: &random)! }.joined()
+            type(keys, into: t)
+            t.type(String(repeating: "<left>", count: Int.random(in: 0..<8, using: &random)))
+            if Bool.random(using: &random) { t.type("<end>") }
+            // Letters wait to become kana.
+            let text = t.marked
+            let cursor = String.Index(utf16Offset: t.reply.marked.cursor, in: text)
+            guard let last = text[..<cursor].last, !("a"..."z").contains(last), !("ａ"..."ｚ").contains(last) else { continue }
+            type("sya", into: t)
+            // A mark beside a digit is half width.
+            let isInNumber = last.isNumber || text[cursor...].first?.isNumber ?? false
+            let look = isInNumber ? Self.plain : { $0 }
+            #expect(look(t.marked).hasSuffix(look(String(text[cursor...]))), "\(keys): \(text)")
+            total += 1
+            if look(t.marked) == look(text[..<cursor] + "しゃ" + text[cursor...]) { same += 1 }
+        }
+        #expect(total > 50 && Double(same) >= 0.95 * Double(total), "\(same) of \(total)")
+    }
+
+    /// Enter commits what is shown. Only keys that wait for more look different: they are full width.
+    @Test(arguments: 51...56 as ClosedRange<UInt64>)
+    func whatIsShownIsWhatIsCommitted(seed: UInt64) {
+        var random = Seeded(state: seed)
+        for _ in 0..<8 {
+            let keys = Array(Self.text(&random, parts: 3).utf8)
+            let t = Typist()
+            for i in keys.indices {
+                t.press(KeyPress(.character(keys[i])))
+                let u = Typist()
+                for key in keys[...i] { u.press(KeyPress(.character(key))) }
+                #expect(u.marked == t.marked && u.committed.isEmpty)
+                u.type("<enter>")
+                #expect(u.committed == Self.settled(t.marked), "\(String(decoding: keys[...i], as: UTF8.self))")
+            }
+        }
+    }
+
+    /// What is shown, with the keys that wait at its end as they are when nothing follows.
+    static func settled(_ text: String) -> String {
+        let waiting = text.reversed().prefix { ("ａ"..."ｚ").contains($0) }
+        if waiting.isEmpty { return text }
+        let front = text.dropLast(waiting.count)
+        return front + (waiting.count == 1 && waiting.first == "ｎ" ? "ん" : plain(String(waiting.reversed())))
+    }
+
     /// One key takes away one character, from either side, until nothing is left.
     @Test(arguments: 11...16 as ClosedRange<UInt64>)
     func deletingTakesOneAtATime(seed: UInt64) {
@@ -215,8 +293,12 @@ import Testing
                 total += 1
                 if Self.plain(after.front).hasPrefix(Self.plain(before.front)) { same += 1 }
             }
+            // Kana between kana and a mark, or before other kana, do not even change its width.
+            if more.allSatisfy(\.isLetter), before.front.last.map({ !$0.isASCII }) ?? false {
+                #expect(after.back == before.back, "\(what)")
+            }
             for _ in 0..<after.front.count { t.type("<bs>") }
-            #expect(t.marked == after.back && t.reply.marked.cursor == 0, "\(what)")
+            #expect(Self.plain(t.marked) == Self.plain(after.back) && t.reply.marked.cursor == 0, "\(what)")
         }
         #expect(Double(same) >= 0.85 * Double(total), "\(same) of \(total)")
     }
@@ -229,6 +311,7 @@ import Testing
             let t = Typist()
             let keys = Self.text(&random, parts: 3)
             type(keys, into: t)
+            for _ in 0..<Int.random(in: 0..<4, using: &random) { t.type("<left>") }
             t.type("<space>")
             #expect(!t.segments.isEmpty && t.segments.allSatisfy { !$0.isEmpty }, "\(keys)")
             t.type("<space><down><right><S-left><f7><f10><esc>")

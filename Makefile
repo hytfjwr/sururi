@@ -62,7 +62,7 @@ test: test-engine test-app ## Run all tests
 
 test-engine: build/sururi.dic ## Run the tests of the engine, also with random input
 	@cd engine && $(BLOOD) test && $(BLOOD) build bench.fuzz.main -o ../build/fuzz
-	@for seed in 1 2 3 4; do build/fuzz build/sururi.dic $$seed 15000 || exit 1; done
+	@printf '%s\n' 1 2 3 4 | xargs -P 4 -I SEED build/fuzz build/sururi.dic SEED 15000
 
 test-app: build/engine/libsururi.a build/sururi.dic ## Run the tests of the app
 	@swift test --package-path app

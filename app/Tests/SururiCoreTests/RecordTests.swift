@@ -157,6 +157,20 @@ struct Record {
         #expect(try sentences("ka.<enter><space>ki<enter>") == ["か。", "き"])
     }
 
+    /// Nobody chose how the kana are written, but a word in letters is meant as one.
+    @Test func wordsInLettersAreRecordedAsWords() {
+        let t = Typist()
+        t.type("Bloodde<enter>")
+        #expect(t.committed == "Bloodで" && flags(t) == [0])
+        #expect(Record.read(t.rows)[0].segments.map(\.head) == ["Blood"])
+
+        let u = Typist()
+        u.type("kyouhamozcwotukau<enter>")
+        #expect(u.committed == "きょうはmozcをつかう" && flags(u) == [direct, continues, direct | continues])
+        #expect(Record.read(u.rows).flatMap(\.segments).map(\.text).joined() == u.committed)
+        #expect(Record.read(u.rows)[1].segments.map(\.text) == ["mozcを"])
+    }
+
     @Test func manyPhrasesBecomeSeveralRecords() {
         let t = Typist()
         t.type(String(repeating: "kiga", count: 70) + "<space><enter>")
@@ -191,9 +205,8 @@ struct Record {
     @Test func whatWasChosenKeepsItsWidth() throws {
         let t = Typist()
         t.type("sugoi!<space><S-right><space>")
-        for _ in 1..<t.choices.count { t.type("<space>") }
-        #expect(t.marked == "すごい！")
-        t.type("<up><enter>")
+        for _ in t.choices where t.marked != "すごい!" { t.type("<space>") }
+        t.type("<enter>")
         #expect(t.committed == "すごい!")
         t.session.past.recent = try HistoryIndex.empty.adding(t.rows)
         t.session.breakContext()

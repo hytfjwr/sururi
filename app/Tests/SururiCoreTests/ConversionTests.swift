@@ -114,15 +114,45 @@ import Testing
         #expect(t.marked == "１００％")
     }
 
-    /// Kana and ASCII: the ASCII is in the width of the reading, and the variant comes last.
+    /// Kana and ASCII: the ASCII is in the width of the reading, and the variant comes late.
     @Test func candidatesWithASCII() {
         let t = Typist()
         t.type("sugoi!<space><S-right><space>")
         let texts = t.choices.map(\.text)
-        #expect(texts.first == "すごい！" && texts.last == "すごい!" && Set(texts).count == texts.count)
+        #expect(texts.first == "すごい！" && texts.suffix(2) == ["すごい!", "sugoi!"] && Set(texts).count == texts.count)
         let u = Typist()
         u.type("100%no<space><space>")
         #expect(u.choices.first?.text == "100%の" && u.choices.last?.text == "１００％の")
+    }
+
+    // MARK: The keys
+
+    /// What was typed is among the choices on the first page, with the particles in kana.
+    @Test(arguments: [
+        ("bantoha", "bantoは", "banto"), ("hasi", "hasi", "hasi"), ("konnnitiha", "konnnitiha", "konnnitiha"),
+        ("kyouto", "kyouto", "kyouto"), ("rustde", "rustで", "rust"), ("mozcwo", "mozcを", "mozc"), ("Tokyoni", "Tokyoに", "Tokyo"),
+    ])
+    func theKeysAreAmongTheChoices(keys: String, text: String, head: String) {
+        let t = Typist()
+        t.type(keys + "<space><space>")
+        let texts = t.choices.map(\.text)
+        #expect(texts.prefix(9).contains(text) && Set(texts).count == texts.count, "\(texts)")
+        for _ in texts where t.marked != text { t.type("<space>") }
+        t.type("<enter>")
+        #expect(t.committed == text)
+        let segment = Record.read(t.rows)[0].segments[0]
+        #expect(segment.reading == text.lowercased() && segment.head == head)
+    }
+
+    @Test func theKeysOfOnePhraseOfSeveral() {
+        let t = Typist()
+        t.type("bantohaugoku<space><space>")
+        #expect(t.segments.count == 2 && t.choices.prefix(9).contains { $0.text == "bantoは" })
+        t.type("<right><space>")
+        #expect(t.choices.prefix(9).contains { $0.text == "ugoku" })
+        // An edit changes them.
+        t.type("<esc><esc>kya<bs>ku<space><space>")
+        #expect(t.choices.contains { $0.text.hasSuffix("kiku") || $0.text == "kiku" })
     }
 
     @Test func aLiteralWordIsConvertedAsItIs() {

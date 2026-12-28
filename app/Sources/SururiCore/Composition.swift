@@ -19,8 +19,10 @@ struct Composition {
         var isCut = false
         /// The key stays a part of the kana that it makes.
         var isKana = false
+        /// It spells a kana that is shown, and is not what the person has typed. It makes no word.
+        var isSpelled = false
 
-        var use: Split.Use { kept != nil ? .letter : isKana ? .kana : .open }
+        var use: Split.Use { kept != nil ? .letter : isKana || isSpelled ? .kana : .open }
     }
 
     private let dictionary: DictionaryFile
@@ -35,7 +37,6 @@ struct Composition {
     private var inside = 0
     /// The romaji state of the waiting keys.
     private(set) var state: UInt8 = 0
-    private var isLiteral = false
 
     init(_ dictionary: DictionaryFile, _ context: Context = Context()) {
         self.dictionary = dictionary
@@ -51,6 +52,18 @@ struct Composition {
     }
 
     private var isWaiting: Bool { cursor > 0 && units[cursor - 1].isWaiting }
+    /// There is a capital in front of the cursor, and it makes letters of all keys behind it.
+    private var isLiteral: Bool {
+        !context.findsEnglish && keys[..<place].contains { $0.kept.map(Ascii.isUpper) ?? false }
+    }
+    /// The waiting keys seem to go on with the word in front of them.
+    private var waitsBehindWord: Bool {
+        guard isWaiting, cursor > 1, units[cursor - 2].isEnglish, let last = units[cursor - 2].codes.last else { return false }
+        return Ascii.isLetter(last)
+    }
+
+    /// There are letters that did not become kana, more than the one that a slip leaves.
+    var hasWord: Bool { units.count { $0.isEnglish && $0.codes.allSatisfy(Ascii.isLetter) } > 1 }
 
     /// The codes without the waiting keys.
     var settledCodes: [UInt8] { units.flatMap { $0.isWaiting ? [] : $0.codes } }
@@ -70,10 +83,11 @@ struct Composition {
         Reading(units.flatMap { $0.isWaiting ? flushed($0) : [$0] }, rule: rule)
     }
 
-    /// The space between two English words, when the first one is in front.
-    var lead: String {
-        guard followsWord, let first = units.first, let code = first.codes.first else { return "" }
-        return first.isEnglish || Ascii.isDigit(code) ? " " : ""
+    /// The space between two English words, when the first one is in front of this text and it begins
+    /// with the other.
+    func lead(_ text: some Collection<UInt8>) -> String {
+        guard followsWord, let first = text.first else { return "" }
+        return Ascii.isAlphanumeric(first) || (Ascii.isMark(first) && units.first?.isEnglish == true) ? " " : ""
     }
 
     /// The keys as they were typed.
@@ -99,18 +113,19 @@ struct Composition {
     }
 
     /// The text as it is shown, and where the cursor is in it, in UTF-16 units. Waiting keys are
-    /// full width where kana will be, so that the text does not jump.
+    /// full width where kana will be, so that the text does not jump. Behind a word they are letters.
     func display(_ rule: WidthRule, katakana: Bool, waiting: WidthRule.Width = .full) -> (text: String, cursor: Int) {
         let settled = Reading(units.filter { !$0.isWaiting }, rule: rule)
         let split = units[..<cursor].reduce(inside) { $0 + ($1.isWaiting ? 0 : $1.codes.count) }
-        var text = lead + settled.text(0..<split, katakana: katakana)
+        var text = settled.text(0..<split, katakana: katakana)
         if isWaiting {
             let keys = String(decoding: units[cursor - 1].codes, as: UTF8.self)
-            text += waiting == .full ? Ascii.fullWidth(keys) : keys
+            text += waiting == .full && !waitsBehindWord ? Ascii.fullWidth(keys) : keys
         }
         let end = text.utf16.count
         text += settled.text(split..<settled.count, katakana: katakana)
-        return (text, end)
+        let lead = lead(text.utf8)
+        return (lead + text, lead.utf16.count + end)
     }
 
     // MARK: The other language
@@ -149,20 +164,21 @@ struct Composition {
     /// Types a printable ASCII key at the cursor.
     mutating func insert(_ key: UInt8) {
         divide()
-        if !isWaiting { settle() }
-        if !context.findsEnglish, Ascii.isUpper(key), !isLiteral {
-            flush()
-            settle()
-            isLiteral = true
-        }
+        let isLetter = isLiteral || (!context.findsEnglish && Ascii.isUpper(key))
+        if isLetter { flush() }
+        if !isWaiting { settle(inFrontOfLetter: isLetter) }
         let place = place
-        release(place)
-        keys.insert(Key(typed: key, kept: isLiteral ? key : nil), at: place)
+        if !isLetter { release(place) }
+        keys.insert(Key(typed: key, kept: isLetter ? key : nil), at: place)
         read(cursor: place + 1)
     }
 
     /// Nothing more will be typed: reads everything once more.
-    mutating func finish() { read(cursor: place, options: .ended) }
+    mutating func finish() {
+        if isWaiting { return read(cursor: place, options: .ended) }
+        respell()
+        read(cursor: keys.count, options: .ended)
+    }
 
     mutating func backspace() {
         divide()
@@ -252,11 +268,16 @@ struct Composition {
 
     /// Asks the engine what the keys are.
     private mutating func read(cursor place: Int, options: Split.Options = []) {
-        let split = try? dictionary.split(
-            keys.map { $0.kept ?? $0.typed }, uses: keys.map(\.use), cursor: place,
-            options: context.findsEnglish ? options.union(.english) : options, before: context.before, past: context.past,
-            now: context.now)
-        if let split, split.units.reduce(0, { $0 + $1.keys }) == keys.count {
+        func split(_ options: Split.Options, before: UInt16, past: Past) -> Split? {
+            let split = try? dictionary.split(
+                keys.map { $0.kept ?? $0.typed }, uses: keys.map(\.use), cursor: place, options: options, before: before,
+                past: past, now: context.now)
+            return split?.units.reduce(0, { $0 + $1.keys }) == keys.count ? split : nil
+        }
+        // Without what it needs only for words, there is still kana.
+        if let split = split(context.findsEnglish ? options.union(.english) : options, before: context.before, past: context.past)
+            ?? split(options, before: 0, past: .none)
+        {
             units = split.units
             state = split.state
         } else {
@@ -280,7 +301,7 @@ struct Composition {
 
     /// What waiting keys are when no key follows: ん, or the letters.
     private func flushed(_ unit: Split.Unit) -> [Split.Unit] {
-        let codes = dictionary.flush(state)
+        let codes = waitsBehindWord ? [] : dictionary.flush(state)
         if !codes.isEmpty { return [Split.Unit(keys: unit.keys, codes: codes)] }
         return unit.codes.map { Split.Unit(keys: 1, codes: [$0], isEnglish: true) }
     }
@@ -310,12 +331,33 @@ struct Composition {
     private mutating func stand() {
         flush()
         keepWords()
+        respell()
         var key = 0
         for unit in units {
             // The point of a number is no 。 without its digits.
-            if Ascii.isMark(unit.codes[0]) { keys[key].kept = unit.codes[0] }
+            let code = unit.codes[0]
+            if Ascii.isMark(code), dictionary.step(0, code).codes != [code] { keys[key].kept = code }
             for i in key..<key + unit.keys where keys[i].kept == nil { keys[i].isKana = true }
             key += unit.keys
+        }
+    }
+
+    /// Kana that owe what they are to the keys around them get their usual keys, so that they stay the
+    /// same when those change. An n is enough for ん in front of a consonant, a letter, and at the end.
+    private mutating func respell() {
+        for i in units.indices where !units[i].isEnglish && !units[i].isWaiting {
+            let first = units[..<i].reduce(0) { $0 + $1.keys }
+            let next = first + units[i].keys
+            let state = keys[first..<next].reduce(0) { dictionary.step($0, $1.typed).state }
+            if state == 0 { continue }
+            if next < keys.count, keys[next].kept == nil, !units[i + 1].isEnglish {
+                let on = dictionary.step(state, keys[next].typed)
+                let fresh = dictionary.step(0, keys[next].typed)
+                if on.state == fresh.state && on.codes == units[i].codes + fresh.codes { continue }
+            } else if dictionary.flush(state) == units[i].codes {
+                continue
+            }
+            replace(i, with: units[i].codes)
         }
     }
 
@@ -342,7 +384,6 @@ struct Composition {
     /// been cut, or if the key might make kana with its last letters. The kana in front may turn out to
     /// be a part of the word that is typed.
     private mutating func release(_ place: Int) {
-        if isLiteral { return }
         var from = place
         while from > 0, keys[from - 1].kept != nil { from -= 1 }
         if from < place {
@@ -354,7 +395,7 @@ struct Composition {
                 keys[i].isCut = false
             }
         }
-        while from > 0, keys[from - 1].kept == nil {
+        while from > 0, keys[from - 1].kept == nil, !keys[from - 1].isSpelled {
             from -= 1
             keys[from].isKana = false
         }
@@ -365,7 +406,6 @@ struct Composition {
     private mutating func replace(_ index: Int, with codes: some Collection<UInt8>) {
         let first = units[..<index].reduce(0) { $0 + $1.keys }
         let old = units[index]
-        let isKana = keys[first].isKana
         if codes.isEmpty {
             keys.removeSubrange(first..<first + old.keys)
             units.remove(at: index)
@@ -375,7 +415,7 @@ struct Composition {
             return
         }
         let spelled = codes.flatMap { dictionary.spelling($0) }
-        keys.replaceSubrange(first..<first + old.keys, with: spelled.map { Key(typed: $0, isKana: isKana) })
+        keys.replaceSubrange(first..<first + old.keys, with: spelled.map { Key(typed: $0, isSpelled: true) })
         units[index] = Split.Unit(keys: spelled.count, codes: Array(codes))
     }
 
@@ -389,14 +429,14 @@ struct Composition {
         }
         let spelled = codes.flatMap { dictionary.spelling($0) }
         let place = place
-        keys.replaceSubrange(place..<place + units[cursor].keys, with: spelled.map { Key(typed: $0, isKana: true) })
+        keys.replaceSubrange(place..<place + units[cursor].keys, with: spelled.map { Key(typed: $0, isSpelled: true) })
         units.replaceSubrange(cursor...cursor, with: parts)
         (cursor, inside) = (cursor + 1, 0)
     }
 
     /// Rewrites the keys in front of the cursor if they only made their codes thanks to what followed
-    /// them, like the n of nka.
-    private mutating func settle() {
+    /// them, like the n of nka. In front of a letter that n is enough.
+    private mutating func settle(inFrontOfLetter: Bool = false) {
         guard cursor > 0, !units[cursor - 1].isEnglish, !units[cursor - 1].isWaiting else { return }
         let unit = units[cursor - 1]
         let place = place
@@ -407,6 +447,7 @@ struct Composition {
             state = step.state
             codes += step.codes
         }
-        if state != 0 { replace(cursor - 1, with: unit.codes) }
+        if state == 0 || (inFrontOfLetter && dictionary.flush(state) == unit.codes) { return }
+        replace(cursor - 1, with: unit.codes)
     }
 }

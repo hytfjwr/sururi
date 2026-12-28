@@ -254,6 +254,27 @@ final class Desk {
         })
     }
 
+    /// A text that is too long is committed up to the cursor. The rest of it is still what was typed there.
+    @Test func whatIsLeftOfSuchATextIsNotRecordedEither() async throws {
+        for isSecure in [false, true] {
+            let desk = Desk()
+            desk.isSecure = isSecure
+            try desk.type(String(repeating: "a", count: 240))
+            for _ in 0..<2 { try desk.press(123) }
+            desk.isSecure = false
+            try desk.type("ka")
+            #expect(desk.field.text.count == 238 && desk.field.marked.attributed.string == "かああ")
+            try desk.enter()
+            await desk.store.flush()
+            #expect((desk.store.count == 0) == isSecure)
+            // The next text is a new one.
+            try desk.type("kaigi ")
+            try desk.enter()
+            await desk.store.flush()
+            #expect(desk.store.count > 0)
+        }
+    }
+
     @Test func anAppThatIsNotKnownYetMayBeOneThatIsLeftOut() async throws {
         let desk = Desk()
         desk.preferences.excludedApps = ["com.example.secrets"]

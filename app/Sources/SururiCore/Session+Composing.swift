@@ -13,6 +13,7 @@ extension Session {
             suggest()
         case .space where mode != .roman && !key.control:
             // Behind an English word a space belongs to it.
+            composition.followsWord = false
             let isFull = settings.fullWidthSpace && !(settings.findsEnglish && Self.endsInWord(front.text))
             if isFull != key.shift {
                 reply.commit = "\u{3000}"
@@ -42,7 +43,8 @@ extension Session {
         case .enter:
             commitAll(&reply)
         case .tab, .down:
-            if !suggestions.isEmpty && !(key.key == .tab && key.shift) { stage = .choosing(0) }
+            // What is shown already needs no choice.
+            if !suggestions.isEmpty && !(key.key == .tab && key.shift) { stage = .choosing(suggestsTyped ? 1 : 0) }
         case .backspace:
             composition.backspace()
             edited()
@@ -62,7 +64,7 @@ extension Session {
             composition.moveToEnd()
             edited()
         case .escape:
-            discard()
+            startOver()
         case .function(let number):
             convert(toForm: number)
         case .eisu:
@@ -109,8 +111,12 @@ extension Session {
     func goOn(with key: UInt8, _ reply: inout Reply) {
         var isTyped = false
         if case .composing = stage { isTyped = true }
+        let followedWord = composition.followsWord
         commitAll(&reply)
-        composition.followsWord = settings.findsEnglish && !isTyped && Self.endsInWord(Array(reply.commit.utf8))
+        let text = Array(reply.commit.utf8)
+        // A number that a space sets apart is one of the words, as in iPhone 15 Pro.
+        let goesOn = followedWord && text.first == 0x20 && text.allSatisfy { $0 < 0x80 }
+        composition.followsWord = settings.findsEnglish && !isTyped && (goesOn || Self.endsInWord(text))
         composition.insert(key)
         stage = .composing
         suggest()
@@ -121,6 +127,7 @@ extension Session {
     private func makeRoom(for key: UInt8, _ reply: inout Reply) {
         guard var rest = composition.cutBehindCursor() else { return }
         commitAll(&reply)
+        reply.isPartial = true
         rest.context = context
         rest.insert(key)
         composition = rest
@@ -128,20 +135,28 @@ extension Session {
         suggest()
     }
 
-    /// Whether the last thing in a text is an English word, perhaps with digits at its end.
+    /// Whether the last thing in a text is an English word, perhaps one like EC2 or C++.
     static func endsInWord(_ text: [UInt8]) -> Bool {
-        guard let last = text.last(where: { !Ascii.isDigit($0) }) else { return false }
+        guard let last = text.last(where: { !Ascii.isDigit($0) && $0 != 0x2B && $0 != 0x23 }) else { return false }
         return Ascii.isLetter(last)
     }
 
     /// Follows an edit of the composition.
     private func edited() {
-        if composition.isEmpty { discard() } else { suggest() }
+        if composition.isEmpty { startOver() } else { suggest() }
+    }
+
+    /// Takes away what has been typed. The next word still gets a space if this one had.
+    private func startOver() {
+        let followsWord = composition.followsWord
+        discard()
+        composition.followsWord = followsWord
     }
 
     /// Looks for suggestions for what has been typed.
     func suggest() {
         suggestions = ChoiceList([])
+        suggestsTyped = false
         guard settings.suggests, !isPrivate, composition.isAtEnd else { return }
         let reading = composition.settledCodes
         let typed = composition.typed
@@ -152,7 +167,15 @@ extension Session {
         else { return }
         if reading.contains(where: { $0 < 0x80 }) {
             let input = composition.reading(settings.width)
-            suggestions = ChoiceList(Restyle.suggestions(found, for: input, rule: settings.width))
+            var list = Restyle.suggestions(found, for: input, rule: settings.width)
+            // A word that nobody knows looks like a mistake, but what was typed comes first.
+            if list.first?.isCorrection == true, composition.hasWord {
+                let typed = asTyped()
+                list.removeAll { $0.text == typed.text }
+                suggestsTyped = !list.isEmpty
+                if suggestsTyped { list = [typed] + list.prefix(8) }
+            }
+            suggestions = ChoiceList(list)
         } else {
             suggestions = ChoiceList(found)
         }

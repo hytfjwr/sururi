@@ -79,10 +79,8 @@ pub struct Weights {
     /// A kana or a symbol that no word covers.
     kana: i32
     symbol: i32
-    /// Keys at the end that are not kana yet, also behind a letter that is neither, where they seem to
-    /// belong to the same word, and a Japanese and an English word that lack their ends.
+    /// Keys at the end that are not kana yet, and a Japanese and an English word that lack their ends.
     rest: i32
-    stuck: i32
     partial: i32
     unfinished: i32
     /// An English word of capitals that goes on in lower case, a letter behind a digit, and one more
@@ -107,7 +105,7 @@ pub struct Weights {
 pub const WEIGHTS: Weights = Weights {
     ambiguous: -200, fresh: 1500, short: 900, joined: 1500, stray: 3400, wasted: 5000, unknown: 2500, digit: 1500, mark: 0,
     front: 1500, version: -1500,
-    single: 1500, kana: 6000, symbol: 2000, rest: -500, stuck: 1000, partial: 500, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
+    single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
     leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0,
 }
 
@@ -553,8 +551,9 @@ fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
     if v.count == 0 {
         // Keys that wait for more, and nothing else.
         if v.state != 0 {
+            // Behind a letter that is neither they seem to belong to the same word.
             let from = g.any_but_open(d, id)
-            let cost = v.rare.to_i32() + if g.is_stray(from.node) { w.stuck } else { w.rest }
+            let cost = v.rare.to_i32() + if g.is_stray(from.node) { w.stray } else { w.rest }
             g.put(from, p, t.cursor, FREE, id, id, AS_TYPED, 0, cost)
         }
         if t.keys[p] == 'n' && v.state != 0 { g.put(g.any_but_open(d, id), p, p + 1, OPEN, id, id, AS_TYPED, SINGLE, w.kana + w.single) }

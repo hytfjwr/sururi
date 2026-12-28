@@ -11,7 +11,16 @@ import Testing
 
     @Test func aWordAppearsWhileItIsTyped() {
         #expect(steps("harust") == ["ｈ", "は", "はｒ", "はる", "はるｓ", "はRust"])
-        #expect(steps("rustde").suffix(2) == ["Rustｄ", "Rustで"])
+        #expect(steps("rustde").suffix(2) == ["Rustd", "Rustで"])
+    }
+
+    /// Keys behind a word may go on with it, and look like that at once. Nothing jumps with Enter.
+    @Test(arguments: ["herdr", "gksk", "mozc", "nginx", "kubectl", "zsh", "median", "Tokyo", "Tanaka", "www"])
+    func aWordThatIsNotKnownIsInOnePiece(word: String) {
+        #expect(steps(word).last == word && committed(word + "<enter>") == word)
+        #expect(steps("kyouha" + word).last == "きょうは" + word)
+        #expect(committed("kyouha" + word + "<enter>") == "きょうは" + word)
+        #expect(committed(word + "<space><enter>") == word)
     }
 
     @Test(arguments: [
@@ -84,7 +93,9 @@ import Testing
         for keys in ["watasiha", "kaisya", "youka", "aite", "saseru", "sonoato"] {
             let t = Typist()
             t.type(keys + "<space><space>")
-            #expect(!t.choices.contains { $0.text.contains { $0.isASCII && $0.isLetter } }, "\(keys)")
+            let words = t.choices.map(\.text).filter { $0.contains { $0.isASCII && $0.isLetter } }
+            // Only the keys themselves.
+            #expect(words.allSatisfy { keys.hasPrefix($0.prefix { $0.isASCII }) } && words.count <= 1, "\(keys): \(words)")
         }
     }
 
@@ -183,6 +194,15 @@ import Testing
         ("machine<space>learning<space>no<enter>", "machine learningの"), ("iphone<space>15<enter>", "iPhone 15"),
         ("github<space>niageru<enter>", "GitHubにあげる"), ("kyou<space>github<enter>", "今日GitHub"),
         ("machine<space><enter>learning<enter>", "machinelearning"), ("github<enter><space>", "GitHub"),
+        // More than two of them, and those that end in a number or a mark.
+        ("iphone<space>15<space>pro<enter>", "iPhone 15 pro"), ("python<space>3.12<space>release<enter>", "Python 3.12 release"),
+        ("c++<space>code<enter>", "C++ code"), ("2027<space>nen<enter>", "2027ねん"),
+        // What is typed in place of something else still comes behind a word.
+        ("machine<space>l<bs>learning<enter>", "machine learning"), ("machine<space>ka<esc>learning<enter>", "machine learning"),
+        ("machine<space>l<bs><space>learning<enter>", "machinelearning"),
+        // It is the text that counts, not how it was read at first.
+        ("github<space>demo<space><space><space><enter>", "GitHub demo"), ("machine<space>to<f10><enter>", "machine to"),
+        ("github<space>nodewo<space><space><f6><enter>", "GitHubのでを"), ("github<space>demo<f7><enter>", "GitHubデモ"),
     ])
     func betweenWords(keys: String, text: String) {
         #expect(committed(keys) == text)
@@ -202,7 +222,7 @@ import Testing
         #expect(t.committed == "machine learning")
         let records = Record.read(t.rows)
         #expect(records.flatMap(\.segments).map(\.text) == ["machine", "learning"])
-        #expect(records.map(\.flags) == [0, 0b111])
+        #expect(records.map(\.flags) == [0, 0b101])
     }
 
     @Test func aSpaceBehindAWordIsHalfWidth() {
@@ -263,5 +283,27 @@ import Testing
         #expect(t.committed == "かんAde,.で")
         t.type("machine<f10>Learning<enter><space>")
         #expect(t.committed.hasSuffix("machineLearning\u{3000}"))
+    }
+
+    /// Only a capital that is still there, in front of the cursor, makes letters of the keys.
+    @Test(arguments: [
+        ("kanA<bs>ka", "かんか"), ("watasiAPI<home>kyou", "きょうわたしAPI"), ("openAI", "おぺんAI"), ("kanAPI<left>ka", "かんAPkaI"),
+        ("kkA", "っkA"), ("API<home>ka<end>de", "かAPIde"), ("APIde<left><left><bs><bs><bs>ka", "かde"),
+    ])
+    func lettersBehindACapital(keys: String, text: String) {
+        let t = Typist()
+        t.session.settings.findsEnglish = false
+        t.type(keys)
+        #expect(t.marked == text)
+        t.type("<enter>")
+        #expect(t.committed == text)
+    }
+
+    @Test(arguments: ["openAI", "amazonEC2", "onAir", "konnnitihaA"])
+    func theKeysInFrontOfACapital(keys: String) {
+        let t = Typist()
+        t.session.settings.findsEnglish = false
+        t.type(keys + "<f10>")
+        #expect(t.marked == keys)
     }
 }

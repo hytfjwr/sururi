@@ -86,6 +86,19 @@ public struct Candidates: RandomAccessCollection, Sendable {
     public var startIndex: Int { 0 }
     public var endIndex: Int { starts.count }
 
+    /// Whether one of them has this text, without reading them.
+    public func contains(text: [UInt8]) -> Bool {
+        starts.contains { at in
+            var from = at + 8 + Int(bytes[at + 3]) * 6
+            var count = 0
+            for p in stride(from: at + 8, to: from, by: 6) {
+                from += Int(bytes[p])
+                count += bytes.u16(p + 2)
+            }
+            return count == text.count && bytes[from..<from + count].elementsEqual(text)
+        }
+    }
+
     public subscript(i: Int) -> Candidate {
         let at = starts[i]
         let count = Int(bytes[at + 3])

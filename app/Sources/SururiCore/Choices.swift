@@ -27,9 +27,8 @@ public struct ChoiceList: RandomAccessCollection, Sendable {
     }
 
     private let storage: Storage
-    /// More choices, and where they stand among the others.
-    private var added: [Candidate] = []
-    private var place = 0
+    /// More choices, and where they stand in the whole list, in that order.
+    private var added: [(index: Int, candidate: Candidate)] = []
 
     init(_ candidates: Candidates) { storage = .engine(candidates) }
     init(_ candidates: [Candidate]) { storage = .list(candidates) }
@@ -46,19 +45,34 @@ public struct ChoiceList: RandomAccessCollection, Sendable {
 
     public subscript(i: Int) -> Choice { Choice(candidate(i)) }
 
-    /// Adds those that are not there yet, the first at `place`.
-    mutating func add(_ candidates: [Candidate], at place: Int) {
-        let texts = Set((0..<stored).map { candidate($0).text })
-        added = candidates.filter { !texts.contains($0.text) }
-        self.place = Swift.min(place, stored)
+    /// Adds those that are not there yet, the first at `index`, or at the end of a shorter list.
+    mutating func add(_ candidates: [Candidate], at index: Int) {
+        var index = Swift.min(index, count)
+        for candidate in candidates where !contains(text: candidate.text) {
+            for i in added.indices where added[i].index >= index { added[i].index += 1 }
+            let place = added.firstIndex { $0.index > index } ?? added.count
+            added.insert((index, candidate), at: place)
+            index += 1
+        }
+    }
+
+    private func contains(text: [UInt8]) -> Bool {
+        if added.contains(where: { $0.candidate.text == text }) { return true }
+        return switch storage {
+        case .engine(let candidates): candidates.contains(text: text)
+        case .list(let candidates): candidates.contains { $0.text == text }
+        }
     }
 
     func candidate(_ i: Int) -> Candidate {
-        if i >= place && i < place + added.count { return added[i - place] }
-        let i = i < place ? i : i - added.count
+        var before = 0
+        for more in added where more.index <= i {
+            if more.index == i { return more.candidate }
+            before += 1
+        }
         return switch storage {
-        case .engine(let candidates): candidates[i]
-        case .list(let candidates): candidates[i]
+        case .engine(let candidates): candidates[i - before]
+        case .list(let candidates): candidates[i - before]
         }
     }
 }

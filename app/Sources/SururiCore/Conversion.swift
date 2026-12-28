@@ -14,13 +14,12 @@ struct Conversion {
     }
 
     let reading: Reading
-    /// A space in front of an English word that goes on from another one.
-    var lead = ""
     var clauses: [Clause]
     var focus = 0
     var showsPanel = false
 
-    var marked: Marked {
+    /// `lead` is what stands in front of all phrases.
+    func marked(lead: String) -> Marked {
         var marked = Marked()
         if !lead.isEmpty { marked = Marked(segments: [.init(text: lead, style: .phrase)], cursor: lead.utf16.count) }
         for (i, clause) in clauses.enumerated() {

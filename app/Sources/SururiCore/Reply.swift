@@ -40,6 +40,8 @@ public struct Reply: Sendable {
     public var handled = true
     /// Text to insert, before `marked` is shown.
     public var commit = ""
+    /// Some of `marked` had been typed before this key, together with what is committed.
+    public var isPartial = false
     public var marked = Marked()
     public var panel = Panel.hidden
     /// Records of the history for this commit.

@@ -165,7 +165,7 @@ public final class Typing {
             guard turn == turns else { return }
             marked = Marked()
             // The key may have begun the next text.
-            session.records = true
+            if !reply.isPartial { session.records = true }
             checkRecording()
         }
         if reply.marked != marked {

@@ -63,11 +63,56 @@ import Testing
 
     @Test func aNumberWithoutASuggestionDoesNothing() {
         let t = Typist()
-        t.type("arigatpu<tab>")
-        let count = t.choices.count
-        guard count < 9 else { return }
+        t.type("mozc<tab>")
+        #expect(t.choices.count < 9 && t.selected == 1)
         t.type("9")
-        #expect(t.selected == 0 && t.committed.isEmpty)
+        #expect(t.selected == 1 && t.committed.isEmpty)
+    }
+
+    // MARK: What was typed
+
+    /// A word that nobody knows looks like a mistake. What it could have been comes after it.
+    @Test(arguments: [("mozc", "mozc"), ("korehamozc", "これはmozc"), ("arigatp", "arigatp"), ("mozcwotukattamozc", "mozcをつかったmozc")])
+    func whatWasTypedComesFirst(keys: String, text: String) throws {
+        let t = Typist()
+        t.type(keys)
+        #expect(t.marked == text && t.selected == nil)
+        try #require(t.choices.count > 1)
+        #expect(t.choices[0].text == text && !t.choices[0].isCorrection && t.choices[1].isCorrection)
+        #expect(t.choices.count { $0.text == text } == 1 && t.choices.count <= 9)
+        // Tab goes to the first one that is something else.
+        t.type("<tab>")
+        #expect(t.selected == 1 && t.marked == t.choices[1].text)
+        t.type("<up>")
+        #expect(t.selected == 0 && t.marked == text)
+        t.type("<up>")
+        #expect(t.selected == nil && t.marked == text)
+        t.type("<down>2<down>1<enter>")
+        #expect(t.committed == text)
+        #expect(Record.read(t.rows).flatMap(\.segments).map(\.text).joined() == text)
+    }
+
+    @Test func whatWasTypedCanBeClicked() {
+        let t = Typist()
+        t.type("mozc")
+        t.take(t.session.pick(0))
+        #expect(t.committed == "mozc" && t.marked.isEmpty && Record.read(t.rows).map(\.flags) == [0])
+    }
+
+    /// It would only say again what is there: one letter is a slip, and the others are no mistake.
+    @Test(arguments: ["kyouhaiitenkidsune", "herdr", "kubectl", "typesc", "arigatou", "kyouhagithub", "desu.k"])
+    func whatWasTypedIsNotRepeated(keys: String) {
+        let t = Typist()
+        t.type(keys)
+        #expect(!t.choices.contains { $0.text == t.marked && !$0.isUsed }, "\(t.choices.map(\.text))")
+    }
+
+    @Test func whatWasTypedInKatakana() {
+        let t = Typist()
+        t.take(t.session.select(.katakana))
+        t.type("korehamozc")
+        #expect(t.marked == "コレハmozc")
+        if t.choices.first?.isCorrection == false { #expect(t.choices[0].text == "コレハmozc") }
     }
 
     @Test func typingCommitsAndGoesOn() {
