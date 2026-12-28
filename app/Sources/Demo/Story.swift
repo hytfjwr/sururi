@@ -84,7 +84,7 @@ let story = [
             .press(.menu, rest: 600),
             .type("kaigi", pace: 130, rest: 900),
             .press(.down, 2, pace: 300, rest: 700),
-            .press(.enter, rest: 2200),
+            .press(.enter, rest: 2100),
         ],
         result: "明日の会議はオンラインでお願いします"),
 ]

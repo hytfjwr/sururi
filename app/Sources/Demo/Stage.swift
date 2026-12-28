@@ -218,6 +218,10 @@ final class Field: TextClient {
         committed += text
         marked = Marked()
         view.insertText(text, replacementRange: Self.here)
+        // AppKit keeps the attributes of a text that goes in as it was shown.
+        if let storage = view.textStorage {
+            storage.removeAttribute(.underlineStyle, range: NSRange(location: 0, length: storage.length))
+        }
     }
 
     func mark(_ marked: Marked) {
