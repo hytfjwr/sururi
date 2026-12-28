@@ -5,6 +5,9 @@
 # SIGN_IDENTITY names the certificate to sign with, - for an ad hoc signature. Without it the first
 # certificate for development is taken. After an ad hoc signature the keychain asks again whether the
 # app may use the key of the history, since it cannot tell that it is the same app.
+#
+# VERSION is the version of the release that is being made. Without it, the app gets the one of the last
+# release that is in this source.
 set -eu
 cd "$(dirname "$0")/.."
 BLOOD="$(tools/fetch-blood.sh)"
@@ -23,6 +26,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Licenses"
 cp "app/.build/$CONFIG/Sururi" "$APP/Contents/MacOS/"
 [ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/Sururi"
 cp app/Support/Info.plist "$APP/Contents/"
+VERSION="${VERSION:-$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2> /dev/null || true)}"
+if [ -n "$VERSION" ]; then
+    plutil -replace CFBundleShortVersionString -string "${VERSION#v}" "$APP/Contents/Info.plist"
+    plutil -replace CFBundleVersion -string "${VERSION#v}" "$APP/Contents/Info.plist"
+fi
 cp -R app/Support/ja.lproj app/Support/en.lproj "$APP/Contents/Resources/"
 cp build/sururi.dic build/history.seed "$APP/Contents/Resources/"
 # Every account of this Mac may start it from /Library/Input Methods.
