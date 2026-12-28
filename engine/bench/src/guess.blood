@@ -2,23 +2,11 @@
 namespace bench.guess
 
 /// What the keys have become so far.
-pub struct Typed {
-    key: Vec<u8>
-    state: u8
-}
-
-pub fn type_keys(x: base.dic.Dic, d: [u8], keys: [u8]) -> Typed {
-    let t = Typed { key: [], state: 0 }
-    for k in keys {
-        let s = base.romaji.step(d, x.romaji, t.state, k)
-        let codes = s.codes
-        for _ in 0..s.count {
-            t.key.push(codes.to_u8())
-            codes >>= 8
-        }
-        t.state = s.next
-    }
-    t
+pub fn type_keys(x: base.dic.Dic, d: [u8], keys: [u8]) -> conv.mix.Reading {
+    let t = conv.mix.Typed { keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended: false, find: true }
+    let out: Vec<u8> = []
+    conv.mix.run(x, d, [], [], conv.past.Past.new(0), t, 0, conv.mix.WEIGHTS, mut out)
+    conv.mix.read(out)
 }
 
 pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
@@ -30,7 +18,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
         let t = type_keys(x, d, keys)
         let out: Vec<u8> = []
         let from = std.perf.now_ns()
-        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, 0, 12, mut out)
+        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, t.spans, 0, 12, mut out)
         let took = std.perf.now_ns() - from
         let line: Vec<u8> = []
         let at: u64 = 4

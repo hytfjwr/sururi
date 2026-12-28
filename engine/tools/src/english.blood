@@ -1,0 +1,151 @@
+/// English words: the project's own list, whose names have their proper case, and the word lists of
+/// SCOWL, which are divided by how common the words are.
+namespace tools.english
+
+/// What a word costs by its rank in the own list. Rank 1 is what everybody writes every week.
+const RANK_COSTS: [i32; 5] = [0, 4300, 5000, 5800, 6600]
+/// What an s behind a word of the own list costs.
+const WITH_S: i32 = 600
+
+/// A list of SCOWL and what its words cost.
+pub struct Common {
+    text: Vec<u8>
+    cost: i32
+}
+
+/// The texts that English words come from.
+pub struct Texts {
+    own: str
+    common: Vec<Common>
+}
+
+priv fn refuse(what: str) -> tools.source.Bad {
+    tools.source.Bad { what: "english.tsv: $what" }
+}
+
+/// Printable ASCII without spaces, with at least one letter.
+priv fn is_word(w: [u8]) -> bool {
+    let letters = false
+    for c in w {
+        if c <= ' ' || c >= 0x7F { return false }
+        letters = letters || base.kana.is_alpha(c)
+    }
+    letters
+}
+
+priv fn folded(w: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(w.len())
+    for c in w {
+        if c != ' ' { out.push(base.spell.fold(c)) }
+    }
+    out
+}
+
+/// Adds the words to the lexicon and returns how many there are. `id` is their part of speech.
+pub fn add(mut x: tools.words.Lexicon, t: Texts, id: u16) -> u64 fails { tools.source.Bad } {
+    let before = x.list.len()
+    let d: [u8] = t.own
+    let all = tools.source.lines(d)
+    for i in 0..all.len() {
+        let line = d[all[i].from..all[i].to]
+        if tools.source.is_comment(line) { continue }
+        let f = tools.source.tab_fields(line)
+        let place = "line ${i + 1}"
+        if f.len() < 2 || f.len() > 3 { fail refuse("$place: expected a word, a rank and perhaps other keys") }
+        let word = line[f[0].from..f[0].to]
+        let rank = tools.source.number_in(line[f[1].from..f[1].to], 1, 4, "english.tsv $place")?
+        let cost = RANK_COSTS[rank.to_u64()]
+        let key = folded(word)
+        if !is_word(key) { fail refuse("$place: the word must be ASCII and have a letter") }
+        x.add(key, word, id, id, cost, 0)?
+        if f.len() == 3 {
+            let from = f[2].from
+            while from < f[2].to {
+                let to = std.bytes.find_byte(line, from, f[2].to, ',')
+                let keys = folded(line[from..to])
+                if !is_word(keys) { fail refuse("$place: the keys must be ASCII and have a letter") }
+                x.add(keys, word, id, id, cost, 0)?
+                from = to + 1
+            }
+        }
+    }
+    let own = x.list.len()
+    let costs: std.Map<Vec<u8>, i32> = std.Map.new()
+    for i in before..own {
+        let key = x.key(i).to_vec()
+        let cost = x.list[i].cost
+        if (costs.get(key) ?? cost) >= cost { let _ = costs.insert(key, cost) }
+    }
+    for list in t.common {
+        let b = list.text.view_of()
+        for s in tools.source.lines(b) {
+            let word = b[s.from..s.to]
+            if !usual(word) { continue }
+            let key = folded(word)
+            let cost = list.cost
+            // A word of the own list is about as common with an s behind it.
+            if key.len() > 2 && key[key.len() - 1] == 's' {
+                let single = key.view_of()[0..key.len() - 1].to_vec()
+                cost = std.num.min(cost, (costs.get(single) ?? cost) + WITH_S)
+            }
+            x.add(key, word, id, id, cost, 0)?
+        }
+    }
+    x.list.len() - before
+}
+
+/// Leaves out possessives, letters with accents, and single letters.
+priv fn usual(w: [u8]) -> bool {
+    is_word(w) && w.len() > 1 && !w.ends_with(b"'s") && !w.ends_with(b"s'")
+}
+
+/// Shares of the table that come from three, two and one letters, and from nothing at all.
+const SHARES: [f64; 4] = [0.62, 0.25, 0.10, 0.03]
+
+/// The section that `base.spell` reads, made from the readings of the words `from..` of a lexicon.
+pub fn spelling(x: tools.words.Lexicon, from: u64) -> Vec<u8> {
+    let n = base.spell.LETTERS
+    let three: Vec<f64> = Vec.filled(n * n * n, 0.0)
+    let two: Vec<f64> = Vec.filled(n * n, 0.0)
+    let one: Vec<f64> = Vec.filled(n, 0.0)
+    for i in from..x.list.len() {
+        let a = base.spell.EDGE
+        let b = base.spell.EDGE
+        let key = x.key(i)
+        for at in 0..key.len() + 1 {
+            let c = if at < key.len() { base.spell.letter(key[at]) } else { base.spell.EDGE }
+            // Two marks in a row, or a mark at the end.
+            if b == base.spell.EDGE && c == base.spell.EDGE { continue }
+            three[(a * n + b) * n + c] = three[(a * n + b) * n + c] + 1.0
+            two[b * n + c] = two[b * n + c] + 1.0
+            one[c] = one[c] + 1.0
+            a = b
+            b = c
+            if c == base.spell.EDGE { a = base.spell.EDGE }
+        }
+    }
+    let ones = sum(one)
+    let out: Vec<u8> = Vec.with_capacity(n * n * n)
+    for ab in 0..n * n {
+        let b = ab % n
+        let threes = sum(three.view_of()[ab * n..(ab + 1) * n])
+        let twos = sum(two.view_of()[b * n..(b + 1) * n])
+        for c in 0..n {
+            let p = SHARES[3] / n.to_f64() + SHARES[2] * share(one[c], ones)
+                + SHARES[1] * share(two[b * n + c], twos) + SHARES[0] * share(three[ab * n + c], threes)
+            let cost = std.f64.ln(p) * -500.0 / base.spell.UNIT.to_f64()
+            out.push(std.num.clamp(cost.to_i32(), 0, 255).to_u8())
+        }
+    }
+    out
+}
+
+priv fn sum(v: [f64]) -> f64 {
+    let s = 0.0
+    for x in v { s += x }
+    s
+}
+
+priv fn share(part: f64, whole: f64) -> f64 {
+    if whole == 0.0 { 0.0 } else { part / whole }
+}

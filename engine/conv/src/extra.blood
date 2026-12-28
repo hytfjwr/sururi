@@ -5,9 +5,11 @@ namespace conv.extra
 const NUMBER_RANK: u64 = 30
 const NUMBERS: u64 = 3
 
-/// Adds other ways to write a number, the reading itself, and single kanji and symbols.
+/// Adds other ways to write a number and Latin letters, the reading itself, and single kanji and
+/// symbols.
 pub fn add(x: base.dic.Dic, d: [u8], key: [u8], limit: u64, mut out: conv.nbest.Cands) {
     add_numbers(x, d, key, mut out)
+    add_cases(key, mut out)
     add_word(x, d, key, base.dic.SAME_AS_READING, x.unknown_id, x.unknown_id, 0, mut out)
     add_word(x, d, key, base.dic.KATAKANA, x.unknown_id, x.unknown_id, 0, mut out)
     let .Some(words) = words_for(x, d, key) else { return }
@@ -32,6 +34,23 @@ fn add_word(
         at, len, key_head: key.len(), head: len, lid, rid, cost: conv.lattice.UNKNOWN_COST, joints: 0, flags,
     }
     let _ = out.keep(c, out.list.len())
+}
+
+/// Adds the first candidate in small letters, with one capital, and in capitals.
+fn add_cases(key: [u8], mut out: conv.nbest.Cands) {
+    let letters = false
+    for k in key { letters = letters || base.kana.is_alpha(k) }
+    if !letters || out.list.is_empty() { return }
+    let c = out.list[0]
+    let text = out.text_of(0).to_vec()
+    for capitals in [0u64, 1, text.len()] {
+        let at = out.text.len()
+        for i in 0..text.len() {
+            let small = base.spell.fold(text[i])
+            out.text.push(if i < capitals && small >= 'a' && small <= 'z' { small & 0xDF } else { small })
+        }
+        let _ = out.keep(conv.nbest.Cand { at, ..c }, out.list.len())
+    }
 }
 
 /// Adds other forms of the first few numbers, each right behind its number.

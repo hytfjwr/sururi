@@ -38,7 +38,7 @@ private func typed(_ keys: String) -> QueryText {
 
     @Test func theKeysOfAnEnglishWordStay() {
         let line = typed("github")
-        #expect(line.query == "github" && line.shown != "github")
+        #expect(line.query == "github" && line.shown == "GitHub")
         var moved = line
         type("<left><left><left><home><end>", into: &moved)
         #expect(moved.query == "github")
@@ -67,8 +67,8 @@ private func typed(_ keys: String) -> QueryText {
         #expect(middle.shown == "あう" && middle.cursor == 1 && middle.query == "au")
         let deleted = typed("kaigi<home><del>")
         #expect(deleted.shown == "いぎ" && deleted.cursor == 0)
-        let right = typed("aiu<home><right><right>e")
-        #expect(right.shown == "あいえう" && right.cursor == 3)
+        let right = typed("sasisu<home><right><right>ke")
+        #expect(right.shown == "さしけす" && right.cursor == 3)
         // The cursor stays in the term that is being typed.
         let term = typed("kai si<left><left><left>")
         #expect(term.shown == "かい し" && term.cursor == 3)

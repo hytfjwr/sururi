@@ -9,14 +9,14 @@ extension Session {
         case .empty:
             return
         case .composing:
-            let reading = Reading(composition.codes, rule: settings.width, literal: composition.isLiteral)
+            let reading = composition.reading(settings.width)
             let text = reading.text(katakana: mode == .katakana)
             write([Segment(reading: reading.codes, text: Array(text.utf8))], rightID: 0, flags: Records.direct, &reply)
         case .choosing(let selected):
             let candidate = suggestions.candidate(selected)
             write(Segment.of(candidate), rightID: candidate.rightID, flags: 0, &reply)
         case .converting(let conversion):
-            let candidates = conversion.clauses.map { $0.candidate(conversion.reading) }
+            let candidates = conversion.clauses.map(\.candidate)
             write(candidates.flatMap(Segment.of), rightID: candidates.last?.rightID ?? 0, flags: 0, &reply)
         }
         discard()
@@ -24,7 +24,8 @@ extension Session {
 
     private func write(_ segments: [Segment], rightID: UInt16, flags: UInt8, _ reply: inout Reply) {
         guard let last = segments.last else { return }
-        reply.commit = String(decoding: segments.flatMap(\.text), as: UTF8.self)
+        // The space between two words is not a part of either, so the history does not get it.
+        reply.commit = composition.lead + String(decoding: segments.flatMap(\.text), as: UTF8.self)
         let time = now()
         if records && !isPrivate {
             let goesOn = openSentence.map { time >= $0 && time - $0 <= 60 } ?? false

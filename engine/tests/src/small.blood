@@ -3,6 +3,7 @@ namespace tests.small
 
 const NOUN: u64 = 1
 const PARTICLE: u64 = 3
+const VERBAL_NOUN: u64 = 4
 const NUMBER: u64 = 5
 const COUNTER: u64 = 6
 const VERB: u64 = 7
@@ -16,13 +17,15 @@ const WORDS: str = "きょう\t1\t1\t3000\t今日\nきょう\t1\t1\t4500\t京\n�
 ありがとう\t1\t1\t3000\tありがとう\nありがとう\t1\t1\t5000\t有難う\nとうきょう\t1\t1\t3000\t東京\nとうきょうえき\t1\t1\t4500\t東京駅\n
 とうだい\t1\t1\t4800\t東大\nいく\t7\t7\t3000\t行く\nふんいき\t1\t1\t4000\t雰囲気\nわたし\t1\t1\t2500\t私\n
 こんにちは\t1\t1\t3000\tこんにちは\nほん\t6\t6\t2500\t本\nねん\t6\t6\t2500\t年\nほん\t1\t1\t3500\t本\n
+ので\t3\t3\t300\tので\nで\t3\t3\t500\tで\nでも\t8\t8\t500\tでも\nです\t3\t3\t500\tです\nこの\t8\t8\t2500\tこの\nげんご\t1\t1\t3500\t言語\n
+かいて\t7\t7\t3000\t書いて\n、\t2\t2\t500\t、\n。\t2\t2\t500\t。\nこれ\t1\t1\t2500\tこれ\nさいしん\t1\t1\t3500\t最新\n
 き\t1\t1\t4500\t木\nよう\t1\t1\t5000\t用\nあり\t1\t1\t5000\tアリ\nてん\t1\t1\t4500\t点\n"
 
 fn connection() -> str {
     let out = "9\n"
     for rid in 0..9 {
         for lid in 0..9 {
-            let cost: u64 = if lid == PARTICLE { if rid == NOUN || rid == COUNTER { 100 } else { 3000 } }
+            let cost: u64 = if lid == PARTICLE { if rid == NOUN || rid == VERBAL_NOUN || rid == COUNTER { 100 } else { 3000 } }
                 else if lid == COUNTER { if rid == NUMBER { 0 } else { 4000 } }
                 else if rid == PARTICLE || rid == 0 || lid == 0 { 200 }
                 else if rid == ADJECTIVE { 500 }
@@ -33,9 +36,12 @@ fn connection() -> str {
     out
 }
 
+/// English words: how they are written, how common they are, and other keys for them.
+const ENGLISH: str = "Rust\t1\nGitHub\t1\nnode\t3\ndemo\t2\nWi-Fi\t1\twifi\nAPI\t1\niPhone\t1\ntest\t2\nGoogle Chrome\t2\nEC2\t2\n"
+
 /// Romaji for plain syllables, small っ and ん.
 fn romaji() -> str {
-    let out = "a\tあ\ni\tい\nu\tう\ne\tえ\no\tお\nn\tん\nnn\tん\nkyo\tきょ\nkya\tきゃ\n-\tー\n"
+    let out = "a\tあ\ni\tい\nu\tう\ne\tえ\no\tお\nn\tん\nnn\tん\nkyo\tきょ\nkya\tきゃ\n-\tー\n,\t、\n.\t。\n/\t・\n"
     let rows = [
         ("k", "かきくけこ"), ("s", "さしすせそ"), ("t", "たちつてと"), ("n", "なにぬねの"), ("h", "はひふへほ"),
         ("m", "まみむめも"), ("r", "らりるれろ"), ("g", "がぎぐげご"), ("d", "だぢづでど"), ("w", "わうぃうぇを"),
@@ -81,6 +87,9 @@ pub fn dic() -> Vec<u8> fails { tools.source.Bad } {
         boundary: "PREFIX 助詞 2000\n",
         segmenter: "* 助詞 false\n名詞,数 名詞,数 false\n名詞,サ変接続 名詞,サ変接続 false\n* * true\n",
         connection: connection(), romaji: romaji(),
+        english: tools.english.Texts {
+            own: ENGLISH, common: [tools.english.Common { text: b"machine\nlearning\nerror\nthis\nis\na\npen\n".to_vec(), cost: 8000 }],
+        },
         words: tools.words.Texts {
             dictionaries: [words], filter: "", aux: "", correction: "雰囲気\tふいんき\tふんいき\n",
             suggestion: "", single_kanji: "はし\t梯嘴\n", symbol: "POS\tCHAR\tReading\n",
@@ -131,18 +140,11 @@ fn candidate(out: [u8], mut at: u64) -> str {
     "$mark${tools.source.owned(out[c.text..c.text + c.text_len])}"
 }
 
-/// What typed keys have become: the kana, and the state of the rest.
-pub fn typed(x: base.dic.Dic, d: [u8], keys: str) -> (Vec<u8>, u8) {
-    let key: Vec<u8> = []
-    let state: u8 = 0
-    for k in std.bytes.of_str(keys) {
-        let s = base.romaji.step(d, x.romaji, state, k)
-        let codes = s.codes
-        for _ in 0..s.count {
-            key.push(codes.to_u8())
-            codes >>= 8
-        }
-        state = s.next
-    }
-    (key, state)
+/// What typed keys have become.
+pub fn typed(x: base.dic.Dic, d: [u8], keys: str) -> conv.mix.Reading {
+    let all: [u8] = keys
+    let t = conv.mix.Typed { keys: all.to_vec(), flags: Vec.filled(all.len(), 0), cursor: all.len(), ended: false, find: true }
+    let out: Vec<u8> = []
+    conv.mix.run(x, d, [], [], conv.past.Past.new(0), t, 0, conv.mix.WEIGHTS, mut out)
+    conv.mix.read(out)
 }

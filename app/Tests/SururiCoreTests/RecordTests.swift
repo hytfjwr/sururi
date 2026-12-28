@@ -107,12 +107,12 @@ struct Record {
         #expect(flags(paused) == [direct, direct])
     }
 
-    @Test func aReadingThatIsTooLongLeavesNone() {
+    @Test func aLongReadingIsRecordedInParts() {
         let t = Typist()
-        t.type(String(repeating: "a", count: 255) + "<enter>")
-        #expect(Record.read(t.rows).count == 1)
         t.type(String(repeating: "a", count: 256) + "<enter>")
-        #expect(t.reply.rows.isEmpty && t.reply.commit.count == 256)
+        #expect(t.committed == String(repeating: "あ", count: 256))
+        let records = Record.read(t.rows)
+        #expect(flags(t) == [direct, direct | continues] && records.flatMap(\.segments).map(\.text).joined() == t.committed)
     }
 
     @Test func manyPhrasesBecomeSeveralRecords() {

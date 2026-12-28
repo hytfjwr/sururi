@@ -20,7 +20,7 @@ import Testing
         ("sh<bs>", "ｓ"), ("sh<bs><bs>", ""), ("kak<bs>", "か"), ("kya<bs>", "き"), ("nka<bs>", "ん"),
         ("kka<bs>", "っ"), ("kya<bs><bs>", ""), ("aiu<left><bs>", "あう"), ("aiu<home><del>", "いう"),
         ("aiu<left><left>e", "あえいう"), ("aiu<home>ka<end>o", "かあいうお"), ("kya<left><del>", "き"),
-        ("kya<left><bs>", "ゃ"), ("k<left>a", "あk"), ("aiu<left><right>e", "あいうえ"),
+        ("kya<left><bs>", "ゃ"), ("k<left>ki", "きk"), ("k<left><right>a", "か"), ("aiu<left><right>e", "あいうえ"),
     ])
     func editing(keys: String, text: String) {
         #expect(shown(keys) == text)
@@ -60,7 +60,7 @@ import Testing
     @Test(arguments: [
         ("3.14", "3.14"), ("1,000", "1,000"), ("10.", "10。"), ("03-1234", "03-1234"), ("a-1", "あー1"),
         ("3.a", "3。あ"), ("Google", "Google"), ("Wi-Fi", "Wi-Fi"), ("kyouhaGoogle", "きょうはGoogle"),
-        ("kA", "kA"), ("sugoi!", "すごい！"), ("(", "（"), ("(warai)", "（わらい）"), ("100%", "100%"),
+        ("sugoi!", "すごい！"), ("(", "（"), ("(warai)", "（わらい）"), ("100%", "100%"),
         ("10:30", "10:30"), ("sugoi!?", "すごい！？"),
     ])
     func numbersLiteralsAndWidth(keys: String, text: String) {
@@ -74,10 +74,6 @@ import Testing
         #expect(t.committed == "１００%すごい!")
         t.type("(1)<enter>")
         #expect(t.committed.hasSuffix("(１)"))
-    }
-
-    @Test func literalInputEndsWithTheComposition() {
-        #expect(committed("A-,.<enter>ka<enter>") == "A-,.か")
     }
 
     @Test func katakanaMode() {
@@ -161,16 +157,19 @@ import Testing
         #expect(t.take(t.session.commit()).commit.isEmpty)
     }
 
+    /// What is too long to be converted at once is committed on the way.
     @Test func aLongReadingIsNeverLost() {
-        let kana = String(repeating: "ka", count: 300)
-        let text = String(repeating: "か", count: 300)
-        #expect(committed(kana + "<enter>") == text)
+        for (keys, text) in [("ka", "か"), ("nn", "ん"), ("kya", "きゃ"), ("1", "1")] {
+            let t = Typist()
+            for _ in 0..<300 { t.type(keys) }
+            #expect(!t.committed.isEmpty && t.marked.utf16.count <= DictionaryFile.maxReading)
+            #expect(t.committed + t.marked == String(repeating: text, count: 300), "\(keys)")
+            t.type("<space>")
+            #expect(!t.segments.isEmpty)
+        }
+        // Not even when the last key always waits for the next one.
         let t = Typist()
-        t.type(kana + "<space>")
-        #expect(t.marked == text)
-        t.type("<space>")
-        #expect(t.marked == String(repeating: "カ", count: 300))
-        t.type("<enter>")
-        #expect(t.committed == String(repeating: "カ", count: 300) && t.rows.isEmpty)
+        for _ in 0..<700 { t.type("x") }
+        #expect(!t.committed.isEmpty && (t.committed + t.marked).count == 700)
     }
 }

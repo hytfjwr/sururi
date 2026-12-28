@@ -51,7 +51,9 @@ pub const S_BREAK_BITS: u64 = 22
 pub const S_POS: u64 = 23
 /// The romaji automaton. See `base.romaji`.
 pub const S_ROMAJI: u64 = 24
-pub const SECTIONS: u64 = 25
+/// Which letters follow each other in English words. See `base.spell`.
+pub const S_SPELL: u64 = 25
+pub const SECTIONS: u64 = 26
 
 pub const META_KEY_NODES: u64 = 0
 pub const META_KEYS: u64 = 1
@@ -137,6 +139,7 @@ pub struct Dic {
     pos: u64
     ids: u64
     romaji: u64
+    spell: u64
     unknown_id: u16
     number_id: u16
     last_name_id: u16
@@ -216,6 +219,7 @@ pub fn open(d: [u8]) -> Dic {
         pos: section(d, S_POS),
         ids: meta(d, META_IDS),
         romaji: section(d, S_ROMAJI),
+        spell: section(d, S_SPELL),
         unknown_id: meta(d, META_UNKNOWN_ID).to_u16(),
         number_id: meta(d, META_NUMBER_ID).to_u16(),
         last_name_id: meta(d, META_LAST_NAME_ID).to_u16(),
@@ -282,14 +286,21 @@ pub fn check(d: [u8]) -> bool {
         && section_len(d, S_BREAK_LEFT) >= ids
         && section_len(d, S_BREAK_BITS) >= bit_bytes(classes)
         && section_len(d, S_POS) >= ids * 8
+        && section_len(d, S_SPELL) >= base.spell.SIZE
         && ids > 0 && ids <= 0xFFFF && nodes > 0 && vnodes > 0
+}
+
+/// The node for one more code of a reading, or 0. Capitals count as small letters.
+@inline
+pub fn Dic.next(x: Dic, d: [u8], node: u64, code: u8) -> u64 {
+    x.keys.child8(d, node, base.spell.fold(code))
 }
 
 /// The node of a reading or of the start of one, or `NO_NODE`.
 pub fn Dic.node_for(x: Dic, d: [u8], key: [u8]) -> u32 {
     let node: u64 = 0
     for k in key {
-        node = x.keys.child8(d, node, k)
+        node = x.next(d, node, k)
         if node == 0 { return NO_NODE }
     }
     node.to_u32()

@@ -1,0 +1,139 @@
+/// `readings <mozc data> words <count>` prints the readings of the most common words of mozc's data,
+/// and `readings <mozc data> phrases <count>` sentences put together from them. They are the same
+/// every time, and all Japanese, so none of them may turn into English words when they are typed.
+namespace bench.readings
+
+const NOUN: u8 = 1
+const VERB: u8 = 2
+const ADJECTIVE: u8 = 3
+
+/// Where a reading is in the text, and what it costs.
+@derive(Copy)
+struct Entry {
+    from: u32
+    to: u32
+    cost: i32
+    kind: u8
+}
+
+/// Sentences without their nouns (n), verbs (v) and adjectives (a).
+const SHAPES: [str; 10] = [
+    "nのnをv", "nがa", "nでnにvことにした", "anはnです", "nとnからvので、aとおもいます", "きょうはnにv", "nをvまえにnまで",
+    "nもうv？", "「n」というn", "vとa",
+]
+
+@derive(Copy)
+struct Rng {
+    state: u64
+}
+
+@overflow(wrap)
+fn Rng.below(mut r: Rng, n: u64) -> u64 {
+    r.state = r.state * 6364136223846793005 + 1442695040888963407
+    (r.state >> 33) % n
+}
+
+/// What a part of speech is good for.
+fn kind_of(feature: str) -> u8 {
+    if feature.starts_with("名詞,一般") || feature == "名詞,サ変接続,*,*,*,*,*" { return NOUN }
+    if !feature.contains(",基本形") { return 0 }
+    if feature.starts_with("動詞,自立") { return VERB }
+    if feature.starts_with("形容詞,自立") { ADJECTIVE } else { 0 }
+}
+
+fn is_hiragana(text: [u8]) -> bool {
+    let i: u64 = 0
+    while i < text.len() {
+        let (c, next) = tools.source.char_at(text, i)
+        if (c < 0x3041 || c > 0x3096) && c != 0x30FC { return false }
+        i = next
+    }
+    // One kana alone tells nothing.
+    text.len() > 3
+}
+
+/// The entries of one kind, or of all, each reading once and the cheapest first.
+fn cheapest(text: [u8], all: Vec<Entry>, kind: u8, count: u64) -> Vec<Entry> {
+    let list: Vec<Entry> = []
+    for e in all {
+        if kind == 0 || e.kind == kind { list.push(e) }
+    }
+    list.sort_unstable_by({ a, b =>
+        let order = text[a.from.to_u64()..a.to.to_u64()].cmp(text[b.from.to_u64()..b.to.to_u64()])
+        if order == .Equal { a.cost.cmp(b.cost) } else { order }
+    })
+    let once: Vec<Entry> = []
+    for e in list {
+        let same = once.len() > 0 && {
+            let l = once[once.len() - 1]
+            text[l.from.to_u64()..l.to.to_u64()] == text[e.from.to_u64()..e.to.to_u64()]
+        }
+        if !same { once.push(e) }
+    }
+    once.sort_unstable_by({ a, b => if a.cost == b.cost { a.from.cmp(b.from) } else { a.cost.cmp(b.cost) } })
+    once.truncate(count)
+    once
+}
+
+fn load(folder: str) -> (Vec<u8>, Vec<Entry>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let ids = std.sys.Fs.read("$folder/id.def")?
+    let kinds: Vec<u8> = []
+    for l in tools.source.lines(ids) {
+        let line = ids.view_of()[l.from..l.to]
+        let space = std.bytes.find_byte(line, 0, line.len(), ' ')
+        kinds.push(kind_of(tools.source.owned(line[std.num.min(space + 1, line.len())..])))
+    }
+    let text: Vec<u8> = []
+    let all: Vec<Entry> = []
+    for i in 0..10 {
+        let at = text.len()
+        text.append_copy(std.sys.Fs.read("$folder/dictionary0$i.txt")?)
+        while at < text.len() {
+            let from = at
+            let end = std.bytes.next_line(text, mut at)
+            let line = text.view_of()[from..end]
+            let f = tools.source.tab_fields(line)
+            if f.len() < 5 || !is_hiragana(line[f[0].from..f[0].to]) { continue }
+            let id = tools.source.number(line[f[1].from..f[1].to]) ?? 0
+            let cost = tools.source.number(line[f[3].from..f[3].to]) ?? 0
+            all.push(Entry {
+                from: (from + f[0].from).to_u32(), to: (from + f[0].to).to_u32(), cost: cost.to_i32(), kind: kinds[id.to_u64()],
+            })
+        }
+    }
+    (text, all)
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let (text, all) = load("${args[0]}/dictionary_oss")?
+    let count = tools.source.number(std.bytes.of_str(args[2])) ?? 0
+    let out: Vec<u8> = []
+    if args[1] == "words" {
+        for e in cheapest(text, all, 0, count.to_u64()) {
+            out.push_bytes(text.view_of()[e.from.to_u64()..e.to.to_u64()])
+            out.push('\n')
+        }
+    } else {
+        let nouns = cheapest(text, all, NOUN, 12000)
+        let verbs = cheapest(text, all, VERB, 3000)
+        let adjectives = cheapest(text, all, ADJECTIVE, 500)
+        let rng = Rng { state: 7 }
+        for i in 0..count.to_u64() {
+            for c in std.bytes.of_str(SHAPES[i % 10]) {
+                let e = match c {
+                    'n' => nouns[rng.below(nouns.len())],
+                    'v' => verbs[rng.below(verbs.len())],
+                    'a' => adjectives[rng.below(adjectives.len())],
+                    _ => {
+                        out.push(c)
+                        continue
+                    },
+                }
+                out.push_bytes(text.view_of()[e.from.to_u64()..e.to.to_u64()])
+            }
+            out.push('\n')
+        }
+    }
+    std.sys.Stdio.write_out(tools.source.owned(out))?
+}

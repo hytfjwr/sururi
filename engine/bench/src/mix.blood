@@ -1,0 +1,526 @@
+/// Measures how well English words are told from romaji.
+///
+/// - `mix <dictionary> keys <keys>...` shows what keys become, key by key.
+/// - `mix <dictionary> why <keys>...` shows the words of the cheapest way and their costs.
+/// - `mix <dictionary> sentences <file> [-v]` types sentences of both languages. A line has a source,
+///   a reading whose parts are divided by `|`, and the text that is meant.
+/// - `mix <dictionary> japanese <file> [-v]` types Japanese. A line has a reading in its last field.
+/// - `mix <dictionary> typing <file> [-v]` types such sentences key by key, and counts how often what
+///   stands some keys in front of the cursor is not what it is in the end.
+/// - `mix <dictionary> middle <file> [-v]` types Japanese with one kana missing, and puts it in last.
+/// - `mix <dictionary> pairs <file> <frames> [-v]` puts every word of the first file, whose first field
+///   it is, into every line of the second in place of `@`. Words whose keys make kana from end to end
+///   are counted apart, since either can be meant.
+///
+/// - `mix <dictionary> others <file> lean=<cost> [-v]` counts for how many readings, one to a line in the
+///   last field, an English word is offered as well.
+///
+/// `name=cost` changes one of `conv.mix.Weights`.
+namespace bench.mix
+
+const LIMIT: u64 = 40
+
+/// The units of a result put together.
+struct Shown {
+    /// In lower case, for comparing.
+    text: Vec<u8>
+    /// As it is shown, in UTF-8.
+    look: Vec<u8>
+    english: bool
+    waits: bool
+}
+
+fn weights(args: Vec<str>) -> conv.mix.Weights {
+    let w = conv.mix.WEIGHTS
+    for a in args {
+        let f = a.split("=")
+        if f.len() != 2 { continue }
+        let minus = f[1].starts_with("-")
+        let size = (tools.source.number(std.bytes.of_str(if minus { f[1][1..] } else { f[1] })) ?? 0).to_i32()
+        let v = if minus { 0 - size } else { size }
+        if f[0] == "ambiguous" { w.ambiguous = v }
+        if f[0] == "fresh" { w.fresh = v }
+        if f[0] == "short" { w.short = v }
+        if f[0] == "version" { w.version = v }
+        if f[0] == "joined" { w.joined = v }
+        if f[0] == "stray" { w.stray = v }
+        if f[0] == "wasted" { w.wasted = v }
+        if f[0] == "unknown" { w.unknown = v }
+        if f[0] == "digit" { w.digit = v }
+        if f[0] == "mark" { w.mark = v }
+        if f[0] == "front" { w.front = v }
+        if f[0] == "single" { w.single = v }
+        if f[0] == "kana" { w.kana = v }
+        if f[0] == "symbol" { w.symbol = v }
+        if f[0] == "rest" { w.rest = v }
+        if f[0] == "partial" { w.partial = v }
+        if f[0] == "unfinished" { w.unfinished = v }
+        if f[0] == "fall" { w.fall = v }
+        if f[0] == "turn" { w.turn = v }
+        if f[0] == "capital" { w.capital = v }
+        if f[0] == "lean" { w.lean = v }
+    }
+    w
+}
+
+fn split(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: [u8], ended: bool) -> Shown {
+    look(x, d, w, conv.mix.Typed {
+        keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended, find: true,
+    })
+}
+
+/// With the cursor in front of the key at `cursor`.
+fn split_at(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: Vec<u8>, cursor: u64) -> Shown {
+    look(x, d, w, conv.mix.Typed { keys: keys.clone(), flags: Vec.filled(keys.len(), 0), cursor, ended: false, find: true })
+}
+
+fn look(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, t: conv.mix.Typed) -> Shown {
+    let out: Vec<u8> = []
+    conv.mix.run(x, d, [], [], conv.past.Past.new(0), t, 0, w, mut out)
+    let r = Shown { text: [], look: [], english: false, waits: false }
+    let at: u64 = 4
+    let buf: Vec<u8> = Vec.filled(16, 0)
+    while at < out.len() {
+        let flags = out[at + 1]
+        let count = out[at + 2].to_u64()
+        for i in 0..count {
+            let c = out[at + 3 + i]
+            r.text.push(base.spell.fold(c))
+            let end = base.kana.put_char(mut buf, 0, base.kana.to_char(c))
+            r.look.push_bytes(buf.view_of()[0..end])
+        }
+        r.english = r.english || flags & conv.mix.ENGLISH != 0
+        r.waits = flags & conv.mix.WAITING != 0
+        at += 3 + count
+    }
+    r
+}
+
+/// What stands there when the person presses the space bar.
+fn settled(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: [u8]) -> Shown { split(x, d, w, keys, true) }
+
+/// Whether the same stands there before that, but for a last n that could still become な.
+fn same_before(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: [u8], r: Shown) -> bool {
+    let s = split(x, d, w, keys, false)
+    s.waits || s.text == r.text
+}
+
+/// The codes of kana, digits and marks. Full-width ！ and ？ are typed as ! and ?.
+fn codes_of(text: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < text.len() {
+        let (c, next) = tools.source.char_at(text, i)
+        out.push(base.kana.from_char(if c >= 0xFF01 && c <= 0xFF5E { c - 0xFEE0 } else { c }))
+        i = next
+    }
+    out
+}
+
+struct Line {
+    keys: Vec<u8>
+    want: Vec<u8>
+}
+
+/// Whether an n in front of a key has to be typed twice to be ん. At the end it is, to be sure.
+fn takes_n(k: u8) -> bool {
+    match k {
+        0 | 'a' | 'i' | 'u' | 'e' | 'o' | 'n' | 'y' => true
+        _ => !base.kana.is_alpha(k)
+    }
+}
+
+/// The keys of a reading whose parts are divided by `|`, and what has to come out.
+fn typed(x: base.dic.Dic, d: [u8], reading: [u8], style: u64) -> Line {
+    let r = Line { keys: [], want: [] }
+    let at: u64 = 0
+    while at < reading.len() {
+        let end = std.bytes.find_byte(reading, at, reading.len(), '|')
+        let part = reading[at..end]
+        let next: u8 = if end + 1 < reading.len() { reading[end + 1] } else { 0 }
+        at = end + 1
+        let latin = false
+        for b in part { latin = latin || base.kana.is_alpha(b) }
+        if latin {
+            r.keys.push_bytes(part)
+            for b in part { r.want.push(base.spell.fold(b)) }
+            continue
+        }
+        let codes = codes_of(part)
+        r.want.append_copy(codes)
+        let keys = bench.typo.spell(x, d, codes, style & 1 != 0)
+        // One n is enough in front of most consonants, and half of the people leave it at that.
+        let ends_in_n = codes.len() > 0 && codes[codes.len() - 1] == base.kana.from_char(0x3093)
+        if ends_in_n && style & 2 != 0 && !takes_n(base.spell.fold(next)) { keys.truncate(keys.len() - 1) }
+        r.keys.append_copy(keys)
+    }
+    r
+}
+
+fn text_of(codes: [u8]) -> str {
+    let buf: Vec<u8> = Vec.filled(codes.len() * 4 + 4, 0)
+    let end = base.kana.put_hiragana(mut buf, 0, codes)
+    tools.source.owned(buf.view_of()[0..end])
+}
+
+fn sentences(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let names: Vec<str> = []
+    let right: Vec<u64> = []
+    let all: Vec<u64> = []
+    let shown: u64 = 0
+    let changed: u64 = 0
+    let at: u64 = 0
+    let style: u64 = 0
+    while at < v.len() {
+        let p = at
+        let end = std.bytes.next_line(v, mut at)
+        if p == end || v[p] == '#' { continue }
+        let name = tools.source.owned(bench.typo.field(v, end, mut p))
+        let reading = bench.typo.field(v, end, mut p)
+        style += 1
+        let line = typed(x, d, reading, style)
+        let r = settled(x, d, w, line.keys)
+        let i: u64 = 0
+        while i < names.len() && names[i] != name { i += 1 }
+        if i == names.len() {
+            names.push(name)
+            right.push(0)
+            all.push(0)
+        }
+        all[i] = all[i] + 1
+        changed += if same_before(x, d, w, line.keys, r) { 0 } else { 1 }
+        if r.text == line.want {
+            right[i] = right[i] + 1
+        } else if verbose && shown < 400 {
+            shown += 1
+            let keys = tools.source.owned(line.keys)
+            std.sys.Stdio.write_out("$keys\n    want ${text_of(line.want)}\n    have ${tools.source.owned(r.look)}\n")?
+        }
+    }
+    let good: u64 = 0
+    let total: u64 = 0
+    for i in 0..names.len() {
+        good += right[i]
+        total += all[i]
+        std.sys.Stdio.write_out("${names[i]}: ${right[i]} of ${all[i]}\n")?
+    }
+    std.sys.Stdio.write_out("all: ${bench.typo.percent(good, total)}, $good of $total; other than before the space: $changed\n")?
+}
+
+fn japanese(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let lines: u64 = 0
+    let wrong: u64 = 0
+    let keys_typed: u64 = 0
+    let flickers: u64 = 0
+    let flicker_lines: u64 = 0
+    let shown: u64 = 0
+    let times: Vec<u64> = []
+    let at: u64 = 0
+    let style: u64 = 0
+    while at < v.len() {
+        let p = at
+        let end = std.bytes.next_line(v, mut at)
+        if p == end || v[p] == '#' { continue }
+        let reading = v[p..p]
+        while p < end { reading = bench.typo.field(v, end, mut p) }
+        let codes = codes_of(reading)
+        if codes.is_empty() || codes.contains(0) { continue }
+        let latin = false
+        for c in codes { latin = latin || base.kana.is_alpha(c) }
+        if latin { continue }
+        style += 1
+        let keys = bench.typo.spell(x, d, codes, style & 1 != 0)
+        lines += 1
+        let r = settled(x, d, w, keys)
+        if r.english {
+            wrong += 1
+            if verbose && shown < LIMIT * 5 {
+                shown += 1
+                std.sys.Stdio.write_out("${tools.source.owned(keys)}: ${tools.source.owned(r.look)}\n")?
+            }
+        }
+        let flickered = false
+        for n in 1..keys.len() + 1 {
+            let start = std.perf.now_ns()
+            let s = split(x, d, w, keys.view_of()[0..n], false)
+            times.push(std.perf.now_ns() - start)
+            keys_typed += 1
+            if s.english {
+                flickers += 1
+                if !flickered && verbose && !r.english && shown < LIMIT * 5 {
+                    shown += 1
+                    let front = tools.source.owned(keys.view_of()[0..n])
+                    let rest = tools.source.owned(keys.view_of()[n..])
+                    std.sys.Stdio.write_out("  passing $front|$rest: ${tools.source.owned(s.look)}\n")?
+                }
+                flickered = true
+            }
+        }
+        if flickered { flicker_lines += 1 }
+    }
+    times.sort_u64()
+    let at_keys = bench.typo.percent(flickers, keys_typed)
+    let at_lines = bench.typo.percent(flicker_lines, lines)
+    let median = times[times.len() / 2] / 1000
+    let slow = times[times.len() * 99 / 100] / 1000
+    std.sys.Stdio.write_out("turned into letters: ${bench.typo.percent(wrong, lines)}, $wrong of $lines; ")?
+    std.sys.Stdio.write_out("for a moment: $at_keys of $keys_typed keys, $at_lines of the lines; ")?
+    std.sys.Stdio.write_out("median $median us, 99% $slow us\n")?
+}
+
+/// Whether the keys of a word are those of kana from end to end, so that either can be meant.
+fn both_ways(x: base.dic.Dic, d: [u8], word: [u8]) -> bool {
+    let t = conv.mix.Typed { keys: word.to_vec(), flags: Vec.filled(word.len(), 0), cursor: word.len(), ended: false, find: true }
+    let p: u64 = 0
+    while p < word.len() {
+        let g = conv.mix.group(x, d, t, p)
+        if g.count == 0 { return p + 1 == word.len() && word[p] == 'n' }
+        if g.rare >= conv.mix.RARE { return false }
+        p = g.next.to_u64()
+    }
+    true
+}
+
+fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8], verbose: bool)
+    needs { std.sys.Stdio } fails { std.sys.IoError }
+{
+    let shapes: Vec<tools.source.Span> = []
+    for l in tools.source.lines(frames) {
+        if !tools.source.is_comment(frames[l.from..l.to]) { shapes.push(l) }
+    }
+    let good: u64 = 0
+    let total: u64 = 0
+    let shown: u64 = 0
+    let by_frame: Vec<u64> = Vec.filled(shapes.len(), 0)
+    let sure_good: u64 = 0
+    let sure_total: u64 = 0
+    let at: u64 = 0
+    let count: u64 = 0
+    while at < words.len() {
+        let p = at
+        let end = std.bytes.next_line(words, mut at)
+        if p == end || words[p] == '#' { continue }
+        let word: Vec<u8> = []
+        for b in bench.typo.field(words, end, mut p) {
+            if b != ' ' { word.push(base.spell.fold(b)) }
+        }
+        count += 1
+        let sure = !both_ways(x, d, word)
+        for i in 0..shapes.len() {
+            let f = frames[shapes[i].from..shapes[i].to]
+            let hole = std.bytes.find_byte(f, 0, f.len(), '@')
+            let reading: Vec<u8> = f[0..hole].to_vec()
+            reading.push('|')
+            reading.append_copy(word)
+            reading.push('|')
+            if hole < f.len() { reading.push_bytes(f[hole + 1..]) }
+            let line = typed(x, d, reading, count + i)
+            let r = settled(x, d, w, line.keys)
+            total += 1
+            sure_total += if sure { 1 } else { 0 }
+            if r.text == line.want {
+                good += 1
+                sure_good += if sure { 1 } else { 0 }
+                by_frame[i] = by_frame[i] + 1
+            } else if verbose && sure && shown < 400 && (count * 7 + i) % 11 == 0 {
+                shown += 1
+                let keys = tools.source.owned(line.keys)
+                std.sys.Stdio.write_out("$keys: want ${text_of(line.want)}, have ${tools.source.owned(r.look)}\n")?
+            }
+        }
+    }
+    for i in 0..shapes.len() {
+        std.sys.Stdio.write_out("${tools.source.owned(frames[shapes[i].from..shapes[i].to])}: ${bench.typo.percent(by_frame[i], count)}\n")?
+    }
+    let both = total - sure_total
+    let of_both = bench.typo.percent(good - sure_good, both)
+    let of_sure = bench.typo.percent(sure_good, sure_total)
+    std.sys.Stdio.write_out("words that make kana as well: $of_both of $both; ")?
+    std.sys.Stdio.write_out("others: $of_sure, $sure_good of $sure_total\n")?
+}
+
+/// Prints the words of the cheapest way.
+fn why(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: [u8]) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let t = conv.mix.Typed { keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended: false, find: true }
+    let g = conv.mix.build(x, d, [], [], conv.past.Past.new(0), t, 0, w)
+    let l = g.l
+    let from: i32 = 0
+    for id in l.best_path() {
+        let v = l.nodes[id.to_u64()]
+        let part = tools.source.owned(keys[v.start.to_u64()..v.end.to_u64()])
+        std.sys.Stdio.write_out("  $part: word ${v.word}, link ${v.cost - from - v.word}, total ${v.cost}, flags ${v.flags}\n")?
+        from = v.cost
+    }
+}
+
+fn units(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, keys: [u8], ended: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let t = conv.mix.Typed { keys: keys.to_vec(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended, find: true }
+    conv.mix.run(x, d, [], [], conv.past.Past.new(0), t, 0, w, mut out)
+    out
+}
+
+/// What each key belongs to: the codes of its unit in small letters, and how far into the unit it is.
+fn marks(out: [u8]) -> Vec<u64> {
+    let r: Vec<u64> = []
+    let at: u64 = 4
+    while at < out.len() {
+        let codes: u64 = 0
+        for i in 0..out[at + 2].to_u64() { codes = codes << 8 | base.spell.fold(out[at + 3 + i]).to_u64() }
+        for i in 0..out[at].to_u64() { r.push(codes << 8 | i) }
+        at += 3 + out[at + 2].to_u64()
+    }
+    r
+}
+
+const LATE: [u64; 4] = [1, 2, 4, 8]
+
+fn typing(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let count: u64 = 0
+    let off: [u64; 4] = [0; 4]
+    let shown: u64 = 0
+    let at: u64 = 0
+    let style: u64 = 0
+    while at < v.len() {
+        let p = at
+        let end = std.bytes.next_line(v, mut at)
+        if p == end || v[p] == '#' { continue }
+        let _ = bench.typo.field(v, end, mut p)
+        let reading = bench.typo.field(v, end, mut p)
+        style += 1
+        let keys = typed(x, d, reading, style).keys
+        let last = marks(units(x, d, w, keys, true))
+        for n in 1..keys.len() {
+            let now = marks(units(x, d, w, keys.view_of()[0..n], false))
+            count += 1
+            let same: u64 = 0
+            while same < n && now[same] == last[same] { same += 1 }
+            for i in 0..4 {
+                if same + LATE[i] < n { off[i] = off[i] + 1 }
+            }
+            if verbose && same + 2 < n && shown < 150 {
+                shown += 1
+                let front = keys.view_of()[0..n]
+                let look = split(x, d, w, front, false).look
+                std.sys.Stdio.write_out("${tools.source.owned(front)}: ${tools.source.owned(look)}\n")?
+            }
+        }
+    }
+    let line = "not yet as in the end, by keys in front of the cursor:"
+    for i in 0..4 { line.push(" more than ${LATE[i]}: ${bench.typo.percent(off[i], count)}") }
+    std.sys.Stdio.write_out("$line, of $count keys\n")?
+}
+
+/// The Japanese lines of a file as keys. A line has its reading in the last field.
+fn romaji_lines(x: base.dic.Dic, d: [u8], v: [u8]) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    let at: u64 = 0
+    while at < v.len() {
+        let p = at
+        let end = std.bytes.next_line(v, mut at)
+        if p == end || v[p] == '#' { continue }
+        let reading = v[p..p]
+        while p < end { reading = bench.typo.field(v, end, mut p) }
+        let codes = codes_of(reading)
+        let latin = codes.is_empty() || codes.contains(0)
+        for c in codes { latin = latin || base.kana.is_alpha(c) }
+        if !latin { out.push(bench.typo.spell(x, d, codes, out.len() % 2 == 0)) }
+    }
+    out
+}
+
+fn middle(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let places: u64 = 0
+    let without: u64 = 0
+    let within: u64 = 0
+    let shown: u64 = 0
+    for keys in romaji_lines(x, d, v) {
+        if split(x, d, w, keys, true).english { continue }
+        let t = conv.mix.Typed { keys: keys.clone(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended: true, find: true }
+        let p: u64 = 0
+        while p < keys.len() {
+            let g = conv.mix.group(x, d, t, p)
+            let next = if g.count == 0 { p + 1 } else { g.next.to_u64() }
+            if next < keys.len() && g.count > 0 {
+                places += 1
+                let left: Vec<u8> = keys.view_of()[0..p].to_vec()
+                left.push_bytes(keys.view_of()[next..])
+                let a = split_at(x, d, w, left, p)
+                let b = split_at(x, d, w, keys, next)
+                without += if a.english { 1 } else { 0 }
+                within += if b.english { 1 } else { 0 }
+                if verbose && (a.english || b.english) && shown < 60 {
+                    shown += 1
+                    std.sys.Stdio.write_out("${tools.source.owned(keys.view_of()[0..p])}^${tools.source.owned(keys.view_of()[p..next])}^${tools.source.owned(keys.view_of()[next..])}: ${tools.source.owned(a.look)}, ${tools.source.owned(b.look)}\n")?
+                }
+            }
+            p = next
+        }
+    }
+    std.sys.Stdio.write_out("letters in the middle: ${bench.typo.percent(without, places)} without a kana, ${bench.typo.percent(within, places)} with it, of $places\n")?
+}
+
+fn others(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let lines: u64 = 0
+    let offered: u64 = 0
+    let at: u64 = 0
+    while at < v.len() {
+        let p = at
+        let end = std.bytes.next_line(v, mut at)
+        if p == end || v[p] == '#' { continue }
+        let reading = v[p..p]
+        while p < end { reading = bench.typo.field(v, end, mut p) }
+        let latin = false
+        for b in reading { latin = latin || base.kana.is_alpha(b) }
+        let keys: Vec<u8> = []
+        if latin {
+            for b in reading { if b != ' ' { keys.push(base.spell.fold(b)) } }
+        } else {
+            keys = bench.typo.spell(x, d, codes_of(reading), true)
+        }
+        if keys.is_empty() || split(x, d, conv.mix.WEIGHTS, keys, true).english { continue }
+        lines += 1
+        let out: Vec<u8> = []
+        let t = conv.mix.Typed { keys: keys.clone(), flags: Vec.filled(keys.len(), 0), cursor: keys.len(), ended: true, find: true }
+        conv.mix.other(x, d, [], [], conv.past.Past.new(0), t, 0, w.lean, mut out)
+        if out.len() == 4 { continue }
+        offered += 1
+        if verbose { std.sys.Stdio.write_out("${tools.source.owned(reading)}: ${text_of(conv.mix.read(out).key)}\n")? }
+    }
+    std.sys.Stdio.write_out("offered in English as well: ${bench.typo.percent(offered, lines)}, $offered of $lines\n")?
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let d = std.sys.Fs.read(args[0])?
+    let x = base.dic.open(d)
+    let w = weights(args)
+    let verbose = false
+    for a in args { verbose = verbose || a == "-v" }
+    if args[1] == "keys" {
+        for i in 2..args.len() {
+            let keys = std.bytes.of_str(args[i])
+            for n in 1..keys.len() + 1 {
+                let r = split(x, d, w, keys[0..n], false)
+                std.sys.Stdio.write_out("${tools.source.owned(keys[0..n])}: ${tools.source.owned(r.look)}\n")?
+            }
+            let start = std.perf.now_ns()
+            let r = settled(x, d, w, keys)
+            std.sys.Stdio.write_out("at the end: ${tools.source.owned(r.look)} (${(std.perf.now_ns() - start) / 1000} us)\n")?
+        }
+        return
+    }
+    if args[1] == "why" {
+        for i in 2..args.len() {
+            if !args[i].contains("=") { why(x, d, w, std.bytes.of_str(args[i]))? }
+        }
+        return
+    }
+    let v = std.sys.Fs.read(args[2])?
+    if args[1] == "sentences" { sentences(x, d, w, v, verbose)? }
+    if args[1] == "japanese" { japanese(x, d, w, v, verbose)? }
+    if args[1] == "typing" { typing(x, d, w, v, verbose)? }
+    if args[1] == "middle" { middle(x, d, w, v, verbose)? }
+    if args[1] == "others" { others(x, d, w, v, verbose)? }
+    if args[1] == "pairs" { pairs(x, d, w, v, std.sys.Fs.read(args[3])?, verbose)? }
+}

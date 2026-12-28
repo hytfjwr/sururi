@@ -95,7 +95,7 @@ pub fn Lexicon.surface(x: Lexicon, i: u64) -> [u8] {
     x.text.view_of()[from..to]
 }
 
-priv fn Lexicon.add(mut x: Lexicon, key: [u8], surface: [u8], lid: u16, rid: u16, cost: i32, flags: u16) fails { tools.source.Bad } {
+pub fn Lexicon.add(mut x: Lexicon, key: [u8], surface: [u8], lid: u16, rid: u16, cost: i32, flags: u16) fails { tools.source.Bad } {
     if key.len() == 0 || surface.len() == 0 || key.len() > 0xFFFF || surface.len() > 0xFFFF {
         fail refuse("a word has an empty or endless reading or surface")
     }
@@ -109,8 +109,9 @@ priv fn Lexicon.add(mut x: Lexicon, key: [u8], surface: [u8], lid: u16, rid: u16
         flags,
         cost,
     })
+    // Words are looked up without regard to capitals.
     for c in key {
-        x.keys.push(c)
+        x.keys.push(base.spell.fold(c))
     }
     for c in surface {
         x.text.push(c)

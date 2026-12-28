@@ -8,12 +8,14 @@ pub const UNLIKELY: i32 = 3453
 /// A reading longer than this is not converted.
 pub const MAX_KEY: u64 = 250
 const NUMBER_COST: i32 = 3000
+/// Less than any word of the dictionary in Latin letters costs.
+const CASED_COST: i32 = 1000
 pub const UNKNOWN_COST: i32 = 32767
 /// What it costs to read すごーい as a stretched すごい, and how many of the words with the
 /// shorter reading are looked at.
 const STRETCHED_COST: i32 = 3000
 const STRETCHED_WORDS: u64 = 6
-const FAR: i32 = 0x3FFFFFFF
+pub const FAR: i32 = 0x3FFFFFFF
 
 /// A flag of a node besides those in `base.dic`: a run of ー that belongs to what is in front.
 pub const TAIL: u16 = 0x200
@@ -58,15 +60,15 @@ struct Left {
     row: base.dic.Row
 }
 
-/// The cheapest way to get in front of a word.
+/// The cheapest way to get in front of a word. There is none if the node is `NONE`.
 @derive(Copy)
-struct Reach {
+pub struct Reach {
     cost: i32
     node: u32
 }
 
-/// Working memory of `build`.
-struct Links {
+/// Working memory for the words that end at one place.
+pub struct Links {
     lefts: Vec<Left>
     /// Where a right id is in `lefts`, plus `epoch`. Smaller values are left over from before.
     by_rid: Vec<u32>
@@ -74,6 +76,16 @@ struct Links {
     by_lid: Vec<u32>
     rights: Vec<Reach>
     epoch: u32
+}
+
+pub fn Links.new(ids: u64) -> Links {
+    Links {
+        lefts: Vec.with_capacity(128),
+        by_rid: Vec.filled(ids, 0),
+        by_lid: Vec.filled(ids, 0),
+        rights: Vec.with_capacity(128),
+        epoch: 1,
+    }
 }
 
 /// Cuts `key`. No word crosses a place in `walls`, which holds one flag per position.
@@ -90,13 +102,7 @@ pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) ->
         word: 0, cost: 0, prev: NONE, next_end: NONE,
     })
     l.ends[0] = 0
-    let k = Links {
-        lefts: Vec.with_capacity(128),
-        by_rid: Vec.filled(x.ids, 0),
-        by_lid: Vec.filled(x.ids, 0),
-        rights: Vec.with_capacity(128),
-        epoch: 1,
-    }
+    let k = Links.new(x.ids)
     // The end of the ASCII text that `p` is in.
     let ascii: u64 = 0
     for p in 0..n {
@@ -132,8 +138,8 @@ pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) ->
     l
 }
 
-/// Collects the words that end at `p`, one per right id, the cheapest of all in front.
-fn Links.enter(mut k: Links, x: base.dic.Dic, d: [u8], l: Lattice, p: u64) {
+/// Collects the words of `ends[p]`, one per right id, the cheapest of all in front.
+pub fn Links.enter(mut k: Links, x: base.dic.Dic, d: [u8], l: Lattice, p: u64) {
     k.epoch += k.lefts.len().to_u32() + k.rights.len().to_u32() + 1
     k.lefts.clear()
     k.rights.clear()
@@ -166,7 +172,7 @@ fn Links.enter(mut k: Links, x: base.dic.Dic, d: [u8], l: Lattice, p: u64) {
 
 /// The cheapest way to get in front of a word with left id `lid`.
 @inline
-fn Links.reach(mut k: Links, d: [u8], lid: u16) -> Reach {
+pub fn Links.reach(mut k: Links, d: [u8], lid: u16) -> Reach {
     let at = k.by_lid[lid.to_u64()]
     if at >= k.epoch {
         return k.rights[(at - k.epoch).to_u64()]
@@ -212,7 +218,7 @@ fn Lattice.add_words(
     let node: u64 = 0
     let i = p
     while i < limit {
-        node = x.keys.child8(d, node, key[i])
+        node = x.next(d, node, key[i])
         if node == 0 { return }
         i += 1
         if !x.keys.is_end(d, node) { continue }
@@ -245,7 +251,7 @@ fn Lattice.add_stretched(
         if i > p && is_tail(key, i) {
             marks = true
         } else {
-            node = x.keys.child8(d, node, key[i])
+            node = x.next(d, node, key[i])
             if node == 0 { return }
         }
         i += 1
@@ -278,10 +284,13 @@ fn ascii_end(key: [u8], p: u64, limit: u64) -> u64 {
 fn Lattice.add_ascii(mut l: Lattice, x: base.dic.Dic, d: [u8], key: [u8], p: u64, end: u64, mut k: Links) {
     let cost: i32 = 0
     let letters = false
+    let capitals = false
     for i in p..end {
+        capitals = capitals || base.spell.is_upper(key[i])
         if base.kana.is_alpha(key[i]) { letters = true } else { cost += NUMBER_COST }
     }
-    if letters { cost += UNKNOWN_COST / 2 }
+    // Capitals are there because the word is written that way.
+    if capitals { cost = CASED_COST } else if letters { cost += UNKNOWN_COST / 2 }
     let lid = if base.kana.is_digit(key[p]) { x.number_id } else { x.unknown_id }
     let rid = if base.kana.is_digit(key[end - 1]) { x.number_id } else { x.unknown_id }
     l.add(d, p, end, lid, rid, base.dic.SAME_AS_READING, 0, cost, mut k)

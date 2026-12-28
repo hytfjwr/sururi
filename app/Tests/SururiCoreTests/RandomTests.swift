@@ -36,7 +36,7 @@ struct Seeded: RandomNumberGenerator {
             if Int.random(in: 0..<100, using: &random) < 3 { key.control = true }
             let mode = t.session.mode
             let reply = t.press(key)
-            if case .character = key.key, !key.control, mode == .hiragana {
+            if case .character(let c) = key.key, c != 0x20, !key.control, mode == .hiragana {
                 #expect(!reply.commit.isEmpty || !t.marked.isEmpty, "seed \(seed), key \(i)")
             }
             if i % 500 == 0 {

@@ -40,14 +40,20 @@ enum Form: Equatable {
         }
     }
 
-    /// Some of a reading in this form. `keys` are the keys that typed it.
-    func text(_ reading: Reading, _ range: Range<Int>, keys: () -> String) -> String {
-        switch self {
-        case .hiragana: reading.text(range, katakana: false)
-        case .katakana: reading.text(range, katakana: true)
-        case .halfKatakana: HalfKatakana.text(reading.codes[range])
-        case .fullKeys(let letters): Ascii.fullWidth(letters.apply(keys()))
-        case .halfKeys(let letters): letters.apply(keys())
+    /// A phrase in this form. `kana` is its reading without English words, and `keys` are the keys that
+    /// typed it.
+    func candidate(kana: () -> Reading, keys: () -> [UInt8]) -> Candidate {
+        func written(_ letters: Letters, _ width: (String) -> String) -> Candidate {
+            let keys = keys()
+            return .plain(keys, width(letters.apply(String(decoding: keys, as: UTF8.self))))
         }
+        let reading: Reading
+        switch self {
+        case .fullKeys(let letters): return written(letters, Ascii.fullWidth)
+        case .halfKeys(let letters): return written(letters) { $0 }
+        case .hiragana, .katakana, .halfKatakana: reading = kana()
+        }
+        if case .halfKatakana = self { return .plain(reading.codes, HalfKatakana.text(reading.codes)) }
+        return .plain(reading.codes, reading.text(katakana: self == .katakana))
     }
 }

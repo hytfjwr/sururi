@@ -122,7 +122,7 @@ extension DictionaryFile {
     public func convert(
         _ reading: [UInt8], fixed: [Int] = [], front: Front = .none, past: Past = .none, now: UInt32, limit: Int = 200
     ) throws(EngineError) -> [Phrase] {
-        let request = Self.request(reading, 0, [], fixed, front, now, limit)
+        let request = Self.request(reading, 0, [], [], fixed, front, now, limit)
         let out = try fill(1 << 16) { buffer, size in
             past.main.pass { main, mainCount in
                 past.recent.pass { recent, recentCount in
@@ -140,14 +140,15 @@ extension DictionaryFile {
         return phrases
     }
 
-    /// Suggests what the person may be about to write. `reading` is what has become kana, `state`
-    /// the romaji state behind it, and `typed` the keys that spell all of it, or nothing if they
-    /// are not known.
+    /// Suggests what the person may be about to write. `reading` is what has become kana and English
+    /// words, and `state` the romaji state behind it. `typed` holds the keys that spell all of it, or
+    /// nothing if they are not known, and `spans` how many of them made each code, where codes that
+    /// came out together count as the first one.
     public func predict(
-        _ reading: [UInt8], state: UInt8, typed: [UInt8], front: Front = .none, past: Past = .none, now: UInt32,
-        limit: Int = 9
+        _ reading: [UInt8], state: UInt8, typed: [UInt8], spans: [UInt8], front: Front = .none, past: Past = .none,
+        now: UInt32, limit: Int = 9
     ) throws(EngineError) -> Candidates {
-        let request = Self.request(reading, state, typed, [], front, now, limit)
+        let request = Self.request(reading, state, typed, spans, [], front, now, limit)
         let out = try fill(1 << 13) { buffer, size in
             past.main.pass { main, mainCount in
                 past.recent.pass { recent, recentCount in
@@ -161,12 +162,14 @@ extension DictionaryFile {
     /// The request as `api.convert` in the engine reads it. What does not fit into it is left out,
     /// apart from the reading, which the engine refuses.
     private static func request(
-        _ reading: [UInt8], _ state: UInt8, _ typed: [UInt8], _ fixed: [Int], _ front: Front, _ now: UInt32, _ limit: Int
+        _ reading: [UInt8], _ state: UInt8, _ typed: [UInt8], _ spans: [UInt8], _ fixed: [Int], _ front: Front,
+        _ now: UInt32, _ limit: Int
     ) -> [UInt8] {
-        let typed = typed.count <= 255 ? typed : []
+        let typed = typed.count <= 255 && spans.count == reading.count ? typed : []
+        let spans = typed.isEmpty ? [] : spans
         let front = front.reading.count <= 255 && front.text.count <= 0xFFFF ? front : .none
         var r: [UInt8] = []
-        r.reserveCapacity(18 + reading.count + typed.count + fixed.count + front.reading.count + front.text.count)
+        r.reserveCapacity(18 + reading.count * 2 + typed.count + fixed.count + front.reading.count + front.text.count)
         r.appendU32(now)
         r.appendU32(UInt32(limit))
         r.appendU16(Int(front.rightID))
@@ -179,6 +182,7 @@ extension DictionaryFile {
         r.appendU16(front.text.count)
         r += reading
         r += typed
+        r += spans
         for length in fixed { r.append(UInt8(truncatingIfNeeded: length)) }
         r += front.reading
         r += front.text

@@ -1,0 +1,6593 @@
+# English words and names that people write in Japanese text, in their proper case.
+# Each line: the word, how common it is there (1: every week, 4: now and then), and other keys that
+# it is typed with, separated by commas. Spaces in a word are not typed.
+.bashrc	4	bashrc
+.dockerignore	4	dockerignore
+.editorconfig	4	editorconfig
+.env	3	env
+.eslintrc	4	eslintrc
+.gitconfig	4	gitconfig
+.gitignore	3	gitignore
+.htaccess	4	htaccess
+.NET	3	dotnet
+.npmrc	4	npmrc
+.prettierrc	4	prettierrc
+.vimrc	4	vimrc
+.zshrc	3	zshrc
+0day	4
+17LIVE	4
+1on1	3
+1Password	3
+2D	2
+2FA	2
+2NE1	4
+3CE	4
+3COINS	4
+3D	1
+3DMark	4
+3DS	3
+3GPP	4
+3XL	3
+4G	2
+4K	2
+5G	2
+7-Eleven	3	7eleven
+7-Zip	4	7zip
+7z	3
+802.1X	4
+8K	2
+=LOVE	4	equallove
+__init__.py	4	initpy
+A100	4
+a11y	4
+A24	4
+A2A	4
+A3	3
+A4	2
+AAA	4
+AAAA	4
+AAAI	4
+AAC	2
+ABAC	3
+ABBA	4
+ABEJA	4
+ABEMA	2
+ABI	4
+ABM	3
+about	3
+absolute	4
+abstract	3
+AC/DC	4	acdc
+academy	4
+Accenture	4
+accept	3
+access	4
+accident	4
+Accor	4
+ACCORD	4
+account	2
+ACE	3
+Acer	3
+achieve	4
+ACID	3
+ACK	3
+ACL	3
+ACLS	3
+ACM	3
+ACME	4
+Acrobat	2
+across	4
+action	2
+Actions	4
+ActionScript	4
+active	4
+Active Directory	4	activedirectory
+ActiveMQ	4
+ActiveRecord	4
+activity	4
+Actix	4
+actual	4
+Ada	4
+Adam	4
+AdamW	4
+adapt	4
+ADB	4
+ADC	3
+add	2
+addEventListener	4
+ADDICTION	4
+address	4
+ADHD	2
+adidas	1
+adjust	4
+ADK	4
+ADL	3
+admin	2
+AdMob	4
+Adobe	2
+Adobe RGB	4	adobergb
+Adobe XD	3	adobexd
+AdonisJS	4
+ADP	3
+AdSense	4
+advance	4
+advantage	4
+Advantest	4
+adventure	4
+advice	4
+AED	1
+AEON	2
+Aerosmith	4
+AES	3
+AES-256	4	aes256
+AES-GCM	4	aesgcm
+Aesop	4
+aespa	3
+AEW	4
+AFAIK	3
+AFC	4
+affair	4
+Affinity Designer	4	affinitydesigner
+Affinity Photo	4	affinityphoto
+afford	4
+AFM	3
+AFP	4
+after	3
+After Effects	3	aftereffects
+AGA	2
+again	3
+against	4
+age	4
+agency	4
+agenda	2
+agent	3
+AgentCore	4
+AGENTS.md	4	agentsmd
+AGI	3
+agile	3
+ago	4
+Agoda	2
+agree	3
+ahamo	2
+ahead	4
+AI	1
+AIC	3
+aid	4
+Aider	4
+AIDMA	3
+AIDS	3
+AIIB	4
+aim	4
+AIO	4
+air	4
+Airbnb	2
+Airbus	4
+Airbyte	4
+AIRDO	4
+AirDrop	2
+Airflow	3
+AirPlay	3
+AirPods	1
+airport	4
+Airtable	3
+AirTag	2
+AISAS	3
+AISIN	4
+AIST	4
+AIX	4
+Ajax	3
+Ajinomoto	4
+Akamai	3
+AKB48	2
+AKI	3
+AKIRA	4
+AKS	3
+ALAC	3
+Alacritty	3
+Aladdin	4
+Alamofire	4
+alarm	4
+ALB	3
+ALBION	4
+album	4
+Alembic	4
+alert	3
+Alertmanager	4
+Alexa	2
+Alfa Romeo	4	alfaromeo
+Alfred	3
+Algolia	4
+alias	4
+Alibaba	4
+Alienware	4
+AliExpress	4
+align	3
+Alipay	4
+alive	4
+all	2
+all right	3	allright
+AlloyDB	4
+AlmaLinux	3
+alone	4
+along	4
+Alphard	3
+Alpine	4
+Alpine.js	4	alpinejs
+ALPN	4
+already	4
+ALS	3
+also	4
+ALSOK	3
+Alt	2
+ALTER TABLE	4	altertable
+although	4
+ALU	4
+always	3
+AM	1
+amazing	3
+Amazon	1
+Amazon Bedrock	4	amazonbedrock
+Amazon Linux	4	amazonlinux
+Amazon MQ	4	amazonmq
+Amazon Music	2	amazonmusic
+Amazon Q	4	amazonq
+AMD	2
+amd64	3
+Ameba	3
+amend	3
+American Express	3	americanexpress,amex
+AMEX	3
+AMI	3
+AML	3
+among	4
+Among Us	4	amongus
+amount	4
+Amplify	3
+Amplitude	4
+AMQP	4
+ANA	1
+Anaconda	3
+analysis	4
+ANALYZE	4
+Anaplan	4
+ancient	4
+ANCOVA	3
+and	1
+Android	1
+Android Studio	3	androidstudio
+AndroidManifest.xml	4	androidmanifestxml
+androp	4
+anello	4
+ANESSA	4
+angel	4
+Angels	4
+anger	4
+angle	4
+Angular	3
+animal	4
+animate	3
+animation	2
+Aniplex	4
+Anker	2
+Anki	3
+ANN	4
+anniversary	4
+annotate	3
+annotation	2
+announce	4
+annual	4
+another	3
+ANOVA	3
+ANSI	4
+Ansible	3
+answer	4
+Anthos	4
+Anthropic	2
+Anua	4
+any	3
+anycast	4
+ANYCOLOR	4
+AnyConnect	4
+anyhow	4
+anyone	4
+anyway	4
+AOB	3
+AOT	4
+APA	4
+APAC	3
+Apache	3
+apart	4
+APEC	2
+Apex Legends	3	apexlegends
+APFS	4
+API	2
+API Gateway	3	apigateway
+Apigee	4
+APIs	2
+APK	3
+APM	3
+APN	4
+APNG	4
+Apollo	4
+app	1
+App Engine	3	appengine
+App Runner	4	apprunner
+App Service	4	appservice
+App Store	1	appstore
+app.js	4	appjs
+App.tsx	4	apptsx
+AppArmor	4
+AppDynamics	4
+appeal	4
+appear	4
+appendix	3
+APPI	4
+Appium	4
+AppKit	4
+Apple	1
+Apple ID	2	appleid
+Apple Music	2	applemusic
+Apple Pay	2	applepay
+Apple Pencil	2	applepencil
+Apple Silicon	3	applesilicon
+Apple TV	3	appletv
+Apple Watch	1	applewatch
+apply	3
+approve	3
+AppSheet	4
+AppSync	3
+Apr	2
+April	2
+apt	3
+aptX	4
+APU	4
+Aqua	4
+AQUOS	2
+AR	2
+ARB	3
+Arc	4
+Arc'teryx	3	arcteryx
+Arch Linux	3	archlinux
+ArchiCAD	4
+Arduino	3
+are	2
+area	4
+argmax	3
+argmin	3
+Argo	4
+Argo CD	4	argocd
+ArgoCD	3
+Argon2	4
+args	4
+argue	4
+argv	4
+ARIB	4
+ARIMA	4
+Arista	4
+ARIYA	4
+Arknights	4
+Arm	2
+ARM64	3
+Armani	4
+army	4
+ARN	3
+around	3
+ARP	3
+ARPPU	4
+ARPU	3
+ARR	3
+arrange	4
+array	2
+Array.from	4	arrayfrom
+arrive	4
+Arrow	4
+arrows	3
+Arsenal	4
+art	2
+article	4
+artifact	4
+Artifact Registry	4	artifactregistry
+artist	4
+Aruba	4
+arXiv	3
+as soon as possible	4	assoonaspossible
+ASAHI	3
+Asana	2
+ASAP	2
+ASCII	2
+AsciiDoc	4
+ASD	2
+asdf	3
+ASEAN	2
+Asia	3
+Asian	4
+Asiana	4
+ASIC	3
+asics	2
+aside	4
+ask	4
+asken	4
+ASKUL	4
+ASML	4
+ASMR	3
+ASP	3
+ASP.NET	3	aspnet
+ASR	3
+ASRock	4
+ASS	4
+Assembly	3
+assert	4
+assign	3
+assist	4
+assume	4
+AssumeRole	4
+AST	3
+Aston Martin	4	astonmartin
+Astro	3
+ASUS	2
+async	3
+async/await	3	asyncawait
+AsyncAPI	4
+asyncio	4
+AtCoder	3
+ATEEZ	4
+Aterm	4
+Athena	3
+Athlon	4
+Atlantis	4
+ATLUS	4
+ATM	1
+Atom	3
+ATP	3
+ATR	4
+atre	4
+ATT&CK	4	attck,attack
+attach	3
+attack	4
+attempt	4
+attend	4
+attention	4
+attitude	4
+ATX	4
+au	1
+AUC	3
+Audacity	4
+Audi	2
+Audible	3
+audio	4
+audio-technica	3	audiotechnica
+Aug	2
+August	2
+Aurora	3
+Auth0	3
+author	4
+Authorization	4
+authorized_keys	4	authorizedkeys
+Autify	4
+auto	4
+AutoCAD	3
+AutoGen	4
+automate	3
+AUTOMATIC1111	4
+automation	2
+AutoML	4
+autoscaling	3
+Autotools	4
+autovacuum	4
+autumn	2
+AV1	3
+AVA	4
+available	4
+Avatar	4
+Avengers	3
+average	2
+avex	4
+AVI	2
+AVIF	3
+avoid	4
+AVR	4
+Avro	4
+AVX	4
+AVX-512	4	avx512
+AWA	3
+await	3
+Awaited	4
+award	4
+aware	4
+away	3
+awesome	4
+awful	4
+AWG	4
+awk	3
+AWS	1
+AWS Config	4	awsconfig
+Axios	4
+axis	4
+Axum	4
+AZ	3
+Azure	2
+Azure AD	3	azuread
+Azure DevOps	4	azuredevops
+Azure Functions	4	azurefunctions
+B&O	4	bando,bo
+B'z	2	bz
+B.LEAGUE	3	bleague
+B200	4
+B2B	2
+B2C	2
+B5	3
+Babel	3
+baby	2
+BABYMETAL	3
+BABYMONSTER	4
+back	3
+back number	3	backnumber
+Backbone.js	4	backbonejs
+Backlog	2
+backoff	4
+backprop	4
+backup	2
+bag	4
+Baidu	4
+Bain	4
+bak	4
+bake	4
+balance	4
+Balenciaga	4
+ball	4
+BALLY	4
+BALMUDA	3
+Bamboo	4
+banana	4
+band	4
+BANDAI	4
+BANDAI NAMCO	4	bandainamco
+Bandcamp	4
+bank	4
+BANT	3
+BAPE	4
+bar	2
+Barbie	4
+barrier	4
+BASE	3
+Base64	3
+bash	3
+basic	3
+basis	4
+basket	4
+Baskin-Robbins	4	baskinrobbins
+bat	4
+batch	3
+BatchNorm	4
+bath	4
+Batman	3
+battery	4
+battle	4
+Bayern	4
+Bazel	3
+BBC	4
+BBEdit	4
+BBQ	2
+BBS	4
+bcc	2
+BCG	4
+BCM	3
+BCP	3
+bcrypt	4
+BE:FIRST	3	befirst
+beach	4
+Beam	4
+BEAMS	2
+bean	4
+Beanstalk	4
+bear	4
+Bearer	4
+beat	4
+Beats	3
+beautiful	4
+Beautiful Soup	4	beautifulsoup
+Beautiful.ai	4	beautifulai
+beauty	2
+BEC	4
+because	3
+become	4
+bed	4
+Bedrock	3
+beef	4
+been	4
+beer	4
+before	3
+begin	4
+behave	4
+behind	4
+beige	4
+being	4
+belief	4
+Belkin	4
+bell	4
+Bellator	4
+belong	4
+below	4
+belt	4
+bench	4
+benchmark	3
+bend	4
+benefit	4
+BenQ	4
+Bentley	4
+BeReal	4
+berry	4
+Bershka	4
+BERT	3
+beside	4
+best	1
+beta	2
+between	4
+beyond	4
+BeyondCorp	4
+BGA	4
+BGM	1
+BGP	3
+BI	2
+Bianchi	4
+BibTeX	3
+BIC	3
+BicCamera	4
+Bicep	4
+bid	4
+big	4
+BIGBANG	4
+bigint	4
+BigLake	4
+BIGLOBE	3
+BigQuery	2
+Bigtable	3
+bike	4
+bill	4
+bin	4
+Binance	4
+bind	4
+Bing	3
+BIOHAZARD	4
+Biome	3
+Biore	4
+BIOS	2
+BIPROGY	4
+bird	4
+Birkenstock	3
+birth	4
+birthday	2
+BIS	4
+bisect	3
+bit	3
+Bitbucket	3
+Bitcoin	4
+bite	4
+bitFlyer	4
+bitrate	3
+Bitrise	4
+bitter	4
+Bitwarden	3
+BIZREACH	3
+Black	4
+BlackBerry	4
+Blackboard	4
+BLACKPINK	2
+Blade	4
+BLAKE3	4
+blame	3
+blank	4
+blast	4
+BLE	4
+BLEACH	3
+blend	4
+Blender	3
+bless	4
+BLEU	4
+blind	4
+Blizzard	4
+Blob Storage	3	blobstorage
+block	4
+blocker	3
+blood	4
+Bloodborne	4
+bloom	4
+Bloomberg	4
+blow	4
+BLS	3
+Blu-ray	4	bluray
+blue	4
+Blue Archive	4	bluearchive
+Blue Bottle Coffee	4	bluebottlecoffee
+Bluesky	2
+Bluetooth	1
+Blur	4
+BM25	4
+BMI	2
+BMJ	4
+BMP	2
+BMW	2
+board	4
+boat	4
+body	2
+Boeing	4
+boilerplate	4
+BOJ	3
+bold	4
+BOM	3
+bomb	4
+bond	4
+bone	4
+Bones	4
+bonus	4
+book	2
+booking	3
+Booking.com	2	bookingcom
+BookLive	4
+BOOKOFF	3
+BookWalker	4
+bool	3
+boolean	3
+boom	4
+boost	4
+boot	4
+BOOTH	3
+Bootstrap	3
+BOOX	4
+border	4
+boring	4
+born	4
+borrow	4
+Bosch	4
+BOSE	2
+boss	4
+BOTANIST	4
+both	4
+bother	4
+Bottega Veneta	4	bottegaveneta
+bottle	4
+bottom	4
+bounce	4
+bound	4
+Bourbon	4
+bow	4
+bowl	4
+Box	2
+boy	4
+BOYNEXTDOOR	4
+BPE	4
+BPO	3
+BPR	3
+bps	2
+brain	4
+branch	2
+brand	4
+Braun	4
+Brave	2
+BRAVIA	4
+bread	4
+break	3
+breakpoint	4
+breath	4
+breed	4
+Breitling	4
+brew	3
+brick	4
+BRICS	3
+bride	4
+bridge	4
+BRIDGESTONE	4
+brief	3
+briefing	3
+bright	4
+broad	4
+broadcast	4
+Broadcom	4
+broken	4
+Brompton	4
+Brooks	4
+Brother	3
+Brotli	4
+brown	4
+browser	2
+Browserify	4
+BrowserStack	4
+BRUNO	4
+bruteforce	4
+BRZ	4
+BS11	4
+BSc	3
+BT.2020	4	bt2020
+BtoB	2
+BtoC	2
+BtoE	3
+BtoG	3
+btop	4
+Btrfs	4
+BTS	2
+BTW	3
+bubble	4
+bucket	4
+buddy	4
+budget	3
+Budweiser	4
+BUFFALO	3
+buffer	3
+buffet	3
+bug	2
+Bugatti	4
+Bugsnag	4
+build	2
+build.gradle	4	buildgradle
+build.rs	4	buildrs
+build.zig	4	buildzig
+Buildah	4
+BuildKit	4
+Buildkite	4
+buildx	4
+bulk	4
+bullet	4
+Bulls	4
+Bumble	4
+BUMP OF CHICKEN	3	bumpofchicken
+Bun	3
+bunch	4
+Bundesliga	4
+Bundler	3
+BURBERRY	3
+burden	4
+Burger King	3	burgerking
+burn	4
+Burp Suite	4	burpsuite
+burst	4
+bury	4
+bus	4
+bush	4
+business	4
+busy	4
+but	2
+butter	4
+button	2
+Bvlgari	4
+by	2
+by the way	3	bytheway
+BYD	3
+bye	2
+byte	3
+ByteDance	4
+bzip2	4
+C#	2	csharp
+C++	2	cpp
+C2C	3
+CA	3
+cable	4
+CAC	3
+cache	2
+Cache-Control	4	cachecontrol
+Cacti	4
+CAD	3
+Caddy	3
+Cadillac	4
+CAE	3
+cafe	2
+cake	4
+CakePHP	3
+Calbee	3
+CalDigit	4
+Calendly	4
+Calico	4
+call	3
+Call of Duty	4	callofduty
+Callaway	4
+callback	3
+calm	4
+Caltech	4
+CAM	3
+Cambridge	3
+camera	4
+camp	4
+campaign	4
+CAMPFIRE	3
+Camtasia	4
+can	2
+Canada Goose	4	canadagoose
+canary	3
+cancel	1
+candle	4
+candy	4
+CANMAKE	4
+Cannondale	4
+Canon	1
+Canva	2
+Canvas	4
+cap	4
+capable	4
+Capacitor	4
+capacity	4
+CAPCOM	4
+Capgemini	4
+Capistrano	4
+capital	4
+captain	4
+CAPTCHA	2
+capture	4
+Capture One	4	captureone
+Capybara	4
+car	4
+card	4
+care	2
+career	4
+Cargo	3
+cargo build	4	cargobuild
+Cargo.lock	4	cargolock
+Cargo.toml	3	cargotoml
+Carhartt	4
+Carlsberg	4
+Carrefour	4
+carry	4
+cart	4
+Carthage	4
+Cartier	3
+CASB	3
+case	2
+cash	4
+cashback	3
+CASIO	2
+Cassandra	3
+cast	4
+castle	4
+casual	3
+cat	3
+catalog	4
+CatBoost	4
+catch	3
+catch-up	3	catchup
+Catch2	4
+category	4
+Cathay Pacific	4	cathaypacific
+CATIA	4
+cause	4
+caution	4
+CBOR	4
+CBR	4
+cc	2
+CCD	3
+CCPA	4
+CCU	3
+CD	1
+CD-ROM	4	cdrom
+cd/m2	4	cdm2
+CDC	3
+cdf	3
+CDK	3
+CDN	3
+cDNA	3
+CDP	3
+CDTV	4
+CEATEC	4
+CEFR	3
+ceiling	4
+Celeron	3
+Celery	4
+CELINE	4
+cell	4
+Celtics	4
+center	4
+CentOS	3
+CEO	1
+Ceph	4
+CERN	3
+certbot	4
+CES	4
+CeVIO	4
+CEZANNE	4
+CFexpress	4
+cfg	4
+CFM	4
+CFO	2
+CFR	4
+cgroup	4
+cgroups	4
+ChaCha20	4
+Chai	4
+chain	4
+chair	4
+chairman	4
+Chakra UI	4	chakraui
+challenge	4
+champion	4
+Champions League	4	championsleague
+chance	4
+CHANEL	2
+change	4
+CHANGELOG	3
+CHANGELOG.md	4	changelogmd
+channel	4
+chaos	4
+chapter	3
+char	3
+character	4
+Character.AI	4	characterai
+charge	4
+charger	4
+charity	4
+Charles	4
+charm	4
+chart	4
+Chart.js	4	chartjs
+chase	4
+chat	3
+ChatGPT	1
+Chatwork	2
+cheap	4
+cheat	4
+check	1
+check-in	3	checkin
+check-out	3	checkout
+checkout	3
+Checkov	4
+Checkstyle	4
+checksum	4
+cheer	4
+cheese	4
+Chef	3
+Chelsea	4
+ChemDraw	4
+chemical	4
+cherry	4
+cherry-pick	3	cherrypick
+chest	4
+Chevrolet	3
+chgrp	4
+chicken	4
+chief	4
+child	4
+children	4
+Chinese	4
+chip	4
+Chipotle	4
+chmod	3
+chocolate	4
+Chocolatey	3
+choice	4
+choose	4
+chord	4
+chown	3
+Christmas	4
+CHRO	3
+Chroma	4
+Chrome	1
+Chromebook	2
+Chromecast	3
+ChromeOS	3
+Chronicle	4
+chroot	4
+chsh	4
+CHUMS	4
+chunk	4
+chunking	4
+churn	4
+CI	2
+CI/CD	2	cicd
+CIA	3
+CIDR	3
+CIFS	4
+Cilium	4
+Cinebench	4
+Cinema 4D	4	cinema4d
+CiNii	4
+Cinnabon	4
+CIO	3
+circle	4
+CircleCI	3
+circuit	4
+CIS	4
+CISA	4
+Cisco	3
+CISSP	4
+CITIZEN	2
+Citrix	4
+Citroen	4
+city	4
+CIVIC	4
+civil	4
+Civilization	4
+cjs	4
+CKD	3
+claim	4
+ClamAV	4
+Clang	3
+clap	4
+ClariS	4
+Clarks	4
+clash	4
+class	2
+ClassDojo	4
+Classi	4
+classic	4
+Claude	2
+Claude Code	3	claudecode
+CLAUDE.md	3	claudemd
+clay	4
+CLDR	4
+clean	4
+CleanMyMac	4
+clear	4
+clearTimeout	4
+clever	4
+CLI	2
+click	4
+ClickHouse	3
+clickjacking	4
+ClickUp	3
+client	2
+cliff	4
+climate	4
+climb	4
+Cline	4
+Clinique	4
+CLIO	4
+CLion	4
+CLIP	4
+CLIP STUDIO PAINT	3	clipstudiopaint
+Clippy	3
+clock	4
+Clojure	3
+clone	2
+close	1
+closed	4
+closure	3
+cloth	4
+cloud	2
+Cloud Armor	4	cloudarmor
+Cloud Build	4	cloudbuild
+Cloud CDN	4	cloudcdn
+Cloud DNS	4	clouddns
+Cloud Functions	3	cloudfunctions
+Cloud Logging	4	cloudlogging
+Cloud Monitoring	4	cloudmonitoring
+Cloud Run	3	cloudrun
+Cloud Scheduler	4	cloudscheduler
+Cloud SQL	3	cloudsql
+Cloud Storage	3	cloudstorage
+Cloud Tasks	4	cloudtasks
+cloud-init	4	cloudinit
+Cloud9	4
+Cloudflare	2
+CloudFormation	3
+CloudFront	3
+CloudFront Functions	4	cloudfrontfunctions
+CloudShell	4
+CloudSign	4
+CloudStack	4
+CloudTrail	3
+CloudWatch	3
+club	2
+Clubhouse	4
+clue	4
+cluster	3
+cm	1
+CMake	3
+Cmd	2
+CMO	3
+CMOS	3
+CMYK	2
+CNAME	3
+CNAPP	4
+CNBC	4
+CNCF	4
+CNI	4
+CNN	3
+co	4
+CO2	2
+COACH	3
+Coachella	4
+coal	4
+CoAP	4
+coast	4
+coat	4
+COBOL	3
+Coca-Cola	2	cocacola
+CockroachDB	4
+CocoaPods	3
+code	1
+CodeArtifact	4
+CodeBuild	3
+codec	3
+CodeCommit	4
+Codecov	4
+CodeDeploy	3
+Codeforces	4
+codegen	4
+CodeIgniter	4
+CODEOWNERS	4
+CodePen	4
+CodePipeline	3
+CodeSandbox	4
+Codespaces	4
+Codewars	4
+Codex	3
+CodinGame	4
+coffee	4
+CoffeeScript	4
+Cognito	3
+cohort	4
+coin	4
+Coinbase	4
+Coincheck	4
+Colab	3
+cold	4
+Coldplay	3
+Coleman	3
+collapse	4
+collect	4
+collectd	4
+collection	4
+college	4
+colocation	4
+COLOPL	4
+color	2
+Columbia	3
+column	2
+com	1
+Combine	4
+come	4
+comfort	4
+ComfyUI	4
+comic	4
+comico	4
+Comiket	4
+coming soon	2	comingsoon
+command	2
+comment	2
+commerce	4
+commit	2
+committee	3
+common	4
+community	4
+compact	4
+company	4
+compare	4
+compete	4
+compile	3
+compiler	3
+complete	4
+complex	4
+component	2
+Compose	3
+compose.yaml	4	composeyaml
+Composer	3
+composer.json	4	composerjson
+compound	4
+Comprehend	4
+computed	4
+Conan	4
+CONCACAF	4
+concat	4
+concept	4
+Concur	4
+conda	3
+conduct	4
+conf	4
+conference	3
+confidential	4
+config	2
+config.toml	4	configtoml
+ConfigMap	3
+confirm	2
+conflict	3
+Confluence	2
+confuse	4
+CONMEBOL	4
+connect	4
+connpass	3
+consensus	3
+consider	4
+console	4
+console.log	3	consolelog
+const	3
+constant	4
+constexpr	4
+Consul	4
+consult	4
+consume	4
+contact	4
+contain	4
+container	3
+containerd	3
+content	4
+Content-Type	4	contenttype
+contest	4
+context	3
+Continental	4
+continue	3
+contract	3
+CONTRIBUTING.md	4	contributingmd
+control	4
+Control Tower	4	controltower
+controller	3
+ControlNet	4
+Converse	2
+convert	4
+COO	2
+cook	4
+cookie	2
+Cookpad	4
+cool	4
+cooperate	4
+coordinate	4
+COP	3
+COPD	3
+Copilot	2
+copy	1
+Cordova	4
+core	4
+Core Data	4	coredata
+Core i5	3	corei5
+Core i7	3	corei7
+Core ML	4	coreml
+Core Ultra	4	coreultra
+CoreDNS	4
+COREDO	4
+coredump	4
+Corepack	4
+Cornell	4
+corner	4
+Corolla	4
+Corona	4
+Coroutine	4
+correct	4
+CORS	3
+Corsair	4
+cos	3
+Cosense	4
+Cosmos DB	3	cosmosdb
+cost	3
+Costco	2
+CoT	3
+CotEditor	4
+cotton	4
+CouchDB	4
+could	4
+council	4
+count	4
+counter	4
+Counter-Strike	4	counterstrike
+country	4
+Coupang	4
+couple	4
+coupon	3
+courage	4
+course	3
+Coursera	3
+court	4
+cousin	4
+cover	4
+coverage	3
+COVID-19	3	covid19,covid
+cp	3
+CP932	4
+CPA	3
+CPC	3
+CPI	3
+CPM	3
+CPO	3
+cpp	4
+CPR	3
+CPU	1
+CPU-Z	4	cpuz
+CPUs	3
+CRA	3
+crack	4
+craft	4
+crash	4
+CrashLoopBackOff	4
+Crashlytics	4
+crate	3
+crazy	4
+CRC	3
+CRC32	4
+CRD	4
+cream	4
+create	2
+CREATE TABLE	4	createtable
+createContext	4
+creative	4
+credential	4
+credit	4
+Creema	4
+Creepy Nuts	3	creepynuts
+crew	4
+CrewAI	4
+CRI	4
+Cribl	4
+crime	4
+crisis	4
+CRISPR	3
+critic	4
+CRL	4
+CRLF	3
+CRM	2
+CRO	3
+Crocs	3
+cron	3
+cron job	4	cronjob
+CronJob	3
+crontab	3
+crop	4
+cross	4
+Crossplane	4
+crowd	4
+CrowdStrike	4
+crown	4
+CRP	3
+crt	4
+Crucial	4
+CRUD	3
+cruel	4
+cruise	4
+Crunchyroll	4
+crush	4
+cry	4
+Crystal	4
+CrystalDiskMark	4
+CS	2
+CSAT	4
+CSI	4
+CSIRT	3
+CSO	3
+CSP	3
+CSPM	4
+CSR	3
+CSRF	3
+CSS	2
+CSS Modules	4	cssmodules
+CSV	1
+CSVs	4
+CT	1
+CTC	4
+CTI	4
+CTO	2
+CtoC	3
+CTR	3
+Ctrl	2
+Cubase	4
+cube	4
+Cubs	4
+CUDA	3
+cultural	4
+culture	4
+cup	4
+Curel	4
+curious	4
+curl	3
+current	4
+curry	4
+Cursor	2
+curtain	4
+curve	4
+cushion	4
+custom	4
+cut	4
+cute	4
+CVC	3
+CVE	3
+CVPR	4
+CVR	3
+CVS	4
+CVSS	3
+CWPP	4
+CX-30	4	cx30
+CX-5	4	cx5
+CXL	4
+Cyber-shot	4	cybershot
+CyberAgent	3
+Cybertruck	4
+Cybozu	4
+cycle	4
+Cygames	4
+Cygwin	4
+Cypress	3
+D1	3
+D2C	3
+D3.js	4	d3js
+Da-iCE	4	daice
+DaaS	3
+DAC	3
+daemon	3
+DaemonSet	3
+Daft Punk	4	daftpunk
+Dagger	4
+Dagster	4
+DAIHATSU	2
+daily	4
+Dailymotion	4
+DAISO	3
+DAIWA	4
+DALL-E	3	dalle
+damage	4
+damp	4
+dance	4
+danger	4
+dare	4
+dark	4
+DARK SOULS	4	darksouls
+darkness	4
+darktable	4
+darling	4
+DARPA	4
+Dart	3
+dash	4
+dashboard	3
+Dask	4
+DAST	4
+data	1
+database	4
+Databricks	3
+Datadog	3
+Dataflow	3
+Dataform	4
+DataGrip	4
+datamart	4
+Dataplex	4
+Dataproc	4
+dataset	3
+DataSync	4
+Dataverse	4
+date	4
+date-fns	4	datefns
+datetime	4
+DAU	3
+DaVinci Resolve	3	davinciresolve
+dawn	4
+day	1
+Day.js	4	dayjs
+DAZN	2
+DB	1
+DBA	3
+DBeaver	4
+dBi	4
+dBm	4
+DBs	4
+dbt	3
+DCF	3
+DCI-P3	4	dcip3
+DCL	4
+DDD	3
+DDL	4
+DDoS	3
+DDP	4
+DDR4	3
+DDR5	3
+DDS	3
+De'Longhi	4	delonghi
+dead	4
+Dead by Daylight	4	deadbydaylight
+deadline	2
+deadlock	4
+deal	4
+dear	4
+death	4
+DEATH NOTE	3	deathnote
+debate	4
+Debezium	4
+Debian	3
+debounce	4
+debt	4
+debug	2
+debut	4
+Dec	2
+decade	4
+December	2
+decide	4
+decimal	4
+deck	3
+decline	4
+decode	3
+decoder	4
+decorate	4
+decorator	3
+DECORTE	4
+decrease	4
+deep	4
+DeepL	2
+DeepSeek	3
+DeepSpeed	4
+Deezer	4
+def	3
+default	2
+Defender	4
+defense	4
+defer	4
+define	4
+defineEmits	4
+defineProps	4
+definition	2
+definitive	4
+Deflate	4
+degree	4
+delay	4
+delete	1
+DELF	3
+DELICA	4
+deliver	4
+deliverable	3
+delivery	3
+Dell	2
+Deloitte	4
+Delphi	4
+delta	4
+Delta Lake	4	deltalake
+demand	4
+demo	2
+DeNA	2
+Deno	3
+DENSO	3
+Dentsu	4
+deny	4
+depart	4
+depend	4
+Dependabot	3
+deploy	2
+Deployment	3
+deposit	4
+depth	4
+deputy	4
+derive	4
+DESCENTE	4
+describe	4
+desert	4
+deserve	4
+design	2
+desire	4
+desk	4
+desknet's	4	desknets
+Desmos	4
+destroy	4
+det	3
+detail	2
+detect	4
+dev	2
+dev.to	4	devto
+develop	2
+device	4
+Devin	3
+Devise	4
+DevOps	3
+devote	4
+DevSecOps	3
+DGX	4
+DHC	3
+DHCP	3
+DHL	4
+dialog	4
+diamond	4
+diary	4
+DIC	3
+Dickies	4
+DICOM	3
+dict	4
+DID	4
+DiDi	4
+Diesel	4
+diet	4
+diff	3
+differ	4
+difficult	4
+Dify	3
+dig	3
+Digdag	4
+digital	2
+DigitalOcean	3
+digitize	4
+dim	3
+dimension	3
+DIMM	4
+Diners Club	3	dinersclub
+dinner	2
+Dior	2
+Diptyque	4
+direct	4
+Direct Connect	4	directconnect
+director	4
+DirectX	3
+direnv	4
+dirty	4
+disc	4
+Discord	2
+discount	4
+discover	4
+discuss	4
+disease	4
+dish	4
+dismiss	4
+Disney	2
+Disney+	2	disneyplus
+display	4
+DisplayPort	3
+dist	4
+distance	4
+distillation	4
+DISTINCT	4
+district	4
+div	3
+dive	4
+divide	4
+DIY	1
+Django	3
+DJI	3
+DjVu	4
+DK	2
+DKIM	3
+DLL	3
+DLNA	4
+DLP	4
+DM	2
+DMA	4
+DMARC	3
+DMAT	3
+DMG	3
+DML	4
+DMM	2
+DMP	3
+DMS	4
+DNA	1
+DNAT	4
+dnf	3
+DNS	2
+DNSSEC	4
+DNxHD	4
+DocBase	4
+Dock	3
+Docker	2
+Docker Compose	3	dockercompose
+docker run	4	dockerrun
+docker-compose	3	dockercompose
+docker-compose.yml	4	dockercomposeyml
+Dockerfile	3
+docomo	1
+docs	4
+doctor	4
+document	4
+DocumentDB	4
+Docusaurus	4
+DocuSign	4
+DOCX	3
+DOD	4
+doda	3
+Dodgers	4
+dog	4
+DoH	4
+DOI	3
+DOJ	4
+Dolby Atmos	4	dolbyatmos
+Dolby Vision	4	dolbyvision
+doll	4
+dollar	4
+DOM	3
+domain	2
+domestic	4
+dominant	4
+Domino's	3	dominos
+donate	4
+done	2
+door	4
+Doorkeeper	4
+Doritos	4
+DoS	3
+dose	4
+DoT	4
+double	3
+doubt	4
+dough	4
+DOUTOR	3
+Dove	4
+down	2
+download	1
+downtime	3
+dozen	4
+DPC	3
+DPI	2
+dplyr	4
+DPO	4
+DQN	4
+Dr Pepper	4	drpepper
+Dr. Martens	3	dr.martens,drmartens
+draft	2
+dragon	4
+DRAGON BALL	3	dragonball
+DRAM	3
+drama	4
+drastic	4
+draw	4
+draw.io	4	drawio
+dream	2
+DREAMS COME TRUE	3	dreamscometrue
+DreamWorks	4
+dress	4
+drift	4
+drill	4
+drink	4
+drive	4
+Drizzle	3
+DroidKaigi	4
+Drone	4
+DROP	4
+Dropbox	2
+dropout	4
+drum	4
+Drupal	4
+DRX	4
+DRY	4
+dry run	4	dryrun
+DS-Lite	4	dslite
+DSD	4
+DSM	3
+DSP	4
+DTLS	4
+DtoC	3
+dtrace	4
+DTS	4
+dTV	4
+Ducati	3
+duck	4
+DuckDB	3
+due	3
+dumb	4
+dump	3
+Dune	4
+DUNLOP	4
+Duolingo	3
+Durable Objects	4	durableobjects
+duration	3
+during	4
+dust	4
+duty	4
+DVC	4
+DVD	1
+DVD-R	4	dvdr
+DVI	3
+DVT	3
+dwarf	4
+DWH	3
+DX	1
+dylib	4
+dyn	4
+dynabook	3
+dynamic	4
+Dynamics 365	4	dynamics365
+DynamoDB	3
+Dynatrace	4
+Dyson	2
+e-learning	3	elearning
+e.g.	3	eg
+E2E	3
+each	4
+eager	4
+eagle	4
+ear	4
+early	3
+earn	4
+earth	4
+ease	4
+east	4
+Easter	4
+easy	4
+eat	4
+eat-in	3	eatin
+eBay	4
+EBITDA	3
+EBM	3
+ebookjapan	4
+eBPF	4
+EBRD	4
+EBS	3
+EC	2
+EC-CUBE	4	eccube
+EC2	2
+EC50	3
+ECB	3
+ECC	4
+ECDH	4
+ECDSA	4
+ECG	3
+echo	3
+Eclipse	3
+ECMA	4
+ECMAScript	4
+ecology	4
+economy	4
+Ecovacs	4
+ECR	3
+ECS	3
+ecute	4
+ed25519	4
+EDA	3
+EdD	3
+Edge	1
+EDION	4
+edit	2
+edition	3
+editor	2
+EDM	3
+EDR	3
+edu	4
+educate	4
+edX	4
+Edy	2
+EEG	3
+effect	4
+effort	4
+EFS	3
+egg	4
+egress	4
+EHR	3
+eight	4
+either	4
+EIZO	4
+EKS	3
+Elastic Beanstalk	4	elasticbeanstalk
+ElastiCache	3
+Elasticsearch	3
+ELB	3
+ELDEN RING	3	eldenring
+elder	4
+ELECOM	3
+elect	4
+electric	4
+Electron	3
+Electronic Arts	4	electronicarts
+elegant	4
+element	4
+elevator	4
+ElevenLabs	4
+elif	4
+ELISA	3
+elite	4
+Elixir	3
+ELLEGARDEN	4
+Elm	4
+Eloquent	4
+else	3
+ELT	3
+Emacs	3
+email	3
+embark	4
+embedding	3
+Ember.js	4	emberjs
+embody	4
+embrace	4
+Embraer	4
+Embulk	4
+EMEA	3
+emerge	4
+emergency	4
+EMG	3
+Emirates	4
+eMMC	4
+Emotion	4
+employ	4
+empty	4
+EMR	3
+enable	4
+enact	4
+encode	3
+encoder	4
+encrypt	3
+end	4
+endless	4
+EndNote	4
+endorse	4
+endpoint	3
+enemy	4
+ENEOS	2
+energy	4
+Engadget	4
+engage	4
+engine	4
+enhance	4
+ENHYPEN	3
+enjoy	2
+enlist	4
+enough	4
+enrich	4
+enroll	4
+ensure	4
+Enter	2
+entire	4
+Entra	4
+Entra ID	3	entraid
+entrance	4
+entry	3
+enum	3
+env	2
+envelope	4
+Envoy	3
+Enzyme	4
+EOD	3
+EOM	3
+EOS	4
+EPA	3
+Epic Games	4	epicgames
+episode	4
+EPL	4
+EPO	4
+epoch	3
+EPS	3
+EPSON	2
+EPSS	4
+EPUB	2
+EPYC	3
+equal	4
+equip	4
+ER	3
+erase	4
+Eredivisie	4
+Erlang	3
+erode	4
+erosion	4
+ERP	2
+Err	4
+error	1
+erupt	4
+ES6	4
+ESA	3
+esbuild	3
+Esc	2
+escalation	3
+escalator	4
+escape	4
+ESET	4
+ESG	2
+eSIM	2
+ESLint	3
+ESP32	4
+ESPN	4
+essay	4
+essence	4
+estate	4
+estimate	3
+ESXi	3
+et al.	3	etal.,etal
+ETA	2
+ETag	4
+etc	1
+etcd	4
+ETD	3
+eternal	4
+ETF	3
+Ethereum	4
+ethtool	4
+Etihad	4
+ETL	3
+ETSI	4
+Etsy	4
+ETUDE	4
+EU	1
+EUC-JP	3	eucjp
+Europe	4
+European	4
+EUV	4
+eval	4
+evals	4
+EVANGELION	4
+even	4
+evening	4
+event	2
+EventBridge	3
+Eventbrite	4
+ever	4
+Evernote	3
+every	4
+everyone	4
+everything	4
+evian	4
+evidence	3
+evil	4
+evoke	4
+evolve	4
+exact	4
+example	4
+Excalidraw	4
+Excel	1
+excellent	4
+excess	4
+Exchange	3
+Exchange Online	4	exchangeonline
+excite	4
+exclude	4
+excuse	4
+EXE	3
+execute	4
+exercise	4
+exFAT	4
+exhaust	4
+exhibit	4
+Exif	4
+ExifTool	4
+EXILE	2
+exist	4
+exit	3
+EXO	4
+exotic	4
+exp	3
+expand	4
+expect	4
+Expedia	2
+expire	4
+EXPLAIN	4
+exploit	4
+Expo	3
+export	2
+export default	3	exportdefault
+expose	4
+Express	3
+ext4	4
+extend	4
+extends	3
+extern	4
+external	4
+extra	4
+Exynos	4
+eye	4
+eza	4
+F#	3	fsharp
+F-test	3	ftest
+F1	2
+F5	2
+f64	4
+face	4
+Face ID	3	faceid
+Facebook	1
+FaceTime	2
+factory	4
+FactoryBot	4
+failover	3
+failure	4
+Fairphone	4
+faith	4
+fake	4
+Falco	4
+false	2
+family	2
+FamilyMart	3
+FANBOX	4
+FANCL	3
+Fanta	4
+Fantia	4
+FAO	4
+FAQ	1
+FAQs	3
+Fargate	3
+fashion	2
+fast	4
+fast-forward	4	fastforward
+FastAPI	3
+Fastify	3
+Fastly	3
+fastText	4
+FAT32	4
+fatal	4
+FATF	4
+father	4
+favicon.ico	4	faviconico
+FAX	2
+FBI	3
+FCC	4
+FCF	3
+fd	4
+FDA	3
+fdisk	4
+feature	2
+Feb	2
+February	2
+FedEx	4
+Fedora	3
+FedRAMP	4
+fee	4
+feedback	3
+Feedly	4
+feel	4
+feet	4
+Felo	4
+Fender	4
+FENDI	4
+Ferrari	2
+FES	3
+FET	3
+fetch	3
+few-shot	4	fewshot
+FF14	3
+FFI	4
+FFmpeg	3
+FGO	4
+FHD	3
+FHIR	3
+Fiat	3
+FIBA	4
+Fiber	4
+Fiddler	4
+FIDE	4
+FIDO2	3
+field	2
+FIFA	2
+FigJam	4
+Figma	2
+figure	3
+FILA	3
+FILCO	4
+file	1
+Filofax	4
+filter	3
+FIN	4
+FINA	4
+final	2
+Final Cut Pro	3	finalcutpro
+FINAL FANTASY	3	finalfantasy
+finally	3
+FiNC	4
+find	3
+Finder	3
+findIndex	4
+fine	4
+fine-tuning	3	finetuning
+finetune	3
+finger	4
+FinOps	3
+FIPS	4
+FIPS140	4
+fire	4
+Fire Emblem	4	fireemblem
+Fire TV	3	firetv
+FireAlpaca	4
+Firebase	2
+Firecracker	4
+Firefly	4
+Firefox	2
+FireHydrant	4
+Firestore	3
+firewall	3
+firewalld	4
+first	2
+FISC	4
+fish	3
+FIT	4
+Fitbit	3
+fitness	2
+FIVB	4
+Fivetran	3
+fix	2
+FIXME	4
+fixture	3
+FLAC	3
+flag	4
+Flake8	4
+flamegraph	4
+Flannel	4
+Flask	3
+flatMap	4
+Flatpak	4
+Fleet	4
+Flickr	4
+flight	3
+Flink	4
+Flipboard	4
+Flipkart	4
+Flit	4
+float	3
+FLOPS	3
+flow	4
+flower	4
+Fluent Bit	3	fluentbit
+Fluentd	3
+flumpool	4
+Flutter	3
+Flux	4
+FLV	3
+fly	4
+Fly.io	4	flyio
+Flyway	4
+FMV	3
+Fn	2
+FNATIC	4
+FNN	4
+FNS	4
+FOD	4
+folder	2
+follow	3
+food	2
+foot	4
+footer	2
+for	1
+for you	2	foryou
+Forbes	4
+force push	4	forcepush
+Ford	3
+forEach	3
+forecast	3
+forest	4
+FORESTER	4
+forever	4
+fork	2
+form	2
+formal	3
+format	2
+formatter	4
+Formik	4
+FortiGate	4
+Fortinet	4
+Fortnite	2
+Fortran	3
+forward	3
+forwardRef	4
+FP	4
+FPGA	3
+fps	2
+FPU	4
+FQDN	3
+Fragment	4
+Framer	4
+Framer Motion	4	framermotion
+framework	2
+Francfranc	4
+FRB	3
+free	1
+free-size	3	freesize
+FreeBSD	3
+FREED	4
+freedom	4
+freee	2
+FreeRTOS	4
+fresh	4
+Freshdesk	4
+Fri	2
+Friday	2
+friend	2
+Friends	4
+fripSide	4
+from	2
+FromSoftware	4
+front	4
+Frozen	4
+FRUITS ZIPPER	3	fruitszipper
+FSA	4
+fsck	4
+FSDP	4
+FSF	4
+fstab	4
+FSx	4
+FTA	3
+FTC	4
+FTP	2
+FTTH	4
+FuelPHP	4
+Fuji Rock	4	fujirock
+FUJIFILM	2
+Fujitsu	2
+Fujiya	4
+full	4
+full-time	4	fulltime
+func	3
+function	2
+function calling	4	functioncalling
+funnel	4
+FURLA	4
+Fusion 360	4	fusion360
+future	4
+FYI	2
+FYR	3
+fzf	4
+G-SHOCK	2	gshock
+G-Tune	4	gtune
+G20	2
+G7	2
+G8	4
+GA4	3
+GAAP	3
+Galaxy	2
+Galaxy Buds	4	galaxybuds
+Galaxy Watch	3	galaxywatch
+GALLERIA	4
+game	2
+Game of Thrones	3	gameofthrones
+GameMaker	4
+Gamma	4
+GAN	3
+GANTZ	4
+GAORA	4
+GAP	2
+GarageBand	3
+garden	4
+Garmin	3
+Garoon	4
+GAS	3
+gate	3
+Gatekeeper	4
+gateway	3
+Gatling	4
+Gatorade	4
+Gatsby	3
+GB	1
+Gbps	2
+GC	4
+GC-MS	3	gcms
+GCC	3
+GCE	3
+gcloud	4
+GCP	2
+GCS	3
+GDB	4
+GDC	4
+GDDR6	4
+GDP	3
+GDPR	3
+Geekbench	4
+Geely	4
+GeForce	3
+GELU	4
+gem	3
+Gemfile	3
+Gemfile.lock	4	gemfilelock
+Gemini	2
+Gemma	4
+generate	2
+generation	3
+generic	3
+Genspark	4
+Gentoo	4
+GEO	4
+GeoGebra	4
+GEORGIA	4
+GERD	3
+GET	3
+getElementById	4
+getServerSideProps	4
+getStaticProps	4
+GeV	3
+GFP	3
+ggplot2	4
+GGUF	4
+gh	4
+Ghost	4
+Ghostty	3
+ghq	4
+GHz	2
+GIANT	4
+GiB	2
+Gibson	4
+GIF	1
+gift	2
+GIGABYTE	4
+Gillette	4
+GIMP	4
+Gin	4
+GiNZA	4
+GINZA SIX	4	ginzasix
+girl	4
+Git	2
+git add	4	gitadd
+Git Bash	4	gitbash
+git clone	4	gitclone
+git commit	4	gitcommit
+git diff	4	gitdiff
+git log	4	gitlog
+git merge	4	gitmerge
+git pull	4	gitpull
+git push	4	gitpush
+git rebase	4	gitrebase
+git status	4	gitstatus
+GitBook	4
+Gitea	4
+Gitflow	4
+GitGuardian	4
+GitHub	2
+GitHub Actions	3	githubactions
+GitHub Pages	4	githubpages
+GitKraken	4
+GitLab	2
+gitleaks	4
+gitmoji	4
+GitOps	3
+Gitpod	4
+give	4
+Givenchy	4
+Gizmodo	4
+GKE	3
+Glacier	4
+Glassdoor	4
+Glastonbury	4
+GLAY	3
+Gleam	4
+Glico	3
+Glitch	4
+GLM	4
+GLMM	4
+Global Accelerator	4	globalaccelerator
+GlobalProtect	4
+globe	4
+GLP	3
+GLSL	4
+Glue	3
+GlusterFS	4
+Gmail	1
+GMAT	3
+GMO	2
+GMP	3
+GMT	4
+GMV	3
+GNI	3
+GNP	3
+GNU	4
+Go	2	golang
+go.mod	3	gomod
+go.sum	4	gosum
+goal	2
+GODIVA	3
+Godot	3
+gofmt	4
+GoFundMe	4
+goimports	4
+GoLand	4
+golangci-lint	4	golangcilint
+gold	4
+GOLDWIN	4
+Gong	4
+good	1
+good luck	3	goodluck
+good morning	3	goodmorning
+good-bye	2	goodbye
+goods	3
+Goodyear	4
+Google	1
+Google Ads	4	googleads
+Google Analytics	2	googleanalytics
+Google Calendar	2	googlecalendar
+Google Chat	4	googlechat
+Google Classroom	4	googleclassroom
+Google Cloud	2	googlecloud
+Google Docs	2	googledocs
+Google Drive	1	googledrive
+Google Forms	2	googleforms
+Google Keep	4	googlekeep
+Google Maps	1	googlemaps
+Google Meet	2	googlemeet
+Google Pay	4	googlepay
+Google Photos	2	googlephotos
+Google Play	1	googleplay
+Google Scholar	4	googlescholar
+Google Sheets	2	googlesheets
+Google Slides	2	googleslides
+Google Workspace	2	googleworkspace
+GoogleTest	4
+GOP	4
+GoPro	2
+goroutine	4
+got	4
+goto	4
+gov	4
+Goyard	4
+GPA	2
+GPG	4
+GPIO	4
+GPS	1
+GPT	2
+GPT-4	4	gpt4
+GPT-4o	4	gpt4o
+GPT-5	4	gpt5
+GPU	2
+GPUs	3
+GR86	4
+Grab	4
+grad	3
+Gradio	4
+Gradle	3
+Grafana	3
+Grammarly	3
+Grand Seiko	3	grandseiko
+GRANRODEO	4
+grape	4
+graph	3
+GraphQL	3
+gray	4
+GRE	3
+great	4
+GREE	3
+GReeeeN	4
+green	4
+Green Day	4	greenday
+Greenpeace	4
+Gregory	4
+grep	3
+Grok	3
+Groovy	3
+grounding	4
+group	2
+GROUP BY	3	groupby
+gRPC	3
+GRPO	4
+GRU	4
+GRUB	4
+Grunt	4
+GSAP	4
+gsutil	4
+GT-R	4	gtr
+GT/s	4	gts
+GTA	4
+GTEC	3
+GTM	3
+GU	1
+GuardDuty	4
+guardrail	4
+GUCCI	2
+guest	2
+GUI	2
+GUID	4
+guide	3
+guideline	3
+Guinness	4
+Gulp	4
+gumi	4
+GUNDAM	4
+Gunicorn	4
+Gunosy	4
+gVisor	4
+GVP	3
+GW	1
+GWh	4
+GWS	3
+Gyazo	4
+gzip	3
+H&M	2	hm,handm
+h-index	3	hindex
+H.264	2	h264
+H.265	3	h265
+H100	4
+H1T	4
+H2O	3
+Haagen-Dazs	3	haagendazs
+HACK	4
+Hacker News	4	hackernews
+had	4
+Hadoop	3
+HafH	4
+Haier	4
+Haiku	3
+hair	4
+Hakuhodo	4
+Halloween	4
+hallucination	4
+Hanami	4
+hand	4
+HandBrake	4
+handler	3
+handover	3
+Handycam	4
+hapi	4
+happiness	2
+happy	1
+Happy Birthday	2	happybirthday
+Happy New Year	2	happynewyear
+HAProxy	3
+Harbor	4
+hard	4
+HARIBO	4
+Harley-Davidson	3	harleydavidson
+HarmonyOS	4
+Harrier	4
+Harry Potter	3	harrypotter
+Harvard	3
+has	4
+hash	3
+HashiCorp	3
+HashMap	4
+Hashnode	4
+HashSet	4
+Haskell	3
+Hasselblad	4
+Hatch	4
+Hatena	3
+have	4
+HAVING	4
+HBA	4
+HbA1c	3
+HBase	4
+HBM	4
+HCI	4
+HCL	4
+HCU	3
+HD	2
+HDD	1
+HDL	3
+HDMI	1
+HDR	3
+HDR10	4
+HEAD	3
+header	2
+Headspace	4
+health	2
+heap	3
+heapdump	4
+heart	4
+Hearthstone	4
+heavy	4
+HEIC	2
+Heineken	4
+Heinz	4
+Helinox	4
+Helix	4
+hello	1
+Helm	3
+help	4
+helper	4
+HENNGE	4
+her	4
+here	4
+heredoc	4
+Hermes	2
+hero	4
+Heroku	2
+HERSHEY'S	4	hersheys
+Hetzner	4
+HEVC	2
+HEX	4
+Hey! Say! JUMP	3	hey!say!jump,heysayjump
+HHKB	3
+Hi-STANDARD	4	histandard
+Hibernate	4
+Hidemaru	4
+high	4
+Hightouch	4
+Hikarie	4
+Hilt	4
+Hilton	4
+him	4
+Hinemos	4
+HIPAA	4
+HIS	2
+Hisense	4
+history	4
+Hitachi	2
+HIV	3
+Hive	4
+HL7	3
+HLS	4
+HLSL	4
+HMAC	3
+HMR	4
+Hobonichi	4
+Hogwarts Legacy	4	hogwartslegacy
+HOKA	3
+hold	4
+holiday	2
+Hollister	4
+hololive	4
+home	1
+Homebrew	3	brew
+HomePod	3
+Honda	1
+honey	4
+Honeycomb	3
+Hono	3
+hook	3
+hope	2
+horse	4
+host	2
+hosts	4
+hot	4
+hot reload	4	hotreload
+hotel	2
+Hotels.com	4	hotelscom
+hotfix	3
+Hotwire	4
+Houdini	4
+hour	4
+house	4
+how	2
+HoYoverse	4
+HP	2
+HP-UX	4	hpux
+hPa	3
+HPLC	3
+hpp	4
+HPV	3
+HR	2
+HRBP	3
+HSK	3
+HSRP	4
+HSTS	3
+HTC	4
+htm	4
+HTML	1
+htmx	4
+htop	4
+HTTP	2
+HTTP/2	3	http2
+HTTP/3	3	http3
+HttpOnly	4
+HTTPS	2
+httpx	4
+HUAWEI	3
+hub	3
+Hublot	4
+HubSpot	3
+hug	4
+Hugging Face	3	huggingface
+Huion	4
+Hulu	2
+human	3
+husband	4
+husky	4
+Hustler	4
+HWP	4
+Hyatt	4
+HYBE	4
+Hyper	4
+Hyper-Threading	4	hyperthreading
+Hyper-V	3	hyperv
+Hyperdrive	4
+HyperX	4
+Hypothesis	4
+Hyundai	3
+Hz	2
+I love you	3	iloveyou
+I-ODATA	4	iodata
+i.e.	3	ie
+i.i.d.	3	iid
+i18n	3
+I2C	4
+i32	4
+i64	4
+IaaS	2
+IaC	3
+IADL	3
+IAEA	3
+IAM	3
+IANA	4
+IAST	4
+IATA	4
+IAU	4
+Ibanez	4
+IBD	3
+ibisPaint	4
+IBM	2
+IBS	3
+IC	2
+IC50	3
+ICA	3
+ICANN	4
+ICAO	4
+ICC	4
+ICD	3
+ICE	4
+Iceberg	4
+ICF	3
+iCloud	1
+ICLR	4
+ICML	4
+ICMP	3
+ICO	3
+ICOCA	1
+ICRC	4
+ICT	3
+ICU	2
+ID	1
+id_ed25519	4	ided25519
+id_rsa	4	idrsa
+IDA	4
+IDE	2
+idea	4
+iDeCo	3
+idempotency	4
+idempotent	4
+IDOR	4
+IdP	3
+IDS	3
+IEC	4
+IEEE	2
+IELTS	3
+IETF	4
+if	3
+IFAD	4
+IFC	4
+ifconfig	4
+IFRC	4
+IFRS	3
+IFTTT	3
+IGA	4
+IHADA	4
+IHG	4
+IIJmio	3
+IINA	4
+IIS	3
+iiyama	4
+IJCAI	4
+IKEA	1
+Ikyu	4
+ILLIT	4
+Illustrator	2
+ILO	3
+iMac	2
+image	2
+ImageMagick	4
+Imagen	4
+ImagePullBackOff	4
+IMAP	3
+iMessage	3
+IMF	2
+IMHO	3
+immediate	4
+IMO	3
+impact	3
+impl	3
+implements	3
+import	2
+Impress	4
+in	1
+in-house	2	inhouse
+Inc	2
+Inception	4
+inch	3
+incident	3
+include	3
+includes	4
+income	4
+Indeed	3
+indentation	3
+InDesign	3
+index	2
+index.html	3	indexhtml
+index.js	3	indexjs
+index.ts	3	indexts
+IndexedDB	4
+Indian	4
+Indiegogo	4
+IndyCar	4
+inf	3
+inference	3
+InfiniBand	4
+infinite	3
+InfluxDB	4
+info	2
+Info.plist	4	infoplist
+information	4
+Infosys	4
+Ingress	3
+INI	3
+init	3
+initiative	3
+initramfs	4
+Inkscape	4
+inner	4
+innerHTML	4
+innisfree	4
+InnoDB	4
+innovation	3
+inode	4
+INPEX	3
+input	2
+INSEAD	4
+INSERT	3
+inside	4
+insight	3
+Insomnia	4
+Inspector	4
+Insta360	3
+Instagram	1
+install	1
+Instana	4
+instance	3
+instanceof	4
+Instapaper	4
+instax	4
+int	3
+int32	4
+int64	4
+INTEGRATE	4
+Intel	2
+IntelliJ	3
+IntelliJ IDEA	3	intellijidea
+Intercom	3
+interface	3
+InterFM	4
+intern	4
+internal	4
+Internet Explorer	3	internetexplorer
+interpreter	3
+Interstellar	4
+into	4
+Intune	3
+InVision	4
+invitation	3
+invite	3
+invoice	3
+invoke	2
+io	4
+IOC	2
+Ionic	4
+IOPS	3
+iOS	1
+iOSDC	4
+iostat	4
+IoT	1
+iotop	4
+IP	2
+IP67	3
+IP68	3
+IPA	3
+iPad	1
+iPad Air	2	ipadair
+iPad mini	2	ipadmini
+iPad Pro	2	ipadpro
+iPadOS	3
+IPAM	4
+IPC	4
+IPCC	3
+iPhone	1
+IPO	2
+IPoE	4
+IPS	3
+IPSA	4
+IPsec	3
+iptables	4
+IPv4	3
+IPv6	3
+IQ	2
+IR	2
+IRB	3
+iRobot	4
+IRR	3
+IRSA	4
+is	2
+ISBN	3
+iSCSI	4
+ISMAP	4
+ISMS	3
+ISO	2
+ISO 8601	4	iso8601
+ISO-2022-JP	4	iso2022jp
+ISO27001	3
+ISO8601	3
+ISO9001	3
+isort	4
+ISP	3
+ISR	4
+ISSN	3
+issue	2
+Istio	3
+IT	1
+Itamae	4
+Itanium	4
+item	2
+itemize	4
+iteration	2
+iTerm2	3
+ITF	4
+ITmedia	4
+Ito En	4	itoen
+its	4
+ITU	4
+iTunes	2
+ITZY	4
+IVE	3
+ivory	4
+IVS	4
+Iwatani	4
+IWC	4
+J-STAGE	4	jstage
+J-WAVE	4	jwave
+J1	2
+J2	2
+J3	3
+JA	2
+JADA	4
+Jaeger	4
+JAF	2
+Jaguar	3
+JAIST	4
+JAL	1
+jalan	4
+JAMA	4
+Jamf	4
+JAMSTEC	4
+Jan	2
+Janome	4
+January	2
+Japanese	3
+JAPANNEXT	4
+jar	4
+JAS	3
+Jasmine	3
+JASRAC	2
+Java	2
+JavaScript	2
+JAX	4
+JAXA	2
+JAZZ	3
+JBA	4
+JBL	3
+JBOD	4
+JCB	2
+JCCI	4
+JDK	3
+JEDEC	4
+Jeep	3
+JEITA	4
+Jenkins	3
+Jest	3
+Jetpack Compose	3	jetpackcompose
+JETRO	3
+Jetson	4
+Jetstar	4
+JFA	3
+JICA	2
+Jimdo	4
+Jimny	3
+JINS	3
+JIPDEC	4
+Jira	2
+JIS	2
+JISA	4
+JIT	4
+JLPGA	4
+JLPT	3
+JMeter	4
+JMP	4
+JNN	4
+JNSA	4
+JO1	3
+job	4
+JOC	3
+JOIN	3
+JOJO	4
+Joomla	4
+Joshin	4
+Jotai	4
+journal	3
+journalctl	3
+joy	4
+jp	1
+JP1	4
+JPC	4
+JPCERT	4
+JPEG	1
+JPEG XL	4	jpegxl
+JPEG2000	4
+JPG	1
+JPNIC	4
+JPO	4
+JPX	4
+jq	4
+jQuery	3
+JR	1
+JRA	3
+JRE	3
+JS	2
+JSConf	4
+JSFiddle	4
+JSON	2
+JSON-LD	3	jsonld
+JSON.parse	4	jsonparse
+JSON.stringify	4	jsonstringify
+jsonl	4
+JSONP	4
+JSPO	4
+JSPS	4
+JST	4
+JSX	3
+JTAG	4
+JTB	2
+juice	4
+Jul	2
+Julia	3
+July	2
+Jun	2
+June	2
+Juniper	4
+JUnit	3
+Jupyter	3
+just	4
+Juventus	4
+JVM	3
+JVN	4
+Jw_cad	4	jwcad
+JWE	4
+JWKS	4
+JWS	4
+JWT	3
+JYP	4
+K-1	3	k1
+k-means	4	kmeans
+k3s	4
+k6	4
+k8s	3
+KADOKAWA	4
+Kafka	3
+Kaggle	3
+Kakao	4
+KakaoTalk	3
+Kakoune	4
+Kalafina	4
+KALDI	3
+Kali	4
+KANA-BOON	4	kanaboon
+Kandji	4
+Kanebo	4
+Kapacitor	4
+KARA	4
+Karabiner	3
+Karabiner-Elements	4	karabinerelements
+Karma	4
+Karpenter	4
+Kaspersky	4
+KATE	4
+Kaunet	4
+KAWAI	4
+Kawasaki	3
+Kayak	4
+KB	1
+kbps	2
+kcal	2
+KDD	4
+KDDI	1
+KEDA	4
+KEEN	4
+keep	4
+keepalive	4
+KeePass	3
+Keidanren	4
+Keio	4
+KEK	4
+Keka	4
+Kellogg's	4	kelloggs
+KELTY	4
+Kendra	4
+Kenko	4
+Kep1er	4
+Keras	3
+Kerberos	4
+kernel	3
+keV	3
+Kewpie	4
+key	2
+Keychron	4
+Keycloak	4
+KEYENCE	3
+Keynote	3
+keyof	4
+Keyspaces	4
+keytool	4
+keyword	3
+KFC	1
+kg	1
+KGI	2
+khaki	4
+Khan Academy	4	khanacademy
+Khronos	4
+kHz	2
+Kia	4
+KiB	2
+Kibana	3
+Kibela	4
+Kick	4
+kickoff	3
+Kickstarter	4
+kids	2
+Kiehl's	4	kiehls
+Kikkoman	4
+kill	3
+kind	4
+Kindle	1
+Kinesis	3
+king	4
+King & Prince	3	king&prince,kingandprince,kingprince
+King Gnu	3	kinggnu
+Kingston	4
+KinKi Kids	3	kinkikids
+KINOKUNIYA	4
+kintone	2
+Kioxia	4
+Kirby	4
+KIRIN	3
+Kiro	4
+Kis-My-Ft2	3	kismyft2
+KISS	4
+kitchen	4
+KitKat	3
+KITTE	4
+kitty	4
+KLab	4
+KLM	4
+km	1
+KMS	3
+Knative	4
+kNN	4
+know	4
+known_hosts	4	knownhosts
+Ko-fi	4	kofi
+Koa	4
+Kobo	3
+Kodansha	4
+Kojima	4
+KOKUYO	4
+KOMEHYO	4
+Kompira	4
+KONAMI	4
+Kong	4
+KONICA MINOLTA	4	konicaminolta
+Konsole	4
+Korean	4
+KORG	4
+KOSE	4
+Kotlin	2
+kPa	3
+KPI	2
+KPIs	3
+KPMG	4
+KPT	3
+Krispy Kreme	4	krispykreme
+Krita	4
+KSF	3
+kt	4
+ktlint	4
+KTM	4
+Ktor	4
+kube-apiserver	4	kubeapiserver
+kube-proxy	4	kubeproxy
+kubeadm	4
+KubeCon	4
+kubeconfig	4
+kubectl	3
+Kubeflow	4
+kubelet	4
+Kubernetes	3
+kurashiru	4
+Kustomize	4
+KVM	3
+kW	2
+kWh	2
+Kyash	4
+KYC	3
+KYOCERA	3
+Kyverno	4
+L	1
+L&D	3	ld
+L'Arc-en-Ciel	3	larcenciel,larc
+L'Occitane	4	loccitane
+l10n	4
+L4	4
+L7	4
+LabVIEW	4
+LACOSTE	3
+LACP	4
+Lake Formation	4	lakeformation
+Lakers	4
+LaLaport	4
+LaLiga	4
+Lambda	2
+Lambda@Edge	4	lambdaedge
+Lamborghini	3
+LAMY	4
+LAN	1
+Lancet	4
+Lancome	4
+Land Cruiser	4	landcruiser
+Land Rover	3	landrover
+LangChain	3
+Langfuse	4
+LangGraph	4
+LangSmith	4
+LANSCOPE	4
+Laravel	3
+last	2
+LastPass	3
+late	3
+latency	3
+LaTeX	3
+laugh	4
+launch	2
+launchctl	4
+launchd	4
+LaunchDarkly	4
+Launchpad	3
+LaVie	3
+LAWSON	3
+Lay's	4	lays
+LayerNorm	4
+LayerX	4
+layout.tsx	4	layouttsx
+Lazada	4
+lazy load	4	lazyload
+lazygit	4
+LB	3
+LBO	3
+LC-MS	3	lcms
+LC3	4
+LCD	2
+LD50	3
+LDAC	4
+LDAP	3
+LDH	4
+LDK	2
+LDL	3
+LE SSERAFIM	3	lesserafim
+lead	3
+leader	2
+leaf	4
+League of Legends	3	leagueoflegends
+leak	4
+learn	4
+leave	3
+LED	1
+LeetCode	4
+left	4
+LEFT JOIN	4	leftjoin
+Lefthook	4
+leg	4
+LEGO	4
+Legoland	4
+Leica	3
+Lemino	4
+lemon	4
+Lemon8	4
+Lenovo	2
+Leonardo.Ai	4	leonardoai
+Lerna	4
+less	3
+let	3
+Let's Encrypt	4	let'sencrypt,letsencrypt
+Let's note	4	let'snote,letsnote
+LEUCHTTURM1917	4
+level	2
+Levi's	3	levis
+LEVORG	4
+Lex	4
+LEXUS	2
+LF	3
+LG	3
+LGBT	2
+LGBTQ	2
+LGTM	2
+Lhaplus	4
+lib	4
+lib.rs	4	librs
+library	2
+libx264	4
+LICENSE	3
+life	2
+lifetime	4
+light	4
+Lightdash	4
+LightGBM	4
+Lighthouse	4
+Lightning	3
+Lightroom	3
+Lightsail	4
+like	4
+lily	4
+lim	3
+LIMIT	4
+limited	3
+Lindt	4
+LINE	1
+LINE MANGA	4	linemanga
+LINE MUSIC	4	linemusic
+LINE Pay	4	linepay
+LINE WORKS	2	lineworks
+Linear	3
+LINEMO	2
+link	1
+LinkBuds	4
+LinkedIn	2
+linker	3
+Linkerd	4
+Linkin Park	4	linkinpark
+Linode	4
+lint	2
+lint-staged	4	lintstaged
+linter	4
+Linux	2
+Linux Mint	4	linuxmint
+lion	4
+lip	4
+Lipton	4
+Liquibase	4
+Lisp	3
+list	2
+listener	3
+Lit	4
+LiteLLM	4
+live	2
+Live2D	4
+livenessProbe	4
+LL	3
+Llama	3
+llama.cpp	3	llamacpp
+LlamaIndex	3
+LLDB	4
+LLL	3
+LLM	2
+LLMOps	3
+LLMs	2
+LLVM	3
+LMS	3
+local	2
+localhost	3
+localStorage	4
+lock	4
+Locust	4
+Lodash	4
+LOEWE	4
+LOFT	3
+log	2
+log2	3
+LogDNA	4
+Loggly	4
+Logic Apps	4	logicapps
+Logic Pro	3	logicpro
+Logicool	2
+login	1
+logit	4
+Logitech	3
+logits	4
+LOGOS	4
+logout	1
+Logseq	4
+Logstash	3
+LOHACO	4
+LOI	3
+Loki	4
+Lollapalooza	4
+long	4
+Longines	4
+look	4
+Looker	3
+Looker Studio	3	lookerstudio
+LookML	4
+Loom	4
+loop	3
+loopback	4
+LoRA	3
+LoRaWAN	4
+lose	4
+LOTTE	3
+Lotus	4
+LOUIS VUITTON	2	louisvuitton
+love	1
+Love Live!	4	lovelive!,lovelive
+low	4
+LPDDR5	4
+LPGA	4
+LPWA	4
+ls	3
+lsblk	4
+LSI	3
+lsof	4
+LSTM	4
+Ltd	3
+LTE	2
+ltrace	4
+LTV	3
+Lua	3
+Lucasfilm	4
+Lucidchart	4
+luck	4
+lucky	4
+Lufthansa	4
+Lululemon	4
+Luminar	4
+LUMINE	3
+LUMIX	4
+lunch	2
+LUSH	3
+LUUP	4
+lux	3
+Lyft	4
+LZ4	4
+LZMA	4
+M	1
+M&A	2	manda,ma
+M&M'S	4	mms,mandms
+M-1	2	m1
+M.2	3	m2
+M1	3
+M2	3
+M3	3
+M365	3
+M4	3
+M4A	3
+M5Stack	4
+MaaS	3
+mabl	4
+Mac	1
+Mac mini	2	macmini
+Mac Pro	3	macpro
+Mac Studio	3	macstudio
+MacBook	1
+MacBook Air	2	macbookair
+MacBook Pro	2	macbookpro
+machine	2
+Macie	4
+Mackerel	3
+macOS	1
+MacPorts	4
+macro	3
+MACROSS	4
+made in Japan	3	madeinjapan
+made-in	3
+MADHOUSE	4
+MAE	3
+MAFF	4
+Magento	4
+MagicPod	4
+Magnet	4
+MagSafe	3
+mAh	2
+mail	2
+Mailchimp	3
+main	2
+main.go	3	maingo
+main.py	3	mainpy
+main.rs	3	mainrs
+main.tf	4	maintf
+main.ts	4	maints
+maintain	3
+Make	3
+MakeCode	4
+Makefile	3
+Makuake	3
+malware	3
+man	3
+manaba	4
+manage	3
+manager	2
+Manchester United	4	manchesterunited
+Manfrotto	4
+mango	4
+manifest	4
+Manjaro	4
+MANOVA	3
+Manus	4
+many	4
+map	3
+MAP-E	4	mape
+MAPE	4
+Mapion	4
+MAPPA	4
+MAQuillAGE	4
+March	2
+margin	3
+MariaDB	3
+Mariners	4
+Mario	3
+Mario Kart	4	mariokart
+Markdown	2
+markdownlint	4
+market	4
+Marketo	3
+Marriott	4
+Marshall	4
+Martin	4
+marts	4
+Marvel	2
+Marvell	4
+Maserati	4
+master	2
+Mastercard	2
+Mastodon	3
+match	4
+Material UI	4	materialui
+materialized	4
+Mathematica	4
+MATLAB	3
+matplotlib	3
+Matter	4
+MAU	3
+MAUI	4
+Maven	3
+max	2
+May	2
+Maya	4
+Mazda	2
+MB	1
+MB/s	3	mbs
+MBA	2
+MBO	3
+Mbps	2
+MBTI	3
+McAfee	4
+McDonald's	2	mcdonalds
+McKinsey	4
+McLaren	4
+MCMC	3
+MCP	2
+MCU	3
+md	3
+MD5	3
+MDM	3
+mDNS	4
+ME:I	3	mei
+measure	3
+meat	4
+MeCab	4
+media	3
+median	3
+MediaTek	4
+Medium	4
+Meet	2
+meeting	2
+mega	4
+Megatron	4
+Meiji	3
+Meilisearch	4
+melon	4
+member	2
+Memcached	3
+memo	2
+memoization	4
+memory	3
+MemoryDB	4
+Memorystore	4
+MEMS	3
+men	4
+Mendeley	4
+mention	2
+menu	1
+Meraki	4
+Mercari	3
+Mercedes-Benz	2	mercedesbenz
+Mercurial	4
+merge	2
+Mermaid	4
+Merrell	4
+merry	4
+Merry Christmas	2	merrychristmas
+MERS	3
+MES	3
+Meson	4
+message	2
+MessagePack	4
+Messenger	2
+Meta	2
+Meta Quest	3	metaquest
+Metabase	3
+metadata	4
+MetaHuman	4
+Metal	3
+METAL GEAR	4	metalgear
+Metallica	4
+Metasploit	4
+method	2
+METI	4
+metric	3
+MetricFlow	4
+metrics	3
+Metroid	4
+Mets	4
+MeV	3
+MEXT	4
+MFA	2
+mg	2
+MHLW	4
+MHz	2
+MiB	2
+MIC	4
+MICHAEL KORS	4	michaelkors
+Michelin	4
+micro	4
+microATX	4
+microk8s	4
+Micron	4
+Micronaut	4
+microSD	4
+Microsoft	1
+Microsoft 365	2	microsoft365
+Microsoft Fabric	4	microsoftfabric
+middle	4
+middleware	3
+MIDI	4
+Midjourney	2
+MIDORI	4
+migration	3
+miHoYo	4
+MIKASA	4
+Mildom	4
+mile	3
+milestone	3
+milk	4
+Milvus	4
+MIMARU	4
+MIME	3
+Mimir	4
+MIMO	4
+min	2
+Minecraft	2
+mineo	3
+MinGW	4
+MINI	3
+Mini-ITX	4	miniitx
+Miniconda	4
+minify	4
+minikube	4
+minimize	3
+MinIO	4
+minne	4
+MINON	4
+minus	2
+minute	4
+minutes	3
+MIPI	4
+MIPS	4
+Miro	3
+Mirrativ	4
+mise	3
+miss	4
+mission	3
+Mister Donut	3	misterdonut
+Mistral	3
+MIT	2
+MITM	4
+MITRE	4
+MITSUBISHI	2
+MIU404	4
+mixi	3
+Mixpanel	4
+Mizkan	4
+Mizuho	3
+MIZUNO	2
+mjs	4
+mkdir	3
+MKV	3
+mL	1
+ML-KEM	4	mlkem
+MLB	2
+MLC	4
+MLflow	4
+MLIT	4
+MLOps	3
+MLS	4
+MLX	4
+mm	1
+mmhmm	4
+mmol	3
+MMU	4
+MNO	4
+mobile	2
+MobX	4
+Mocha	3
+mock	3
+Mockito	4
+mod	4
+mod.rs	4	modrs
+Modbus	4
+mode	3
+model	2
+Model 3	4	model3
+Model Y	4	modely
+module	2
+MoE	4
+MOF	4
+MOFA	4
+MOJ	4
+mol	3
+Moleskine	4
+molten	4
+MoMA	4
+Moment.js	4	momentjs
+MOMO	4
+Mon	2
+Moncler	4
+Monday	2
+monday.com	3	mondaycom
+Monex	4
+money	4
+Money Forward	4	moneyforward
+Moneytree	4
+MongoDB	3
+MONGOL800	4
+monitoring	3
+mono	4
+monorepo	4
+MonotaRO	4
+Monster Energy	3	monsterenergy
+Monster Hunter	4	monsterhunter
+mont-bell	3	montbell
+Montblanc	4
+month	4
+MOOC	3
+Moodle	4
+moon	4
+mora	4
+more	4
+Morinaga	4
+morning	2
+MOS BURGER	3	mosburger
+MOSFET	3
+most	4
+MOT	3
+mother	4
+motion	3
+motivation	4
+MotoGP	4
+motorola	4
+MOU	3
+mount	4
+mountain	4
+mouse	4
+mouth	4
+MOV	2
+Movable Type	4	movabletype
+move	4
+movie	2
+Mozilla	4
+MP3	1
+MP4	1
+MPa	3
+MPEG	3
+MPEG-4	3	mpeg4
+MPEG-DASH	4	mpegdash
+MPH	3
+Mpixel	4
+MQL	3
+MQTT	4
+Mr.Children	2	mrchildren
+MRI	1
+mRNA	3
+MRR	3
+Mrs. GREEN APPLE	3	mrs.greenapple,mrsgreenapple
+MRSA	3
+ms	2
+MS-DOS	4	msdos
+MSc	3
+MSE	3
+MSF	4
+MSI	3
+MSK	4
+MSP	3
+MSS	4
+MSSP	4
+MSVC	3
+MSW	3
+MT/s	4	mts
+MTBF	3
+MTG	1
+mTLS	4
+mtr	4
+MTTR	3
+MTU	4
+MUBI	4
+MUCC	4
+much	4
+MUFG	2
+MUI	4
+MUJI	2
+multicast	4
+Munin	4
+Muse	4
+music	2
+MUSIC STATION	3	musicstation
+mut	4
+mutate	3
+mutation	2
+mute	3
+Mutex	4
+mv	3
+MVC	3
+MVCC	4
+MVNO	4
+MVP	2
+MVVM	3
+MWC	4
+MX	3
+MXF	4
+my	1
+MyBatis	4
+MyISAM	4
+Mynavi	4
+mypy	4
+MySQL	2
+N+1	4
+N-BOX	3	nbox
+N-ONE	4	none
+N/A	3	na
+NACK	3
+NACL	4
+Nagios	3
+NAIST	4
+name	2
+namespace	3
+NANA	4
+nanaco	2
+NAND	3
+nano	3
+NAOJ	4
+Napster	4
+NAPT	4
+narrative	3
+narrow	4
+NARS	4
+NARUTO	3
+NAS	2
+NASA	2
+NASCAR	4
+NASDAQ	3
+NAT	3
+NAT Gateway	4	natgateway
+native	2
+NATO	2
+NATS	4
+natural	3
+nature	4
+NAVER	4
+navigation	2
+NAVITIME	4
+navy	4
+NB-IoT	4	nbiot
+NBA	2
+NCT	4
+NDA	2
+ndjson	4
+NEC	2
+NEDO	4
+need	4
+needs	3
+NEET	2
+negative	3
+NEJM	4
+Neo4j	4
+NEON	4
+Neovim	3
+Neptune	4
+Nespresso	4
+Nessus	4
+NestJS	3
+Nestle	4
+net	2
+NetBeans	4
+NetBSD	4
+netcat	4
+NetEase	4
+Netflix	1
+NETGEAR	4
+Netlify	3
+netmask	4
+Netskope	4
+netstat	4
+NetSuite	4
+network	2
+NeurIPS	4
+never	4
+new	1
+New Balance	2	newbalance
+New Relic	3	newrelic
+NewJeans	3
+news	1
+NEWS23	4
+NewsPicks	3
+Newsweek	4
+NEXCO	3
+next	1
+next.config.js	4	nextconfigjs
+Next.js	2	nextjs
+nextest	4
+NFC	2
+NFD	4
+NFKC	4
+NFKD	4
+NFL	2
+NFS	4
+nftables	4
+NG	1
+NGFW	4
+nginx	3
+nginx.conf	4	nginxconf
+NGO	3
+ngrok	4
+NHK	1
+NHL	3
+NIC	4
+nice	1
+niche	4
+niconico	2
+NICT	4
+NICU	3
+NieR	4
+night	2
+NIH	4
+NIKE	1
+NIKKE	4
+Nikon	2
+nil	4
+Nim	3
+NIMS	4
+Ninja	3
+Nintendo	2
+Nintendo DS	3	nintendods
+Nintendo Switch	1	nintendoswitch
+Nirvana	4
+NISA	3
+NISC	4
+Nissan	2
+Nissin	3
+NIST	3
+nit	4
+NITORI	4
+NIVEA	4
+Nix	3
+NixOS	4
+NiziU	2
+NJPW	4
+NLB	3
+NLP	3
+NLTK	4
+nm	3
+nmap	4
+NMR	3
+NNN	4
+No.	3
+Noah	4
+node	3
+Node.js	2	nodejs
+node_modules	3	nodemodules
+nodemon	4
+nohup	4
+noise	4
+Nojima	4
+Nokia	4
+Nokogiri	4
+Nomad	4
+nonce	4
+None	4
+Norton	4
+nose	4
+NoSQL	2
+not	2
+notation	3
+note	2
+NotebookLM	2
+Notepad++	4	notepadplusplus,notepad,notepadpp
+notice	3
+Notion	2
+Notta	4
+Nov	2
+NovelAI	4
+November	2
+now	4
+now on sale	3	nowonsale
+NPA	4
+NPB	2
+npm	2
+npm install	4	npminstall
+npm run	4	npmrun
+NPO	2
+NPS	3
+NPU	3
+NPV	3
+npx	3
+NRI	4
+NSA	4
+NSAIDs	3
+NSF	4
+nslookup	3
+NSSOL	4
+NTFS	4
+NTLM	4
+NTP	3
+NTT	1
+NTT DATA	3	nttdata
+NuGet	3
+null	2
+nullable	4
+nullptr	4
+NUMA	4
+number	2
+Number_i	3	numberi
+Numbers	3
+NumPy	3
+NURO	3
+Nutanix	4
+Nuxt	3
+Nuxt.js	3	nuxtjs
+NVD	4
+NVENC	4
+NVIDIA	2
+NVLink	4
+nvm	3
+NVMe	3
+Nx	4
+NYC	3
+NYSE	3
+NYT	4
+O2O	3
+Oakley	4
+Oasis	3
+OAuth	2
+OAuth2	4
+OB	2
+OBIC	4
+object	2
+Object.keys	4	objectkeys
+Objective-C	3	objectivec,objc
+OBS	4
+OBS Studio	4	obsstudio
+Obsidian	4
+OCaml	3
+OCCT	4
+OCD	3
+ocean	4
+OCHA	4
+OCI	3
+OCN	3
+OCR	2
+OCSP	4
+Oct	2
+October	2
+ODA	3
+ODD	4
+ODM	3
+ODP	4
+ODS	4
+ODT	4
+OECD	2
+OEM	3
+of	1
+OFDMA	4
+off	1
+offer	3
+Office	1
+official	4
+offline	2
+OG	2
+OGG	3
+Oh My Zsh	4	ohmyzsh
+OIDC	3
+OIST	4
+OJT	2
+OK	1
+OkHttp	4
+OKI	4
+OKR	2
+Okta	3
+OLAP	4
+old	4
+OLED	2
+Ollama	3
+OLM	4
+OLTP	4
+OLYMPUS	3
+OMEGA	2
+Omiai	4
+Omit	4
+Omni	4
+OMO	3
+Omoinotake	4
+OMRON	3
+on	1
+onboarding	3
+oncall	3
+one	2
+ONE OK ROCK	3	oneokrock
+ONE PIECE	2	onepiece
+one-shot	4	oneshot
+one-size	3	onesize
+OneDrive	2
+OneLogin	4
+OneNote	2
+online	2
+only	4
+onMounted	4
+ONNX	4
+ONU	4
+OOM	4
+OOMKilled	4
+OOO	3
+OOP	4
+OPA	4
+OPEC	3
+open	1
+OpenAI	2
+OpenAPI	4
+OpenBSD	4
+OpenCV	3
+opened	4
+OpenGL	3
+OpenID	3
+OPENREC	4
+OpenRouter	4
+OpenSearch	3
+OpenShift	4
+openssl	4
+OpenStack	4
+openSUSE	4
+OpenTable	4
+OpenTelemetry	3
+OpenTofu	4
+OpenVPN	4
+OpenWork	4
+Opera	3
+operation	3
+opinion	4
+Oppenheimer	4
+OPPO	3
+Opsgenie	4
+option	2
+optional	4
+OPTIONS	4
+Opus	3
+or	1
+Oracle	2
+oral	3
+Oral-B	4	oralb
+orange	4
+ORBIS	4
+ORC	4
+ORCID	4
+order	3
+ORDER BY	3	orderby
+Oreo	3
+org	3
+organic	3
+Organizations	4
+orientation	3
+origin	3
+original	4
+ORIX	3
+ORM	3
+OS	1
+OSCE	4
+OSI	4
+OSPF	3
+OSS	2
+otf	4
+other	4
+OTOTOY	4
+OTP	3
+Otter.ai	4	otterai
+our	2
+out	4
+outage	3
+outer	4
+OUTLANDER	4
+Outlook	1
+Outposts	4
+output	2
+outside	4
+over	4
+overfitting	4
+overflow	4
+Overleaf	4
+override	3
+overview	3
+Overwatch	3
+OWASP	3
+owner	3
+ownership	4
+Oxfam	4
+Oxford	3
+Oxlint	4
+p-value	3	pvalue
+P.A.WORKS	4	paworks
+p50	4
+p95	4
+p99	4
+PaaS	2
+package	2
+package-lock.json	4	packagelockjson
+package.json	3	packagejson
+Package.swift	4	packageswift
+Packer	3
+packet	3
+pacman	4
+PACS	3
+Padres	4
+page	4
+page.tsx	4	pagetsx
+PagerDuty	3
+Pages	3
+PageSpeed	4
+pagination	2
+Pairs	4
+paiza	4
+PAJERO	4
+Palo Alto	4	paloalto
+Palworld	4
+PAM	4
+Panasonic	1
+panda	4
+pandas	3
+Pandora	4
+Panerai	4
+panic	4
+paper	3
+Papertrail	4
+Parallels	4
+Parameter Store	4	parameterstore
+Paramount	4
+Paravi	4
+Parcel	3
+PARCO	3
+park	4
+Parker	4
+parking	4
+Parquet	4
+parse	3
+parseInt	4
+parser	3
+part-time	4	parttime
+parted	4
+Partial	4
+partition	3
+partner	2
+party	2
+Pascal	4
+PASMO	1
+Pasona	4
+passive	4
+passkey	3
+PassMark	4
+passwd	4
+password	1
+past	4
+pasta	4
+paste	3
+Patagonia	2
+PATCH	3
+path	2
+Patreon	4
+pause	3
+payload	4
+PayPal	2
+PayPay	1
+PB	2
+PBKDF2	4
+PBL	3
+PBR	3
+PBX	4
+PC	1
+PCA	3
+PCB	3
+PCI DSS	3	pcidss
+PCIe	3
+PCM	4
+PCR	1
+PCs	3
+PDCA	2
+PDF	1
+PDF/A	4	pdfa
+PDFs	3
+PdM	3
+peace	4
+peach	4
+Pearl	4
+Peatix	3
+pem	4
+pending	3
+PENTAX	3
+Pentel	4
+pentest	4
+Pentium	4
+people	4
+Pepsi	3
+PER	3
+perf	4
+perfect	4
+Perforce	4
+Perfume	2
+Perl	3
+Perplexity	2
+Perrier	4
+PERSOL	4
+person	4
+Persona	4
+PEST	3
+PET	3
+Peugeot	3
+PGA	3
+pgAdmin	4
+PGP	4
+pgvector	4
+pH	2
+phase	3
+Phaser	4
+PhD	2
+Phi	4
+Philips	4
+phishing	3
+phone	4
+photo	2
+Photoshop	2
+PHP	2
+phpMyAdmin	4
+PhpStorm	4
+PHPUnit	3
+PiB	4
+PIC	4
+piccoma	3
+Pick	4
+Pika	4
+Pikmin	4
+PILOT	4
+PIN	1
+Pinecone	4
+ping	3
+Pingdom	4
+Pinia	4
+pink	4
+Pinterest	2
+pip	3
+pip-tools	4	piptools
+pipe	4
+Pipedrive	4
+pipeline	3
+pipx	4
+Pirelli	4
+Pixar	4
+Pixel	2
+Pixel Buds	4	pixelbuds
+Pixel Watch	4	pixelwatch
+PixiJS	4
+pixiv	3
+pizza	4
+Pizza Hut	3	pizzahut
+PjM	3
+PKCE	4
+PKG	3
+PKI	3
+PKSHA	4
+PL/BS	3	plbs
+PL/SQL	4	plsql
+place	4
+plan	1
+plane	4
+PlanetScale	4
+PlantUML	4
+play	4
+Playmobil	4
+PlayStation	1
+Playwright	3
+please	1
+please wait	4	pleasewait
+plist	4
+Plotly	4
+Plt	3
+plugin	2
+plus	2
+PM	1
+PM2	4
+PMDA	3
+PMI	3
+PMO	3
+PMS	2
+PNAS	4
+PNG	1
+pnpm	3
+pnpm-lock.yaml	4	pnpmlockyaml
+PoC	2
+Pocket	4
+Pococha	4
+pod	3
+Podcasts	4
+Podman	3
+PoE	3
+Poetry	3
+point	1
+point-card	3
+pointer	3
+Pokemon	2	pokemongo
+POLA	3
+Polar	4
+Polars	4
+Polestar	4
+policy	3
+polling	4
+Polly	4
+polyfill	4
+polyrepo	4
+pom.xml	4	pomxml
+Ponta	2
+poor	4
+POP	3
+POP3	3
+pork	4
+Porsche	2
+port	2
+PORTER	4
+position	4
+positive	3
+POSIX	4
+POST	3
+PostCSS	4
+poster	3
+PostGIS	4
+Postgres	3
+PostgreSQL	2
+Postman	3
+postmortem	3
+PostScript	4
+povo	2
+power	4
+Power Apps	3	powerapps
+Power Automate	3	powerautomate
+Power BI	3	powerbi
+Power Platform	4	powerplatform
+PowerPC	4
+PowerPoint	1
+PowerShell	3
+PowerShot	4
+PowerToys	4
+ppi	2
+ppm	2
+PPO	4
+PPP	3
+PPPoE	4
+PPTX	3
+PQC	4
+PR	1
+PRADA	2
+pray	4
+pre-commit	4	precommit
+pre-order	3	preorder
+Preact	4
+Prefect	4
+Premiere Pro	3	premierepro
+premium	3
+present	2
+press	4
+Presto	4
+Prettier	3
+pretty	4
+preventDefault	4
+price	2
+primary	3
+Prime Video	2	primevideo
+prince	4
+princess	4
+Princeton	4
+Pringles	4
+print	2
+printf	3
+println	3
+priority	2
+Prisma	3
+Prius	3
+private	2
+PrivateLink	4
+problem	4
+process	3
+Procreate	3
+prod	2
+product	4
+Product Hunt	4	producthunt
+production	2
+profile	3
+profiler	4
+Progate	3
+project	2
+Prolog	3
+Prometheus	3
+Promise	3
+Promise.all	4	promiseall
+prompt	3
+PRONTO	4
+Prophet	4
+proposal	3
+props	3
+ProRes	4
+Protobuf	4
+Protocol Buffers	4	protocolbuffers
+Protractor	4
+Proxmox	3
+proxy	2
+PRs	2
+PRTG	4
+pruning	4
+PS	2
+PS4	2
+PS5	2
+PSD	3
+PSE	4
+PSG	4
+psi	3
+PSM	4
+PSU	4
+pt	2
+PTA	2
+PTAL	4
+PTR	4
+PTSD	2
+pub	4
+Pub/Sub	3	pubsub
+PUBG	3
+public	2
+PubMed	3
+pull	2
+Pull Request	2	pullrequest
+Pull&Bear	4	pullandbear
+Pulsar	4
+Pulumi	3
+PUMA	2
+Puppet	3
+Puppeteer	3
+PureScript	4
+purple	4
+push	2
+PUT	3
+PV	2
+PVC	4
+PWA	4
+PwC	4
+PWM	3
+px	1
+py	3
+PyCharm	3
+PyCon	4
+Pydantic	4
+pyenv	3
+Pylint	4
+pyproject.toml	4	pyprojecttoml
+PyQt	4
+Pyright	4
+PySpark	4
+pytest	3
+Python	2
+PyTorch	3
+Q&A	1	qanda,qa
+Q1	2
+Q2	2
+Q3	2
+Q4	2
+QA	2
+QCD	3
+Qdrant	4
+QEMU	3
+QHD	3
+Qi	3
+Qiita	3
+Qiskit	4
+QLC	4
+QLDB	4
+QNAP	4
+QOL	3
+Qoo10	3
+QoS	4
+QPS	3
+QR	1
+QSFP	4
+QSV	4
+Qt	3
+Qualcomm	3
+quality	4
+quantity	4
+quantization	4
+Quarkus	4
+Queen	3
+query	2
+querySelector	4
+question	4
+queue	3
+QUIC	3
+QuickSight	4
+QUICPay	2
+Quizlet	4
+QUO	2
+Quora	4
+quote	3
+Qwen	3
+Qwik	4
+R-1	3	r1
+R2	4
+rabbit	4
+RabbitMQ	3
+race condition	4	racecondition
+RACI	3
+Racket	4
+Radeon	3
+radiko	2
+Radiohead	4
+RADIUS	4
+Radix	4
+RADWIMPS	3
+RAG	2
+RAID	3
+Rails	3
+Railway	4
+rain	4
+raise	3
+Raize	4
+Rakuten	4
+Ralph Lauren	3	ralphlauren
+RAM	2
+Rancher	4
+Random Forest	4	randomforest
+range	2
+rank	3
+ransomware	3
+rapid	3
+Rapidus	4
+RAR	3
+Raspberry Pi	3	raspberrypi
+rate	3
+rate limit	4	ratelimit
+RAV4	3
+RAW	3
+Ray	4
+Ray-Ban	3	rayban
+Raycast	3
+rayon	4
+RAYS	4
+Razer	3
+rb	4
+RBAC	3
+RBC	3
+rbenv	3
+RCE	4
+RCEP	3
+RCT	3
+RDB	3
+RDBMS	3
+RDP	3
+RDS	3
+re:Invent	4	reinvent
+React	2
+React Hook Form	4	reacthookform
+React Native	3	reactnative
+React Router	4	reactrouter
+reactive	4
+read	4
+readinessProbe	4
+README	2
+README.md	3	readmemd
+readonly	4
+ready	4
+READYFOR	4
+real	4
+Real Madrid	4	realmadrid
+REALFORCE	3
+really	4
+realme	4
+Reaper	4
+reason	4
+rebase	3
+Rec.709	4	rec709
+RECARO	4
+reception	4
+Recharts	4
+Recoil	3
+recolte	4
+record	2
+recover	4
+Recruit	4
+Rectangle	4
+red	4
+Red Bull	3	redbull
+Redash	3
+Reddit	3
+redirect	4
+Redis	2
+Redmine	3
+redo	2
+Redshift	2
+reduce	3
+Redux	3
+Reebok	3
+ref	4
+refactor	2
+RefCell	4
+reference	3
+Referer	4
+reflog	4
+regex	3
+register	3
+registry	4
+Regus	4
+REGZA	4
+REIT	3
+reject	3
+Rekognition	4
+Relay	4
+release	2
+ReLU	4
+rem	2
+remake	4
+remind	3
+Remix	3
+remote	3
+remove	2
+rename	2
+Renault	3
+Render	4
+Renesas	4
+Renovate	3
+Renta	4
+reopen	3
+replace	4
+replica	3
+ReplicaSet	4
+Replit	4
+reply	2
+report	2
+repository	2
+request	2
+Requests	4
+require	3
+Required	4
+requirements.txt	3	requirementstxt
+reqwest	4
+reranker	4
+reroute	4
+rerun	2
+reschedule	3
+ReScript	4
+ResearchGate	4
+researchmap	4
+reserve	3
+reserved	4
+reset	2
+ResNet	4
+resource	3
+response	2
+REST	3
+RESTful	3
+restock	3
+restore	3
+restroom	4
+result	3
+resume	3
+retain	4
+retention	4
+retrieval	4
+Retrofit	4
+retry	3
+Retty	4
+return	3
+ReturnType	4
+reuse	3
+Reuters	4
+revenue	3
+revert	3
+review	2
+reviewer	3
+revision	2
+Revit	4
+revoke	2
+Revolut	4
+RFC	2
+RFI	3
+RFID	3
+RFP	3
+RGB	2
+RHEL	3
+Rhinoceros	4
+Rhodia	4
+rice	4
+rich	4
+RICOH	3
+ride	4
+Rider	4
+right	4
+rights	4
+RIIZE	4
+RIKEN	4
+RIMOWA	4
+Riot Games	4	riotgames
+ripgrep	4
+RISC-V	3	riscv
+risk	3
+Ritz	4
+Ritz-Carlton	4	ritzcarlton
+river	4
+Riverpod	4
+Rivian	4
+RIZIN	3
+RLHF	3
+rm	3
+RMK	4
+RMSE	3
+RNA	2
+RNN	3
+ROA	3
+road	4
+roadmap	3
+ROADSTER	4
+ROAS	3
+Robinhood	4
+Roblox	3
+Roborock	4
+robots.txt	4	robotstxt
+ROC	3
+ROCK	3
+ROCK IN JAPAN	4	rockinjapan
+Rocket	4
+Rocky Linux	3	rockylinux
+ROE	3
+ROHM	4
+RoHS	4
+ROI	2
+ROIC	3
+Roland	4
+role	2
+ROLEX	2
+rollback	3
+Rollbar	4
+Rolldown	4
+Rolls-Royce	4	rollsroyce
+Rollup	3
+ROM	2
+rom&nd	4	romand
+room	4
+Roomba	3
+Roomy	4
+root	2
+Rootly	4
+rose	4
+Rosetta	4
+rot	3
+Rotary	4
+rotate	3
+ROUGE	4
+route	3
+Route 53	3	route53
+router	3
+routine	3
+row	2
+Royal Enfield	4	royalenfield
+RPA	2
+RPC	4
+RPG Maker	4	rpgmaker
+rpm	3
+RPO	3
+RPS	3
+rs	4
+RS-232C	4	rs232c
+RSA	3
+RSA-2048	4	rsa2048
+Rspack	4
+RSpec	3
+RST	4
+RStudio	4
+RSV	3
+RSVP	3
+rsync	3
+RTF	4
+RTMP	4
+RTO	3
+RTOS	4
+RTP	4
+RTSP	4
+RTT	4
+RTX	3
+RuboCop	3
+Ruby	2
+Ruby on Rails	3	rubyonrails
+RubyGems	4
+RubyKaigi	4
+RubyMine	4
+Ruff	3
+rule	3
+run	2
+runbook	4
+runc	4
+runner	4
+runtime	3
+Runway	4
+Rush	4
+Rust	2
+rustfmt	3
+rustup	3
+RwLock	4
+Rye	4
+Ryzen	3
+S	1
+S.M.A.R.T.	4	smart
+S.PELLEGRINO	4	spellegrino
+S.RIDE	4	sride
+S/MIME	4	smime
+S3	2
+S3 Glacier	4	s3glacier
+SaaS	2
+SABON	4
+Safari	1
+safe	4
+safetensors	4
+SAGAWA	4
+SageMaker	3
+SAI	4
+SAINT LAURENT	4	saintlaurent
+sakanaction	4
+sake	4
+salad	4
+salary	4
+sale	1
+Salesforce	2
+Salomon	4
+salt	3
+SaltStack	4
+SAM	4
+same	4
+SameSite	4
+SAML	3
+sample	2
+Samsonite	4
+Samsung	2
+SAN	4
+sandbox	3
+SanDisk	3
+sanitize	3
+Sansan	3
+SAP	2
+SAPPORO	3
+sar	4
+SARIMA	4
+SARS	3
+SARS-CoV-2	3	sarscov2
+SAS	3
+SASE	3
+Sass	3
+SAST	4
+SASUKE	3
+Sat	2
+SATA	3
+Satechi	4
+satisfies	4
+Saturday	2
+Saucony	4
+save	1
+say	4
+SBC	4
+SBI	2
+SBOM	4
+SCA	4
+scaffold	4
+Scala	3
+scan	3
+SCANDAL	4
+SCD	4
+schedule	1
+schema	2
+schema.prisma	4	schemaprisma
+Scheme	4
+Schoo	4
+school	4
+science	4
+scikit-learn	3	scikitlearn,sklearn
+SCIM	4
+SciPy	3
+SCM	3
+Scoop	3
+scope	3
+Scopus	4
+SCP	3
+Scrapbox	4
+Scrapy	4
+Scratch	3
+screen	4
+script	2
+scrum	3
+scrypt	4
+SCSK	4
+SCSS	3
+SD	1
+SD-WAN	3	sdwan
+SDGs	1
+SDHC	4
+SDK	2
+SDKMAN	4
+SDKs	3
+SDXC	4
+SEA	3
+seaborn	4
+Seagate	4
+search	1
+Search Console	4	searchconsole
+season	4
+sec	3
+seccomp	4
+SECOM	3
+second	4
+Secret	3
+Secrets Manager	3	secretsmanager
+section	3
+Security Group	4	securitygroup
+Security Hub	4	securityhub
+sed	3
+see	4
+see you	3	seeyou
+seed	3
+seeds	4
+SEGA	4
+Segafredo	4
+segfault	4
+Segment	4
+SEIKO	2
+SEKAI NO OWARI	3	sekainoowari
+SEKIRO	4
+SELECT	3
+Selenium	3
+self	3
+self-attention	4	selfattention
+SELinux	4
+SEM	2
+semaphore	4
+seminar	3
+SemVer	4
+send	2
+SendGrid	3
+Sennheiser	3
+sense	4
+Sentinel	4
+SentinelOne	4
+Sentry	3
+SEO	2
+Sep	2
+separate	3
+September	2
+Sequel Ace	4	sequelace
+Sequelize	4
+serde	4
+Serena	4
+Seria	3
+serialize	3
+series	4
+server	1
+server.js	4	serverjs
+serverless	3
+Serverspec	4
+service	2
+ServiceNow	4
+ServiceWorker	4
+SES	3
+session	2
+sessionStorage	4
+set	3
+Set-Cookie	4	setcookie
+setInterval	4
+setState	3
+setTimeout	4
+setting	1
+settings.json	4	settingsjson
+setup.py	4	setuppy
+SEVENTEEN	3
+SF	2
+SFA	2
+SFC	4
+SFP	4
+SFP+	4
+SFT	3
+SFTP	3
+SGD	4
+SGLang	4
+sh	3
+SHA-1	4	sha1
+SHA-256	3	sha256
+SHA-3	4	sha3
+SHA-512	4	sha512
+shadcn/ui	4	shadcnui,shadcn
+Shake Shack	4	shakeshack
+shape	3
+shard	3
+share	1
+SharePoint	2
+SHARP	2
+she	4
+shebang	4
+sheet	3
+SHEIN	2
+shell	3
+ShellCheck	4
+Sheraton	4
+Sherlock	4
+Shift	2
+Shift_JIS	2	shiftjis,sjis
+shim	4
+SHIMANO	4
+SHINee	4
+Shiny	4
+ship	4
+SHIPS	4
+SHISEIDO	3
+SHISHAMO	4
+SHOGAKUKAN	4
+Shokz	4
+shop	1
+Shopee	4
+Shopify	3
+shopping	2
+short	4
+SHOWROOM	4
+Shueisha	4
+SHURE	3
+side	4
+sidecar	3
+Sidekiq	4
+SIEM	3
+Sienta	4
+SIer	3
+SIGCHI	4
+SIGGRAPH	4
+SIGMA	4
+sign	3
+Signal	4
+signup	3
+silver	4
+SIM	2
+SimCity	4
+SIMD	4
+simple	3
+sin	3
+Sinatra	4
+sing	4
+single	3
+Sinon	4
+SIP	4
+Siri	2
+siroca	4
+sister	4
+sit	4
+site	2
+sitemap.xml	4	sitemapxml
+situation	4
+SixTONES	2
+size	2
+size_t	4
+SK-II	3	sk2,skii
+Skaffold	4
+Skeb	4
+Sketch	3
+SketchUp	3
+skill	3
+skin	4
+Skitch	4
+sky	4
+SKYLINE	4
+Skymark	4
+SKYMENU	4
+Skype	2
+Skyscanner	4
+SKYSEA	4
+SLA	2
+Slack	1
+SLAM DUNK	2	slamdunk
+SLC	4
+SLE	3
+sleep	4
+SLI	3
+slice	4
+slide	3
+SLM	3
+SLO	3
+slow	4
+small	4
+Smalltalk	4
+SMAP	2
+smart	2
+SmartBank	4
+SmartHR	2
+SmartNews	3
+SMB	4
+SMBC	2
+smile	2
+SMILE-UP	4	smileup
+SMO	3
+SMT	3
+SMTP	2
+Snagit	4
+snap	4
+Snapchat	3
+Snapdragon	3
+Snappy	4
+snapshot	3
+SNAT	4
+SNI	4
+Snickers	4
+SNIDEL	4
+SNMP	3
+snow	4
+Snow Man	2	snowman
+Snow Peak	3	snowpeak
+Snowball	4
+Snowflake	2
+Snowpack	4
+SNS	1
+Snyk	4
+SO-DIMM	4	sodimm
+So-net	3	sonet
+SOA	4
+SOAP	3
+SOAR	4
+SOC	3
+SOC2	3
+socket	4
+Socket.IO	4	socketio
+Sofmap	4
+soft	4
+SoftBank	1
+softmax	4
+Solaris	4
+sold out	2	soldout
+sold-out	3	soldout
+SOLID	4
+Solidity	3
+SolidJS	4
+SolidWorks	4
+Solr	4
+solution	3
+some	4
+SonarQube	3
+Sonnet	3
+SONY	1
+Sony Music	4	sonymusic
+Sophos	4
+Sora	3
+sorry	1
+sort	3
+SOS	2
+SOTO	4
+sound	4
+SoundCloud	4
+Soundcore	4
+soup	4
+source	2
+Sourcetree	3
+SOW	3
+SPA	3
+Spacelift	4
+SpaceX	3
+Spacia	4
+spaCy	4
+Spanner	3
+SPARC	4
+Spark	3
+SPC	3
+speaker	4
+spec	3
+special	3
+Specialized	4
+SPECT	3
+speed	4
+SPF	3
+SPI	4
+Spider-Man	3	spiderman
+Spine	4
+Spinnaker	4
+Spir	4
+Splatoon	3
+splice	4
+split	4
+Splunk	3
+SpO2	3
+SPOF	4
+Spoon	4
+SPOOX	4
+sports	2
+Spotify	1
+Spotlight	3
+spring	2
+Spring Boot	3	springboot
+sprint	3
+Sprite	4
+SPSS	3
+SPV	3
+SPYAIR	4
+SQL	2
+SQL Server	3	sqlserver
+SQLAlchemy	4
+sqldef	4
+SQLFluff	4
+SQLite	2
+SQLMesh	4
+SQS	3
+Square	3
+SQUARE ENIX	4	squareenix
+Squarespace	3
+squash	3
+Squid Game	4	squidgame
+SRAM	4
+src	4
+SRE	3
+sRGB	4
+SRT	4
+SRV	4
+SS	3
+SSD	1
+SSE	3
+SSG	3
+SSH	2
+ssh-agent	4	sshagent
+ssh-keygen	4	sshkeygen
+sshd	4
+SSID	3
+SSK	4
+SSL	2
+SSM	4
+SSO	2
+SSR	3
+SSRF	4
+SSRI	3
+Stable Diffusion	3	stablediffusion
+stack	3
+Stack Exchange	4	stackexchange
+Stack Overflow	3	stackoverflow
+stack trace	4	stacktrace
+StackBlitz	4
+STAEDTLER	4
+staff	2
+staff-only	4
+staging	2
+stairs	4
+stakeholder	3
+stand	4
+stand.fm	4	standfm
+standard	3
+Stanford	3
+Stanley	4
+star	4
+Star Wars	2	starwars
+Starbucks	2
+Stardew Valley	4	stardewvalley
+StarFlyer	4
+Starlette	4
+starship	4
+start	1
+STARTO	4
+STARTTLS	4
+stash	3
+stat	4
+Stata	3
+state	3
+StatefulSet	3
+static	3
+station	4
+StatsD	4
+statsmodels	4
+status	2
+Statuspage	4
+stay	4
+stderr	3
+stdin	3
+stdio	4
+stdout	3
+Steam	2
+SteamOS	4
+SteelSeries	4
+Steep	4
+STEINS;GATE	4	steinsgate
+Steinway	4
+Stellantis	4
+STEM	3
+step	3
+Step Functions	3	stepfunctions
+still	4
+Stimulus	4
+Stitch	4
+STM32	4
+stone	4
+stop	1
+Stoplight	4
+stopPropagation	4
+STORES	3
+story	4
+Storybook	3
+STP	3
+strace	4
+Stranger Things	3	strangerthings
+strategy	3
+Strava	4
+strawberry	4
+Stray Kids	3	straykids
+Streamlit	4
+street	4
+Street Fighter	4	streetfighter
+StrictMode	4
+string	2
+Stripe	3
+strong	4
+struct	3
+STS	4
+STT	3
+stub	3
+STUDIO	4
+Studio Ghibli	4	studioghibli
+study	4
+STUN	4
+Stussy	4
+style	2
+style.css	4	stylecss
+styled-components	4	styledcomponents
+Stylelint	4
+Stylus	4
+sub	4
+subagent	4
+SUBARU	2
+Sublime Text	3	sublimetext
+submit	3
+submodule	3
+subnet	3
+Substack	4
+Subversion	4
+Subway	3
+success	4
+SuccessFactors	4
+such	4
+Sudachi	4
+sudo	3
+sugar	4
+Suica	1
+suite	3
+SUITS	4
+sumika	4
+summarize	3
+summary	2
+summer	2
+SUMMER SONIC	4	summersonic
+Sumo Logic	4	sumologic
+Sun	2
+Sunday	2
+Suno	4
+SUNTORY	3
+sup	3
+Supabase	3
+super	3
+Super Bowl	4	superbowl
+Supermicro	4
+Superset	4
+Supertest	4
+support	2
+Supreme	4
+SUQQU	4
+sure	4
+Surface	2
+SUSE	4
+Suspense	4
+Suunto	4
+SUV	2
+SUZUKI	2
+SUZURI	4
+SV.LEAGUE	4	svleague
+Svelte	3
+SvelteKit	3
+SVG	2
+SVM	3
+SVN	4
+SVP	3
+Swagger	4
+swap	4
+Swarovski	4
+Swatch	4
+SWC	3
+sweet	4
+SWG	4
+Swift	2
+SwiftData	4
+SwiftLint	4
+SwiftPM	4
+SwiftUI	3
+swim	4
+Switch	2
+SwitchBot	3
+SWOT	3
+SWR	4
+SXSW	4
+syllabus	3
+Symfony	3
+symlink	4
+symposium	3
+SYN	4
+Synapse	4
+sync	2
+Synology	4
+syscall	4
+system	2
+system prompt	4	systemprompt
+systemctl	3
+systemd	3
+Systems Manager	4	systemsmanager
+T-fal	4	tfal
+T-POINT	3	tpoint
+T-shirt	2	tshirt
+t-SNE	4	tsne
+T-SQL	4	tsql
+t-test	3	ttest
+T.LEAGUE	4	tleague
+Tab	2
+Tabelog	4
+table	2
+Tableau	3
+TableCheck	4
+TablePlus	4
+Taco Bell	4	tacobell
+Taft	4
+tag	2
+TAG Heuer	3	tagheuer
+tail	3
+Tailscale	4
+Tailwind	3
+Tailwind CSS	3	tailwindcss
+TAKARA TOMY	4	takaratomy
+take	4
+takeout	3
+talk	4
+TAMA	4
+TAMRON	4
+tan	3
+TanStack Query	4	tanstackquery
+Tanto	4
+Taobao	4
+tape	4
+tar	3
+target	2
+task	2
+Tauri	3
+tax	4
+TaylorMade	4
+TB	1
+TBA	3
+TBD	2
+Tbps	4
+TBS	4
+TBW	4
+TCL	4
+TCP	2
+TCP/IP	4	tcpip
+tcpdump	4
+TDD	3
+TDK	3
+TDP	3
+tea	4
+teach	4
+team	2
+TeamCity	4
+teamLab	4
+Teams	1
+TechAcademy	4
+TechCrunch	4
+technology	4
+TED	4
+TEDx	4
+tee	4
+TEKKEN	4
+Tekton	4
+TEL	2
+TELASA	4
+Telegraf	4
+Telegram	4
+tell	4
+TEM	3
+temperature	4
+template	2
+template literal	4	templateliteral
+Tempo	4
+Temu	2
+Tencent	4
+TENET	4
+TensorBoard	4
+TensorFlow	3
+TensorRT	4
+tentative	4
+TEPCO	2
+term	3
+terminal	2
+Terraform	3
+Terragrunt	4
+Terraria	4
+Tesco	4
+Tesla	2
+test	1
+TestCafe	4
+Testcontainers	4
+TestFlight	4
+Testing Library	3	testinglibrary
+tests	4
+Tetris	3
+Teva	4
+TeX	3
+text	2
+textContent	4
+TextMate	4
+Textract	4
+tflint	4
+TFLite	4
+TFLOPS	3
+tfsec	4
+tfstate	4
+tfvars	4
+TGS	4
+than	4
+thank	1
+thank you	1	thankyou
+Thank you for watching	4	thankyouforwatching
+thank you very much	4	thankyouverymuch
+thanks	1
+Thanos	4
+that	2
+the	1
+The Beatles	3	thebeatles
+THE FIRST TAKE	3	thefirsttake
+THE NORTH FACE	2	thenorthface
+The Verge	4	theverge
+their	4
+them	4
+theme	4
+then	3
+THEO	4
+there	4
+THERMOS	4
+thesis	3
+they	4
+think	4
+ThinkPad	2
+this	2
+thiserror	4
+thread	3
+Threadripper	4
+Threads	2
+THREE	4
+Three.js	4	threejs
+Thrift	4
+throttle	4
+through	4
+throughput	3
+throw	3
+throws	3
+Thu	2
+Thunderbolt	3
+Thursday	2
+THz	3
+TiB	4
+ticket	2
+TIDAL	4
+TiDB	4
+tidyverse	4
+TIFF	2
+Tiffany	3
+tig	4
+tiger	4
+TikTok	1
+Tilt	4
+Timberland	4
+time	1
+Time Machine	3	timemachine
+Timee	4
+timelesz	3
+timeline	3
+timeout	3
+TimeRex	4
+TimescaleDB	4
+timestamp	4
+Timestream	4
+timezone	2
+Tinder	4
+TIS	4
+Tissot	4
+Titanic	4
+title	2
+Titleist	4
+TKC	4
+Tkinter	4
+TL;DR	3	tldr
+tl;dv	4	tldv
+TLB	4
+TLC	4
+TLD	3
+TLPT	4
+TLS	2
+tmp	4
+tmpfs	4
+TMS	3
+tmux	3
+to	1
+TOB	3
+Toblerone	4
+today	4
+TODO	1
+TOEFL	2
+TOEI	4
+TOEIC	1
+TOHO	4
+toil	4
+toilet	4
+token	2
+tokenizer	4
+TOKIO	3
+Tokyo Electron	4	tokyoelectron
+Tombow	4
+Tomcat	3
+Tome	4
+TOML	3
+tomorrow	4
+Tomorrowland	4
+tone	3
+tonight	4
+too	4
+tool	3
+top	1
+top-k	4	topk
+top-p	4	topp
+top-secret	4
+topic	3
+TOPIK	3
+TOPIX	4
+Torr	3
+TOSHIBA	2
+toString	4
+total	2
+TOTP	3
+touch	4
+Touch ID	3	touchid
+TOUR	3
+town	4
+Toy Story	3	toystory
+Toyota	1
+TP-Link	4	tplink
+TPM	3
+TPP	3
+TPS	3
+TPU	3
+TQM	3
+trace	3
+traceroute	3
+TrackPoint	4
+trademark	4
+Traefik	4
+train	4
+training	3
+trait	3
+transaction	3
+Transcribe	4
+transfer	3
+transformer	3
+Transit Gateway	4	transitgateway
+Translate	4
+transpile	4
+transpiler	4
+travel	2
+Travis CI	3	travisci
+Travis Japan	3	travisjapan
+TREASURE	4
+Treasure Data	4	treasuredata
+tree	3
+tree shaking	4	treeshaking
+TREK	4
+Trello	2
+trend	3
+TRF	4
+trial	2
+TRICK	4
+TRIGGER	4
+trim	4
+Trino	4
+Trip.com	3	tripcom
+Tripadvisor	3
+Triton	4
+Triumph	4
+Trivy	4
+TROCCO	3
+trouble	4
+tRPC	4
+true	2
+TRUNCATE	3
+truth	4
+try	3
+TS	2
+ts-node	4	tsnode
+tsc	4
+tsconfig	4
+tsconfig.json	3	tsconfigjson
+TSMC	3
+TSUBAKI	4
+TSUTAYA	4
+TSV	3
+TSX	3
+TTC	4
+ttf	4
+TTL	3
+TTP	4
+TTS	3
+Tudor	4
+Tue	2
+Tuesday	2
+tuki.	4	tuki
+TULLY'S	3	tullys
+Tumblr	4
+TUMI	4
+tune	3
+tuple	4
+Turbo	4
+Turbopack	3
+Turborepo	3
+TURN	4
+Turnitin	4
+Turnstile	4
+TV	1
+TVer	2
+tvOS	3
+TVQ	4
+TVXQ	4
+TWh	4
+TWICE	2
+Twig	4
+Twilio	3
+twin	3
+Twinings	4
+TwiPla	4
+Twitch	2
+Twitter	1
+two	2
+TXN	4
+TXT	2
+type	2
+Type-C	2	typec
+typedef	4
+typeof	4
+TypeScript	2
+typo	2
+U-Net	4	unet
+U-NEXT	2	unext
+U2F	4
+u32	4
+u64	4
+u8	4
+UA	3
+UAE	3
+UART	4
+UAT	3
+Uber	2
+Uber Eats	1	ubereats
+Ubie	4
+Ubisoft	4
+Ubuntu	2
+UCLA	3
+UCS-2	4	ucs2
+Udacity	4
+Udemy	3
+Udio	4
+UDP	3
+UEFA	3
+UEFI	3
+UFC	3
+ufotable	4
+UFS	4
+ufw	4
+UGG	3
+UGREEN	4
+UHD	3
+UHF	3
+UI	1
+UI/UX	2	uiux
+UIKit	3
+uint	4
+UK	2
+ULID	4
+ultra	4
+UltraEdit	4
+UMAP	4
+umount	4
+UN	3
+uname	4
+UNCTAD	4
+undefined	3
+under	4
+Under Armour	4	underarmour
+UNDERTALE	4
+undo	2
+UNDP	4
+UNEP	4
+UNESCO	2
+UNFPA	4
+UNHCR	3
+uni	4
+unicast	4
+UNICEF	2
+Unicode	2
+Unicorn	4
+UNIDO	4
+UNION	4
+uniq	4
+UNIQLO	1
+unisex	3
+United Airlines	4	unitedairlines
+UNITED ARROWS	3	unitedarrows
+unittest	4
+Unity	3
+UNIX	3
+unknown	4
+UNODC	4
+Unreal Engine	3	unrealengine
+UNRWA	4
+unsafe	4
+unwrap	4
+UNWTO	4
+unzip	3
+update	1
+upload	1
+UPnP	4
+UPS	3
+upsert	4
+upstream	3
+uptime	3
+UptimeRobot	4
+UPU	4
+UQ mobile	2	uqmobile
+UR	3
+URI	2
+URL	1
+URLs	2
+urql	4
+US	1
+USA	1
+usage	2
+USB	1
+USB-A	2	usba
+USB-C	2	usbc
+USCPA	3
+use	4
+useActionState	4
+useCallback	3
+useContext	3
+useDeferredValue	4
+useDispatch	4
+useEffect	3
+useId	4
+useImperativeHandle	4
+useLayoutEffect	4
+useMemo	3
+useMutation	4
+useOptimistic	4
+useQuery	4
+user	1
+User-Agent	4	useragent
+useradd	4
+useReducer	3
+useRef	3
+useRouter	4
+useSelector	4
+useState	3
+useSWR	4
+useSyncExternalStore	4
+useTransition	4
+using	4
+usize	4
+USJ	1
+USPTO	4
+UTC	4
+UTF-16	3	utf16
+UTF-32	4	utf32
+UTF-8	2	utf8
+util	4
+utils	4
+UTM	3
+UTokyo	4
+UUID	4
+UUUM	4
+UV	1
+UVERworld	4
+Uvicorn	4
+UWB	4
+UX	2
+V&A	4	vanda,va
+V.LEAGUE	4	vleague
+v2	3
+V8	3
+VAAPI	4
+vacation	2
+VACUUM	4
+Vagrant	3
+VAIO	3
+Valentine	4
+Valentino	4
+Valeo	4
+Valgrind	4
+Valibot	4
+Valkey	4
+VALORANT	3
+value	2
+values.yaml	4	valuesyaml
+Valve	4
+VANS	3
+var	3
+varchar	4
+Vaseline	4
+Vault	4
+VBA	3
+VBR	4
+VCCI	4
+vCenter	4
+vcpkg	4
+vCPU	3
+vec	3
+Vector	4
+VectorDB	4
+Vectorworks	4
+Vellfire	4
+venue	4
+venv	3
+Veo	4
+ver	2
+verbose	4
+Vercel	2
+Verilog	4
+Vermicular	4
+Versace	4
+version	1
+Vertex AI	3	vertexai
+very	4
+Vespa	4
+VEZEL	4
+VFR	4
+VGA	3
+VGG	4
+VHDL	4
+VHF	3
+via	3
+Viber	4
+VictoriaMetrics	4
+video	4
+VIERA	4
+view	2
+ViewSonic	4
+village	4
+Vim	3
+Vimeo	4
+vintage	3
+VIP	1
+VirtualBox	3
+virtualenv	3
+Visa	2
+Visee	4
+vision	3
+visionOS	3
+Visual Basic	3	visualbasic
+Visual Studio	2	visualstudio
+ViT	4
+Vite	3
+vite.config.ts	4	viteconfigts
+Vitest	3
+VIVANT	4
+vivo	4
+VLAN	3
+VLC	4
+vLLM	4
+VLM	3
+VM	3
+VMs	3
+vmstat	4
+VMware	3
+VNC	3
+VOCALOID	4
+voice	4
+VOICEVOX	4
+Voicy	4
+void	3
+VoIP	4
+vol	3
+Volkswagen	2
+Volta	3
+volume	3
+Volvic	4
+Volvo	3
+vote	3
+VOX	4
+Voxy	4
+VP9	3
+VPA	4
+VPC	3
+VPN	1
+VR	2
+VRAM	3
+Vrbo	4
+VRChat	4
+VRoid	4
+VRRP	4
+vs	1
+VS Code	2	vscode
+VSCode	2
+vSphere	4
+VSPO!	4	vspo
+Vue	2
+Vue.js	2	vuejs
+Vuetify	4
+Vuex	4
+Vulkan	3
+Vultr	4
+w-inds.	4	winds
+W3C	2
+WACC	3
+Wacom	3
+WADA	4
+WAF	2
+wait	4
+wake	4
+WAL	4
+walk	4
+Walmart	4
+WAN	3
+wandb	4
+want	4
+Wantedly	3
+WAON	2
+war	4
+warm	4
+warn	4
+Warner Bros.	4	warnerbros.,warnerbros
+warning	4
+Warp	3
+Warriors	4
+was	4
+Waseda	4
+wash	4
+Wasm	3
+watch	4
+watchOS	3
+watchpoint	4
+water	4
+WAU	3
+WAV	2
+way	4
+Waze	4
+WBC	2
+WBS	2
+weak	4
+WealthNavi	4
+Wear OS	4	wearos
+Weaviate	4
+Web	1
+Web of Science	4	webofscience
+Web3	3
+WebAssembly	3
+WebAuthn	4
+WebDAV	4
+WebdriverIO	4
+Webex	2
+Webflow	4
+WebGL	3
+WebGPU	3
+Webhook	3
+webinar	3
+WebM	3
+WebP	2
+webpack	3
+WebPageTest	4
+WebRTC	4
+WebSocket	3
+WebStorm	3
+WebVTT	4
+WEC	4
+WeChat	3
+WeChat Pay	4	wechatpay
+Wed	2
+Wednesday	2
+week	4
+weekday	4
+weekend	4
+Weights & Biases	4	weights&biases,weightsandbiases
+welcome	2
+well	4
+Wendy's	4	wendys
+WER	4
+were	4
+WEST.	4	west
+Western Digital	4	westerndigital
+Westin	4
+WeWork	4
+WezTerm	3
+WF-1000XM5	4	wf1000xm5
+WFH	4
+WFP	4
+wget	3
+Wh	3
+WH-1000XM5	4	wh1000xm5
+what	2
+WhatsApp	2
+WHATWG	4
+when	2
+where	2
+which	2
+while	3
+Whimsical	4
+Whisper	3
+white	4
+WHO	2
+whoami	4
+whois	4
+why	2
+Wi-Fi	1	wifi
+wide	4
+wife	4
+Wii	2
+wiki	2
+Wikipedia	1
+will	2
+Wilson	4
+Wimbledon	4
+win	4
+wind	4
+window	4
+Windows	1
+Windows 10	2	windows10,win10
+Windows 11	2	windows11,win11
+Windows Server	3	windowsserver
+Windows-31J	4	windows31j
+Windsurf	4
+wine	4
+WinForms	4
+winget	3
+WinRAR	4
+winter	2
+WIP	2
+WIPO	4
+WIRED	4
+WireGuard	3
+Wireshark	4
+Wise	4
+wish	4
+with	2
+within	4
+without	4
+Wix	3
+WMO	4
+WMS	3
+WMV	3
+woff2	4
+Wolt	4
+woman	4
+women	4
+WONDA	4
+wonderful	4
+WooCommerce	4
+Word	1
+Word2Vec	4
+WordPress	3
+work	2
+Workato	4
+Workday	4
+worker	3
+Workers	3
+workflow	3
+WORKMAN	2
+workshop	3
+worktree	3
+world	4
+World Series	4	worldseries
+WOWOW	4
+WPA2	3
+WPA3	3
+WPF	4
+WQHD	3
+Wrangler	4
+wrapper	4
+WRC	4
+write	4
+wrong	4
+WSJ	4
+WSL	3
+WSL2	3
+WTA	4
+WTO	2
+WWDC	4
+WWE	4
+WWF	3
+www	2
+X	1
+X JAPAN	3	xjapan
+X-Forwarded-For	4	xforwardedfor
+X-ray	3	xray
+X-TRAIL	4	xtrail
+X0208	4
+x264	4
+x265	4
+x64	3
+x86	3
+XaaS	3
+Xamarin	4
+xargs	3
+Xbox	2
+Xcode	2
+XCTest	3
+XDR	3
+Xenoblade	4
+Xeon	3
+Xerox	4
+XFS	4
+XGBoost	4
+Xiaomi	3
+XL	1
+XLA	4
+XLS	3
+XLSX	3
+XML	2
+XMP	4
+Xperia	2
+XPPen	4
+XRD	3
+XSS	3
+XXE	4
+XXL	3
+XXX	4
+xz	4
+Y!mobile	2	ymobile
+YAGNI	4
+Yahoo	1
+Yale	4
+Yamada	4
+Yamaha	2
+Yamato	4
+YAML	2
+Yankees	4
+Yaris	4
+Yarn	3
+yarn.lock	4	yarnlock
+Yay	4
+Yayoi	4
+year	4
+yellow	4
+Yelp	4
+yes	1
+yesterday	4
+yet	4
+YETI	4
+YG	4
+yield	3
+yml	3
+YOASOBI	2
+Yodobashi.com	4	yodobashicom
+yoga	2
+YOKOHAMA	4
+YOLO	4
+YONEX	4
+Yoshimoto	4
+you	1
+young	4
+your	2
+YouTube	1
+YouTube Music	2	youtubemusic
+yq	4
+YugabyteDB	4
+yum	3
+Yup	4
+Z-Wave	4	zwave
+Zabbix	3
+Zaim	4
+Zapier	3
+ZARA	2
+ZARD	4
+ZBrush	4
+Zebra	4
+Zed	3
+Zeiss	4
+Zelda	3
+Zendesk	3
+Zenith	4
+Zenly	4
+Zenn	3
+Zephyr	4
+Zeplin	4
+zero	3
+Zero Trust	3	zerotrust
+zero-day	3	zeroday
+zero-shot	4	zeroshot
+ZeroTier	4
+ZETT	4
+ZFS	4
+Zig	3
+Zigbee	4
+Zildjian	4
+ZIP	1
+ZIP!	4	zip
+ZIPAIR	4
+Zipkin	4
+Zod	4
+Zoff	3
+Zoho	4
+ZOJIRUSHI	4
+zone	3
+ZooKeeper	4
+Zoom	1
+Zootopia	4
+Zotero	4
+zoxide	4
+ZOZO	3
+ZOZOTOWN	2
+Zscaler	4
+zsh	3
+zstd	4
+ZTE	4
+ZTNA	4
+Zustand	3

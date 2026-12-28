@@ -6,6 +6,8 @@ public enum InputMode: Equatable, Sendable {
 /// What the person has set.
 public struct Settings: Equatable, Sendable {
     public var width = WidthRule()
+    /// Tell English words among the romaji by themselves.
+    public var findsEnglish = true
     /// Suggest while typing.
     public var suggests = true
     /// A space outside of a composition is full width; shift gives the other one.

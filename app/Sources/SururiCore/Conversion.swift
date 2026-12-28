@@ -6,27 +6,25 @@ struct Conversion {
         var choices: ChoiceList
         var selected = 0
         /// A function key's way of writing, which replaces the candidate that is selected.
-        var form: (form: Form, text: String)?
+        var form: (form: Form, candidate: Candidate)?
 
         var range: Range<Int> { start..<start + length }
-        var text: String { form?.text ?? choices.candidate(selected).string }
-
         /// What a commit writes for this phrase.
-        func candidate(_ reading: Reading) -> Candidate {
-            guard let form else { return choices.candidate(selected) }
-            return Candidate.plain(Array(reading.codes[range]), form.text)
-        }
+        var candidate: Candidate { form?.candidate ?? choices.candidate(selected) }
     }
 
     let reading: Reading
+    /// A space in front of an English word that goes on from another one.
+    var lead = ""
     var clauses: [Clause]
     var focus = 0
     var showsPanel = false
 
     var marked: Marked {
         var marked = Marked()
+        if !lead.isEmpty { marked = Marked(segments: [.init(text: lead, style: .phrase)], cursor: lead.utf16.count) }
         for (i, clause) in clauses.enumerated() {
-            let text = clause.text
+            let text = clause.candidate.string
             if i < focus { marked.cursor += text.utf16.count }
             marked.segments.append(.init(text: text, style: i == focus ? .focused : .phrase))
         }

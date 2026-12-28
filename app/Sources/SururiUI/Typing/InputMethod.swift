@@ -19,11 +19,15 @@ public final class InputMethod {
     private var previous: NSRunningApplication?
     /// A sentence from the history on its way into a field.
     private var pasting: (text: String, typing: Typing)?
+    var pasteDelay = 0.3
 
     static var now: UInt32 { UInt32(clamping: Int(Date().timeIntervalSince1970)) }
 
-    public convenience init(_ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences) {
-        self.init(dictionary, store, preferences, choices: CandidateWindow(), isSecure: { IsSecureEventInputEnabled() })
+    public convenience init(
+        _ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences,
+        isSecure: @escaping () -> Bool = { IsSecureEventInputEnabled() }
+    ) {
+        self.init(dictionary, store, preferences, choices: CandidateWindow(), isSecure: isSecure)
     }
 
     init(
@@ -97,7 +101,8 @@ public final class InputMethod {
 
     public func openAbout() {
         let credits = """
-            変換の辞書は Mozc のオープンソースのデータから作りました。エンジンは Blood で書きました。
+            変換の辞書は Mozc のオープンソースのデータから、英単語の表は SCOWL から作りました。
+            エンジンは Blood で書きました。
             それぞれのライセンスは、アプリの中の Resources/Licenses にあります。
             """
         NSApp.activate(ignoringOtherApps: true)
@@ -121,10 +126,12 @@ public final class InputMethod {
     }
 
     /// The field gets the text when it has the focus again. An app that never took the focus away
-    /// does not say so, nor do some others.
+    /// does not say so, nor do some others, so after `pasteDelay` it goes there anyway.
     func paste(_ text: String, _ typing: Typing) {
         pasting = (text, typing)
-        DispatchQueue.main.asyncAfter(deadline: .now() + (typing.isActive ? 0 : 0.3)) { [weak self] in self?.finishPaste() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (typing.isActive ? 0 : pasteDelay)) { [weak self] in
+            self?.finishPaste()
+        }
     }
 
     func activated(_ typing: Typing) {

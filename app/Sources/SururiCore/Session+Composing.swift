@@ -12,7 +12,9 @@ extension Session {
             stage = .composing
             suggest()
         case .space where mode != .roman && !key.control:
-            if settings.fullWidthSpace != key.shift {
+            // Behind an English word a space belongs to it.
+            let isFull = settings.fullWidthSpace && !(settings.findsEnglish && Self.endsInWord(front.text))
+            if isFull != key.shift {
                 reply.commit = "\u{3000}"
             } else {
                 reply.handled = false
@@ -27,8 +29,12 @@ extension Session {
     func composing(_ key: KeyPress, _ reply: inout Reply) {
         switch key.key {
         case .character(let c):
-            composition.insert(c)
-            suggest()
+            if composition.isFull {
+                goOn(with: c, &reply)
+            } else {
+                composition.insert(c)
+                suggest()
+            }
         case .space:
             convert()
         case .enter:
@@ -83,10 +89,7 @@ extension Session {
             let index = Int(c - 0x31)
             if index < count { stage = .choosing(index) }
         case .character(let c):
-            commitAll(&reply)
-            composition.insert(c)
-            stage = .composing
-            suggest()
+            goOn(with: c, &reply)
         case .backspace, .delete, .escape:
             stage = .composing
         case .left, .right, .home, .end, .function:
@@ -100,6 +103,23 @@ extension Session {
         }
     }
 
+    /// Commits what is shown and types a key behind it. Between two English words comes a space.
+    func goOn(with key: UInt8, _ reply: inout Reply) {
+        var isTyped = false
+        if case .composing = stage { isTyped = true }
+        commitAll(&reply)
+        composition.followsWord = settings.findsEnglish && !isTyped && Self.endsInWord(Array(reply.commit.utf8))
+        composition.insert(key)
+        stage = .composing
+        suggest()
+    }
+
+    /// Whether the last thing in a text is an English word, perhaps with digits at its end.
+    static func endsInWord(_ text: [UInt8]) -> Bool {
+        guard let last = text.last(where: { !Ascii.isDigit($0) }) else { return false }
+        return Ascii.isLetter(last)
+    }
+
     /// Follows an edit of the composition.
     private func edited() {
         if composition.isEmpty { discard() } else { suggest() }
@@ -110,13 +130,15 @@ extension Session {
         suggestions = ChoiceList([])
         guard settings.suggests, !isPrivate, composition.isAtEnd else { return }
         let reading = composition.settledCodes
+        let typed = composition.typed
         guard reading.count <= DictionaryFile.maxReading,
               let found = try? dictionary.predict(
-                  reading, state: composition.state, typed: composition.typed, front: front, past: past, now: now(),
-                  limit: 9)
+                  reading, state: composition.state, typed: typed.keys, spans: typed.spans, front: front, past: past,
+                  now: now(), limit: 9)
         else { return }
         if reading.contains(where: { $0 < 0x80 }) {
-            suggestions = ChoiceList(Restyle.suggestions(found, rule: settings.width, literal: composition.isLiteral))
+            let input = composition.reading(settings.width)
+            suggestions = ChoiceList(Restyle.suggestions(found, for: input, rule: settings.width))
         } else {
             suggestions = ChoiceList(found)
         }

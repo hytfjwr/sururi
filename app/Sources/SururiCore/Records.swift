@@ -6,8 +6,9 @@ struct Segment {
     var readingHead: Int
     var textHead: Int
 
+    /// The reading is kept in small letters, as it is looked up.
     init(reading: [UInt8], text: [UInt8]) {
-        self.reading = reading
+        self.reading = reading.map(Ascii.lower)
         self.text = text
         readingHead = reading.count
         textHead = text.count

@@ -13,7 +13,8 @@ pub struct Cut {
     same: Option<conv.past.Old>
 }
 
-/// Cuts `key`, which has 1 to `conv.lattice.MAX_KEY` codes, into phrases.
+/// Cuts `key`, which has 1 to `conv.lattice.MAX_KEY` codes, into phrases. Its capitals are kept in
+/// the text, and make no difference to what is looked up.
 ///
 /// `fixed` holds the lengths of the first phrases if the person has set them. `before` is the right
 /// id of the word that was committed just before, or 0.
@@ -21,7 +22,7 @@ pub fn cut(
     x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], fixed: [u8], before: u16,
 ) -> Cut {
     let lens = fixed.to_vec()
-    let same = if fixed.is_empty() { recall(main, recent, p, key) } else { Option<conv.past.Old>.None }
+    let same = if fixed.is_empty() { recall(main, recent, p, base.spell.folded(key)) } else { Option<conv.past.Old>.None }
     if same is .Some(o) {
         let e = o.entry(main, recent)
         let home = o.home(main, recent)
@@ -62,6 +63,7 @@ pub fn write(
     for i in 0..c.phrases.len() {
         let f = c.phrases[i]
         let here = key[f.start..f.end]
+        let folded = base.spell.folded(here)
         let cands = conv.nbest.Cands.new()
         conv.nbest.list(x, d, c.lattice, key, c.path, f, limit, mut cands)
         if limit > 1 { conv.extra.add(x, d, here, limit, mut cands) }
@@ -69,12 +71,12 @@ pub fn write(
         if c.same is .Some(o) {
             let e = o.entry(main, recent)
             let len = o.home(main, recent)[e.segments + i * 4 + 2].to_u64()
-            conv.learn.apply(main, recent, past, here, o.text(main, recent)[at..at + len], mut cands)
+            conv.learn.apply(main, recent, past, folded, o.text(main, recent)[at..at + len], mut cands)
             at += len
         } else {
-            conv.learn.apply(main, recent, past, here, [], mut cands)
+            conv.learn.apply(main, recent, past, folded, [], mut cands)
         }
-        past.follow(main, recent, here, cands.text_of(0))
+        past.follow(main, recent, folded, cands.text_of(0))
         out.push(cands)
     }
     out

@@ -2,19 +2,20 @@
 extension Session {
     /// Converts what has been typed.
     func convert() {
-        composition.flush()
-        let reading = Reading(composition.codes, rule: settings.width, literal: composition.isLiteral)
+        composition.finish()
+        let reading = composition.reading(settings.width)
         let clauses = clauses(reading) ?? [plainClause(reading)]
-        stage = .converting(Conversion(reading: reading, clauses: clauses))
+        stage = .converting(Conversion(reading: reading, lead: composition.lead, clauses: clauses))
     }
 
     /// Makes one phrase of everything and writes it as a function key says.
     func convert(toForm number: Int) {
         guard let form = Form.pressed(number, previous: nil) else { return }
-        composition.flush()
-        let reading = Reading(composition.codes, rule: settings.width, literal: composition.isLiteral)
+        composition.finish()
+        let reading = composition.reading(settings.width)
         let clauses = clauses(reading, fixed: [reading.count]) ?? [plainClause(reading)]
-        var conversion = Conversion(reading: reading, clauses: clauses.count == 1 ? clauses : [plainClause(reading)])
+        var conversion = Conversion(
+            reading: reading, lead: composition.lead, clauses: clauses.count == 1 ? clauses : [plainClause(reading)])
         apply(form, to: &conversion)
         stage = .converting(conversion)
     }
@@ -51,10 +52,7 @@ extension Session {
         case .character(let c) where conversion.showsPanel && (0x31...0x39).contains(c):
             conversion.pick(conversion.index(ofNumber: Int(c - 0x30)))
         case .character(let c):
-            commitAll(&reply)
-            composition.insert(c)
-            stage = .composing
-            suggest()
+            goOn(with: c, &reply)
             return
         case .function(let number):
             let previous = conversion.clauses[conversion.focus].form?.form
@@ -71,8 +69,15 @@ extension Session {
 
     private func apply(_ form: Form, to conversion: inout Conversion) {
         let range = conversion.clauses[conversion.focus].range
-        let text = form.text(conversion.reading, range) { composition.keys(in: range) }
-        conversion.clauses[conversion.focus].form = (form, text)
+        let candidate = form.candidate(
+            kana: {
+                let codes = Array(conversion.reading.codes[range])
+                let english = Array(conversion.reading.english[range])
+                if english.contains(true), let kana = composition.kana(in: range) { return Reading(kana, rule: settings.width) }
+                return Reading(codes, english: english, rule: settings.width)
+            },
+            keys: { composition.keys(in: range) })
+        conversion.clauses[conversion.focus].form = (form, candidate)
         conversion.showsPanel = false
     }
 
@@ -102,12 +107,28 @@ extension Session {
             else { return nil }
             end = phrase.start + phrase.length
             let range = phrase.start..<end
-            let choices = reading.codes[range].contains { $0 < 0x80 }
+            var choices = reading.codes[range].contains { $0 < 0x80 }
                 ? ChoiceList(Restyle.phrase(phrase.candidates, reading, range))
                 : ChoiceList(phrase.candidates)
+            let others = others(range, before: clauses.last?.choices.candidate(0).rightID ?? front.rightID)
+            if !others.isEmpty { choices.add(others, at: 2) }
             clauses.append(.init(start: phrase.start, length: phrase.length, choices: choices))
         }
         return end == reading.count && !clauses.isEmpty ? clauses : nil
+    }
+
+    /// What a phrase can be when its keys are read in the other language, such as demo for でも.
+    private func others(_ range: Range<Int>, before: UInt16) -> [Candidate] {
+        guard let units = composition.other(range, before: before) else { return [] }
+        let reading = Reading(units, rule: settings.width)
+        let limit = reading.hasLetters ? 1 : 3
+        guard let phrases = try? dictionary.convert(
+            reading.codes, fixed: [reading.count], front: .none, past: past, now: now(), limit: limit), phrases.count == 1
+        else { return [] }
+        if reading.codes.contains(where: { $0 < 0x80 }) {
+            return Array(Restyle.phrase(phrases[0].candidates, reading, 0..<reading.count).prefix(limit))
+        }
+        return Array(phrases[0].candidates.prefix(limit))
     }
 
     /// Everything as one phrase in hiragana or katakana, for when the engine gives nothing.

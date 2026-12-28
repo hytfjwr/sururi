@@ -53,7 +53,8 @@ test "text in ASCII is one word" {
     for text in ["10:30", "100%", "Wi-Fi", "03-1234", "5kg", "!!"] {
         let lines = convert(d, [], text, [])
         // Its numbers get no other forms either.
-        assert lines.len() == 1 && lines[0] == "$text "
+        assert lines.len() == 1 && lines[0].starts_with("$text ")
+        assert lines[0] == "$text " || text == "Wi-Fi" || text == "5kg"
     }
     // The person may cut it all the same.
     assert first(convert(d, [], "10:30", [3])) == "10:|30|"
@@ -139,4 +140,23 @@ test "nothing and too much give no phrase" {
     let out: Vec<u8> = []
     conv.convert.run(base.dic.open(d), d, [], [], conv.past.Past.new(NOW), long, [], 0, 20, mut out)
     assert out == [0, 0, 0, 0]
+}
+
+test "English words in a sentence" {
+    let d = tests.small.dic()?
+    assert first(convert(d, [], "このげんごはRustでかいて", [])) == "この|言語は|Rustで|書いて|"
+    let lines = convert(d, [], "rustで", [])
+    assert lines.len() == 1 && lines[0].starts_with("Rustで rustで ") && lines[0].contains(" RUSTで ")
+    // Another spelling of the same keys comes from the dictionary.
+    assert convert(d, [], "wifi", [])[0].starts_with("Wi-Fi wifi ")
+    // Capitals that were typed are kept.
+    assert convert(d, [], "RUST", [])[0].starts_with("RUST ")
+}
+
+test "the past of an English word is found whatever its capitals" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "rust", "錆", "rust", "錆")
+    w.end(NOW - 100, 0)
+    assert convert(d, tests.small.index(w), "Rust", [])[0].starts_with("*錆 ")
 }

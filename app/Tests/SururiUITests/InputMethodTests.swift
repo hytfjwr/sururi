@@ -51,19 +51,21 @@ import Testing
         let desk = Desk()
         desk.typing.activate()
         desk.typing.deactivate()
+        desk.method.pasteDelay = 600
         desk.method.paste("明日の会議です", desk.typing)
         await desk.settle()
         #expect(desk.field.text.isEmpty)
         desk.typing.activate()
         await desk.settle()
         #expect(desk.field.text == "明日の会議です")
-        // The fallback for apps that do not say so finds nothing left to do.
-        try await Task.sleep(for: .milliseconds(350))
-        #expect(desk.field.text == "明日の会議です")
 
+        // An app that does not say so gets it a little later, and only once.
         desk.typing.deactivate()
+        desk.method.pasteDelay = 0.02
         desk.method.paste("予定", desk.typing)
         try await wait { desk.field.text.hasSuffix("予定") }
+        desk.typing.activate()
+        await desk.settle()
         #expect(desk.field.text == "明日の会議です予定")
     }
 }

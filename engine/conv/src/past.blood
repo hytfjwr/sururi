@@ -12,6 +12,8 @@ pub const NONE: u64 = 0xFFFFFFFFFFFFFFFF
 const BEHIND: f32 = 4.0
 const FRESH: f32 = 4.0
 const FRESH_SECONDS: f32 = 86400.0
+/// How much less something costs for each doubling of its strength, on the scale of `conv.lattice`.
+pub const STEP: f32 = 346.0
 
 @derive(Copy)
 pub struct Past {

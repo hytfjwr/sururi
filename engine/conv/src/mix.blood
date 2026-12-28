@@ -1,0 +1,875 @@
+/// Tells the English words among romaji.
+///
+/// Both are typed on the same keys, so konogengoharustdekaite holds この言語は, Rust and で書いて.
+/// A lattice like that of the conversion lies over the keys. Its Japanese words follow the kana that
+/// the keys make from where a word starts, its English words follow the keys themselves, and the
+/// cheapest way through tells which is which.
+namespace conv.mix
+
+/// More keys than this are not looked at.
+pub const MAX_KEYS: u64 = 600
+
+/// Flags of a key.
+/// It stays the character it is.
+pub const STAYS: u8 = 1
+/// It stays a part of the kana that it makes.
+pub const KANA: u8 = 2
+
+/// Flags of a unit of the result.
+/// A character of an English word, or a mark that belongs to one.
+pub const ENGLISH: u8 = 1
+/// The first key of an English word.
+pub const FIRST: u8 = 2
+/// Keys in front of the cursor that are not kana yet.
+pub const WAITING: u8 = 4
+
+/// Flags of a node: what is in it.
+const WORD: u16 = 0x400
+const MARK: u16 = 0x800
+const NUMBER: u16 = 0x1000
+/// The value is a place in `Net.learned`.
+const LEARNED: u16 = 0x2000
+/// The last key is a single n that stands for ん.
+const SINGLE: u16 = 0x4000
+/// An English word of the dictionary, or one that the person has written before.
+const KNOWN: u16 = 0x8000
+
+const NN: u8 = base.kana.from_char(0x3093)
+const TSU: u8 = base.kana.from_char(0x3063)
+const NONE: u32 = conv.lattice.NONE
+const AS_TYPED: u32 = base.dic.SAME_AS_READING
+
+/// What stands between two words limits what can follow.
+/// Anything.
+const FREE: u64 = 0
+/// The word in front ends in an English letter.
+const BEHIND: u64 = 1
+/// Only an English word or a number, since a mark or a single n that is meant as ん is in front.
+const OPEN: u64 = 2
+/// Only a mark: nothing yet says that the word in front is English.
+const DOUBT: u64 = 3
+const SLOTS: u64 = 4
+
+/// Costs besides those of the words, on the scale of `conv.lattice`.
+pub struct Weights {
+    /// An English word whose keys make kana as well, and how much more that is while it is the last one.
+    ambiguous: i32
+    fresh: i32
+    /// What each key costs that such a word has less than four.
+    short: i32
+    /// An English word right behind another one.
+    joined: i32
+    /// A letter that is neither, and how much more that is when it makes kana.
+    stray: i32
+    wasted: i32
+    /// An English word that is not in the dictionary, and what its digits cost.
+    unknown: i32
+    digit: i32
+    /// A mark between two English words, one in front of an English word, and one between an English
+    /// word and a digit.
+    mark: i32
+    front: i32
+    version: i32
+    /// ん typed as a single n in front of an English word that could take it.
+    single: i32
+    /// A kana or a symbol that no word covers.
+    kana: i32
+    symbol: i32
+    /// Keys at the end that are not kana yet, and a Japanese and an English word that lack their ends.
+    rest: i32
+    partial: i32
+    unfinished: i32
+    /// An English word of capitals that goes on in lower case, a letter behind a digit, and one more
+    /// capital in a row.
+    fall: i32
+    turn: i32
+    capital: i32
+    /// What the person has written before, in either language, when it was used once just now.
+    learned: i32
+    /// How much less a usual English word costs that could be kana as well.
+    lean: i32
+}
+
+pub const WEIGHTS: Weights = Weights {
+    ambiguous: -200, fresh: 1500, short: 900, joined: 1500, stray: 3400, wasted: 5000, unknown: 3500, digit: 1500, mark: 0,
+    front: 1500, version: -1500,
+    single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
+    learned: 2000, lean: 0,
+}
+
+/// English words that cost less are in the project's own list of what people write in Japanese.
+const USUAL: i32 = 7000
+/// What is only there so that there is a way through at all.
+const NEVER: i32 = 100000
+/// How much more an English word may cost than what is there, to be offered instead.
+pub const LEANING: i32 = 4500
+
+/// What the keys from one place on make: kana codes, or nothing.
+@derive(Copy)
+struct Group {
+    codes: u64
+    /// Where the next group starts.
+    next: u16
+    count: u8
+    /// The romaji state at the cursor or the end, when the keys up to there are not kana yet.
+    state: u8
+    /// The spelling is rare, and what that costs.
+    rare: u16
+}
+
+/// The keys of a request.
+pub struct Typed {
+    keys: Vec<u8>
+    flags: Vec<u8>
+    /// Where the cursor is. No kana is made of keys on both sides of it.
+    cursor: u64
+    /// Nothing more will be typed.
+    ended: bool
+    /// Look for English words. Otherwise only the keys that stay are English.
+    find: bool
+}
+
+/// Where the kana that start with the key at `p` have to end.
+@inline
+fn Typed.limit(t: Typed, p: u64) -> u64 { if p < t.cursor { t.cursor } else { t.keys.len() } }
+
+/// Whether the keys from `p` on may wait for more: only those right in front of the cursor.
+@inline
+fn Typed.waits(t: Typed, p: u64) -> bool { !t.ended && p < t.cursor }
+
+/// Whether more may be typed behind the last key.
+@inline
+fn Typed.goes_on(t: Typed) -> bool { !t.ended && t.cursor == t.keys.len() }
+
+/// Whether the keys from `p` to `q` are where the person is typing.
+@inline
+fn Typed.is_fresh(t: Typed, p: u64, q: u64) -> bool { !t.ended && p <= t.cursor && t.cursor <= q }
+
+/// The best way so far to be in the middle of an English word that the dictionary does not have.
+@derive(Copy)
+struct Run {
+    cost: i32
+    start: u32
+    prev: u32
+    /// The last two letters.
+    a: u8
+    b: u8
+    /// The capitals in a row at its start, and whether a digit was last.
+    capitals: u8
+    digit: bool
+}
+
+const NO_RUN: Run = Run { cost: conv.lattice.FAR, start: 0, prev: NONE, a: 0, b: 0, capitals: 0, digit: false }
+
+/// Everything that is looked up.
+struct Net {
+    l: conv.lattice.Lattice
+    free: conv.lattice.Links
+    behind: conv.lattice.Links
+    open: conv.lattice.Links
+    groups: Vec<Group>
+    /// For each key, whether it shows that it is part of an English word, and whether it cannot be.
+    shows: Vec<bool>
+    kana: Vec<bool>
+    /// English words that the person has written before.
+    learned: Vec<conv.past.Old>
+}
+
+/// The cost of a spelling that people seldom use for kana, by its first keys.
+fn rarity(keys: [u8]) -> u16 {
+    let a = keys[0]
+    let b: u8 = if keys.len() > 1 { keys[1] } else { 0 }
+    match a {
+        'c' => if b == 'h' { 0 } else { 3000 },
+        'q' => 4000,
+        'l' => 2500,
+        'x' => 1500,
+        'v' => 1000,
+        'f' => if b == 'u' { 0 } else { 300 },
+        'w' => if b == 'a' || b == 'o' { 0 } else if b == 'h' { 2500 } else { 500 },
+        't' => if b == 'h' { 1000 } else if b == 'w' { 2500 } else { 0 },
+        'd' => if b == 'h' { 1000 } else if b == 'w' { 2500 } else { 0 },
+        'k' => if b == 'w' { 2500 } else { 0 },
+        'g' => if b == 'w' { 2500 } else { 0 },
+        's' => if b == 'w' { 2500 } else { 0 },
+        'y' => if b == 'e' || b == 'i' { 2000 } else { 0 },
+        _ => 0,
+    }
+}
+
+const RARE: u16 = 2000
+
+/// The least that a spelling costs which starts with keys that make no kana yet.
+fn least_rarity(keys: [u8]) -> u16 {
+    if keys.len() > 1 { return rarity(keys) }
+    let k = keys[0]
+    if k == 'q' || k == 'l' || k == 'x' || k == 'v' { rarity(keys) } else { 0 }
+}
+
+/// Reads the kana that start with the key at `p`.
+fn group(x: base.dic.Dic, d: [u8], t: Typed, p: u64) -> Group {
+    let limit = t.limit(p)
+    let state: u8 = 0
+    let nothing = Group { codes: 0, next: p.to_u16(), count: 0, state: 0, rare: 0 }
+    if in_number(t.keys, p) { return nothing }
+    for i in p..limit {
+        if t.flags[i] & STAYS != 0 {
+            // The keys in front of it are on their own.
+            limit = i
+            break
+        }
+        let s = base.romaji.step(d, x.romaji, state, t.keys[i])
+        if s.count == 0 {
+            state = s.next
+            continue
+        }
+        let first = s.codes.to_u8()
+        // These two come out before the keys that follow them.
+        if (first == NN || first == TSU) && (s.next != 0 || s.count > 1) {
+            return Group { codes: first.to_u64(), next: (p + 1).to_u16(), count: 1, state: 0, rare: 0 }
+        }
+        let codes = s.codes
+        for _ in 0..s.count {
+            if base.kana.is_alpha(codes.to_u8()) { return nothing }
+            codes >>= 8
+        }
+        return Group { codes: s.codes, next: (i + 1).to_u16(), count: s.count, state: 0, rare: rarity(t.keys.view_of()[p..i + 1]) }
+    }
+    if limit == p { return nothing }
+    if t.waits(p) && limit == t.cursor { return Group { state, rare: least_rarity(t.keys.view_of()[p..limit]), ..nothing } }
+    let s = base.romaji.flush(d, x.romaji, state)
+    if s.count == 0 || !base.kana.is_kana(s.codes.to_u8()) { return nothing }
+    Group { codes: s.codes, next: limit.to_u16(), count: s.count, state: 0, rare: 0 }
+}
+
+fn is_letter(k: u8) -> bool { base.kana.is_alpha(k) }
+
+/// Any printable character that is not a letter or a digit.
+fn is_mark(k: u8) -> bool { k > ' ' && k < 0x7F && !base.kana.is_alpha(k) && !base.kana.is_digit(k) }
+
+/// Whether a mark at `p` belongs to a number, since it stands between two digits.
+fn in_number(keys: Vec<u8>, p: u64) -> bool {
+    let k = keys[p]
+    p > 0 && p + 1 < keys.len() && (k == '.' || k == ',' || k == ':' || k == '/' || k == '-')
+        && base.kana.is_digit(keys[p - 1]) && base.kana.is_digit(keys[p + 1])
+}
+
+/// The end of the number at `p`, with the marks between its digits.
+fn number_end(keys: Vec<u8>, p: u64) -> u64 {
+    let end = p
+    while end < keys.len() && (base.kana.is_digit(keys[end]) || (end > p && in_number(keys, end))) { end += 1 }
+    end
+}
+
+/// Lays the lattice over the keys. The last node is the end.
+fn build(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, t: Typed, before: u16, w: Weights,
+) -> Net {
+    let n = t.keys.len()
+    let g = Net {
+        l: conv.lattice.Lattice {
+            nodes: Vec.with_capacity(64 + n * 48), first: [], ends: Vec.filled((n + 1) * SLOTS, NONE),
+        },
+        free: conv.lattice.Links.new(x.ids),
+        behind: conv.lattice.Links.new(x.ids),
+        open: conv.lattice.Links.new(x.ids),
+        groups: Vec.with_capacity(n),
+        shows: Vec.with_capacity(n),
+        kana: Vec.filled(n, false),
+        learned: [],
+    }
+    g.l.nodes.push(conv.lattice.Node {
+        start: 0, end: 0, lid: before, rid: before, value: 0, flags: 0, word: 0, cost: 0, prev: NONE, next_end: NONE,
+    })
+    g.l.ends[FREE] = 0
+    for p in 0..n {
+        let v = group(x, d, t, p)
+        let k = t.keys[p]
+        g.groups.push(v)
+        g.shows.push(
+            is_letter(k) && v.state == 0
+                && (v.count == 0 || v.rare >= RARE || base.spell.is_upper(k) || t.flags[p] & STAYS != 0),
+        )
+        if v.count > 0 && t.flags[p] & KANA != 0 {
+            for i in p..v.next.to_u64() { g.kana[i] = true }
+        }
+    }
+    let id = x.unknown_id
+    let sure = NO_RUN
+    let doubt = NO_RUN
+    for p in 0..n {
+        g.enter(x, d, p)
+        let k = t.keys[p]
+        let stays = t.flags[p] & STAYS != 0
+        if stays && !t.find {
+            let end = p
+            while end < n && t.flags[end] & STAYS != 0 { end += 1 }
+            g.put(g.any(d, id), p, end, BEHIND, id, id, AS_TYPED, WORD, 0)
+            continue
+        }
+        g.add_kana(x, d, t, p, w)
+        if base.kana.is_digit(k) {
+            let end = number_end(t.keys, p)
+            let cost = w.digit * (end - p).to_i32()
+            g.put(g.any(d, x.number_id), p, end, FREE, x.number_id, x.number_id, AS_TYPED, NUMBER, cost)
+        } else if is_letter(k) {
+            let cost = w.stray + if g.kana[p] { NEVER } else if g.groups[p].count > 0 { w.wasted } else { 0 }
+            g.put(g.any(d, id), p, p + 1, BEHIND, id, id, AS_TYPED, WORD, cost)
+        } else if !g.kana[p] {
+            if stays { g.put(g.any(d, id), p, p + 1, FREE, id, id, AS_TYPED, MARK, 0) }
+            g.add_mark(x, d, t, p, w)
+        }
+        if !t.find { continue }
+        if g.kana[p] {
+            sure = NO_RUN
+            doubt = NO_RUN
+            continue
+        }
+        g.add_known(x, d, main, recent, past, t, p, w)
+
+        // English words that are not in the dictionary: the cheapest one that ends behind this key.
+        let from = g.english(d, id, w.joined)
+        let begin = Run { cost: from.cost + w.unknown, start: p.to_u32(), prev: from.node, ..NO_RUN }
+        if is_letter(k) {
+            let a = grow(x, d, sure, k, w)
+            let b = grow(x, d, doubt, k, w)
+            let c = grow(x, d, begin, k, w)
+            let behind_mark = from.node != NONE && g.l.nodes[from.node.to_u64()].flags & MARK != 0
+            let unsure = if c.cost < b.cost { c } else { b }
+            sure = a
+            doubt = unsure
+            if g.shows[p] {
+                if unsure.cost < sure.cost { sure = unsure }
+                doubt = NO_RUN
+            } else if behind_mark && c.cost < sure.cost {
+                sure = c
+            }
+        } else if base.kana.is_digit(k) {
+            sure = Run { cost: add(sure.cost, w.digit), a: 0, b: 0, digit: true, ..sure }
+            doubt = Run { cost: add(doubt.cost, w.digit), a: 0, b: 0, digit: true, ..doubt }
+        } else {
+            sure = NO_RUN
+            doubt = NO_RUN
+        }
+        let last = p + 1 == n && t.goes_on()
+        if sure.prev != NONE { g.close(x, d, sure, p + 1, BEHIND, last) }
+        if doubt.prev != NONE && p + 1 < n && is_mark(t.keys[p + 1]) { g.close(x, d, doubt, p + 1, DOUBT, last) }
+    }
+    g.enter(x, d, n)
+    g.put(g.any_but_open(d, 0), n, n, FREE, 0, 0, 0, 0, 0)
+    g
+}
+
+@inline
+fn add(a: i32, b: i32) -> i32 {
+    if a >= conv.lattice.FAR { a } else { a + b }
+}
+
+/// Goes on with one more letter.
+fn grow(x: base.dic.Dic, d: [u8], r: Run, k: u8, w: Weights) -> Run {
+    if r.prev == NONE { return r }
+    let c = base.spell.letter(k)
+    let cost = r.cost
+    let capitals: u8 = 0
+    if base.spell.is_upper(k) {
+        capitals = r.capitals + if r.capitals < 9 { 1 } else { 0 }
+    } else if r.capitals > 1 {
+        cost += w.fall
+    }
+    if r.digit { cost += w.turn }
+    // Words of capitals are short for something and spelled like nothing else.
+    cost += if capitals > 1 { w.capital } else { base.spell.cost(d, x.spell, r.a.to_u64(), r.b.to_u64(), c) }
+    Run { cost, a: r.b, b: c.to_u8(), capitals, digit: false, ..r }
+}
+
+fn Net.enter(mut g: Net, x: base.dic.Dic, d: [u8], p: u64) {
+    g.free.enter(x, d, g.l, p * SLOTS + FREE)
+    g.behind.enter(x, d, g.l, p * SLOTS + BEHIND)
+    g.open.enter(x, d, g.l, p * SLOTS + OPEN)
+}
+
+/// The cheapest way to get in front of a word with left id `lid`, wherever it may stand.
+fn Net.any(mut g: Net, d: [u8], lid: u16) -> conv.lattice.Reach {
+    nearer(g.any_but_open(d, lid), g.open.reach(d, lid))
+}
+
+fn Net.any_but_open(mut g: Net, d: [u8], lid: u16) -> conv.lattice.Reach {
+    nearer(g.free.reach(d, lid), g.behind.reach(d, lid))
+}
+
+/// The same for an English word. It pays `joined` right behind another one.
+fn Net.english(mut g: Net, d: [u8], lid: u16, joined: i32) -> conv.lattice.Reach {
+    let r = g.behind.reach(d, lid)
+    let far = if r.node == NONE { r } else { conv.lattice.Reach { cost: r.cost + joined, ..r } }
+    nearer(nearer(g.free.reach(d, lid), g.open.reach(d, lid)), far)
+}
+
+@inline
+fn nearer(a: conv.lattice.Reach, b: conv.lattice.Reach) -> conv.lattice.Reach {
+    if b.cost < a.cost { b } else { a }
+}
+
+@inline
+fn Net.put(
+    mut g: Net, from: conv.lattice.Reach, start: u64, end: u64, slot: u64, lid: u16, rid: u16, value: u32, flags: u16,
+    word: i32,
+) {
+    if from.node == NONE { return }
+    let id = g.l.nodes.len().to_u32()
+    let at = end * SLOTS + slot
+    g.l.nodes.push(conv.lattice.Node {
+        start: start.to_u16(), end: end.to_u16(), lid, rid, value, flags,
+        word, cost: from.cost + word, prev: from.node, next_end: g.l.ends[at],
+    })
+    g.l.ends[at] = id
+}
+
+/// Ends an English word that is not in the dictionary. At the end of the input it may go on.
+fn Net.close(mut g: Net, x: base.dic.Dic, d: [u8], r: Run, end: u64, slot: u64, last: bool) {
+    let edge = if last || r.b == 0 || r.capitals > 1 { 0 } else { base.spell.cost(d, x.spell, r.a.to_u64(), r.b.to_u64(), base.spell.EDGE) }
+    g.put(
+        conv.lattice.Reach { cost: r.cost, node: r.prev }, r.start.to_u64(), end, slot, x.unknown_id, x.unknown_id,
+        base.dic.SAME_AS_READING, WORD, edge,
+    )
+}
+
+/// Marks that English words can begin with, as in .env, -v, /usr, @name and $HOME. Others, such as a
+/// bracket, belong to the Japanese text around the word.
+fn begins_word(k: u8) -> bool {
+    k == '.' || k == '-' || k == '/' || k == '@' || k == '#' || k == '_' || k == '~' || k == '$'
+}
+
+/// A mark that stays ASCII, with an English word or a number behind it.
+fn Net.add_mark(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weights) {
+    let id = x.unknown_id
+    let far = g.free.reach(d, id)
+    let near = nearer(g.behind.reach(d, id), g.open.reach(d, id))
+    let i = g.l.ends[p * SLOTS + DOUBT]
+    if i != NONE {
+        let v = g.l.nodes[i.to_u64()]
+        near = nearer(near, conv.lattice.Reach { cost: v.cost + x.link(d, v.rid, id), node: i })
+    }
+    let n = t.keys.len()
+    let behind_letter = p > 0 && is_letter(t.keys[p - 1])
+    let version = behind_letter && p + 1 < n && base.kana.is_digit(t.keys[p + 1])
+    if begins_word(t.keys[p]) { g.put(far, p, p + 1, OPEN, id, id, AS_TYPED, MARK, w.front) }
+    g.put(near, p, p + 1, OPEN, id, id, AS_TYPED, MARK, w.mark + if version { w.version } else { 0 })
+    // Behind an English word these are not ー and ・, whatever comes.
+    if behind_letter && (t.keys[p] == '-' || t.keys[p] == '/') {
+        g.put(near, p, p + 1, FREE, id, id, AS_TYPED, MARK, w.version)
+    }
+}
+
+/// Adds the Japanese words that start at `p`.
+fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weights) {
+    let n = t.keys.len()
+    let v = g.groups[p]
+    let id = x.unknown_id
+    // Not in front of the cursor in the middle, where the word may go on behind it.
+    let goes_on = t.goes_on()
+    if v.count == 0 {
+        // Keys that wait for more, and nothing else.
+        if v.state != 0 { g.put(g.any_but_open(d, id), p, t.cursor, FREE, id, id, AS_TYPED, 0, w.rest + v.rare.to_i32()) }
+        if t.keys[p] == 'n' && v.state != 0 { g.put(g.any_but_open(d, id), p, p + 1, OPEN, id, id, AS_TYPED, SINGLE, w.kana + w.single) }
+        return
+    }
+    let first = v.codes.to_u8()
+    // ー goes on with the kana in front of it.
+    let long = first == base.kana.LONG
+    let tail = long && g.l.ends[p * SLOTS + FREE] != NONE
+    let from = if tail { g.free.reach(d, id) } else { g.any_but_open(d, id) }
+    let cost = if base.kana.is_hiragana(first) || (long && !tail) { w.kana } else { w.symbol }
+    g.put(from, p, v.next.to_u64(), FREE, id, id, AS_TYPED, 0, cost)
+    if tail { return }
+
+    let node: u64 = 0
+    let q = p
+    let rare: i32 = 0
+    loop {
+        let v = g.groups[q]
+        if t.keys[q] == 'n' && (v.count == 0 || v.next.to_u64() > q + 1) {
+            let k = x.keys.child8(d, node, NN)
+            if k != 0 && x.keys.is_end(d, k) { g.add_words(x, d, k, p, q + 1, OPEN, rare + w.single) }
+        }
+        let low = base.dic.NO_BEST
+        if v.count == 0 {
+            if v.state == 0 || !goes_on { return }
+            rare += v.rare.to_i32()
+            low = lowest(x, d, node, v.state)
+        } else {
+            let codes = v.codes
+            for _ in 0..v.count {
+                node = x.keys.child8(d, node, codes.to_u8())
+                if node == 0 { return }
+                codes >>= 8
+            }
+            rare += v.rare.to_i32()
+            q = v.next.to_u64()
+            if x.keys.is_end(d, node) { g.add_words(x, d, node, p, q, FREE, rare) }
+            if q < n { continue }
+            if !goes_on { return }
+            low = lowest(x, d, node, 0)
+        }
+        // The word may still be on the way.
+        if low != base.dic.NO_BEST {
+            let cost = rare + w.partial + low.to_i32() * base.dic.BEST_UNIT
+            g.put(g.any_but_open(d, id), p, n, FREE, id, id, AS_TYPED, 0, cost)
+        }
+        return
+    }
+}
+
+/// The lowest cost of a longer word below a node, which goes on with what can follow a romaji state.
+fn lowest(x: base.dic.Dic, d: [u8], node: u64, state: u8) -> u8 {
+    let best = base.dic.NO_BEST
+    let kids = x.keys.kids(d, node)
+    for c in kids.first..kids.first + kids.count {
+        let low = d[x.best + c]
+        if low >= best { continue }
+        if state == 0 || base.romaji.may_start(d, x.romaji, state, d[x.keys.labels + c]) { best = low }
+    }
+    best
+}
+
+/// Words of one reading that cost this much more than the first one do not matter here.
+const GAP: i32 = 6000
+
+/// Adds the cheapest word of each kind for a reading.
+fn Net.add_words(mut g: Net, x: base.dic.Dic, d: [u8], node: u64, p: u64, q: u64, slot: u64, more: i32) {
+    let (first, end) = x.words_of(d, x.keys.key_of(d, node))
+    let flags: u16 = if slot == OPEN { SINGLE } else { 0 }
+    let seen: [u32; 16] = [0; 16]
+    let kinds: u64 = 0
+    let least: i32 = 0
+    for i in first..end {
+        let word = x.word(d, i)
+        if i == first { least = word.cost }
+        if word.cost > least + GAP { return }
+        let known = false
+        for k in 0..kinds { known = known || seen[k] == word.pair }
+        if known { continue }
+        let pair = x.pair(d, word.pair)
+        if pair.flags & base.dic.EXTRA != 0 { return }
+        if kinds == 16 { return }
+        seen[kinds] = word.pair
+        kinds += 1
+        let cost = word.cost + more
+        if p == 0 { cost += x.start_cost(d, pair.lid) }
+        g.put(g.any_but_open(d, pair.lid), p, q, slot, pair.lid, pair.rid, word.value, flags, cost)
+    }
+}
+
+/// Adds the English words that start at `p`: those of the dictionary, and those that the person has
+/// written before.
+fn Net.add_known(
+    mut g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, t: Typed, p: u64,
+    w: Weights,
+) {
+    let n = t.keys.len()
+    let node: u64 = 0
+    let in_dic = true
+    let in_main = Range { from: 0, to: ascii_count(main) }
+    let in_recent = Range { from: 0, to: ascii_count(recent) }
+    let word: Vec<u8> = []
+    // ん in front of a consonant, but no Japanese word starts with it.
+    let v = g.groups[p]
+    let shown = t.keys[p] == 'n' && v.count == 1 && v.next.to_u64() == p + 1
+    let letters: u64 = 0
+    let capitals: u64 = 0
+    let q = p
+    while q < n && (in_dic || !in_main.is_empty() || !in_recent.is_empty()) {
+        if g.kana[q] { return }
+        let k = t.keys[q]
+        let c = base.spell.fold(k)
+        if in_dic {
+            node = x.next(d, node, c)
+            in_dic = node != 0
+        }
+        in_main.narrow(main, q - p, c)
+        in_recent.narrow(recent, q - p, c)
+        word.push(c)
+        shown = shown || g.shows[q]
+        letters += if is_letter(k) { 1 } else { 0 }
+        capitals += if base.spell.is_upper(k) { 1 } else { 0 }
+        q += 1
+        if letters == 0 { continue }
+        let more: i32 = if shown { 0 } else {
+            w.ambiguous + if q - p < 4 { w.short * (4 - (q - p)).to_i32() } else { 0 }
+                + if t.is_fresh(p, q) { w.fresh } else { 0 }
+        }
+        let found = false
+        if in_dic && x.keys.is_end(d, node) {
+            let (first, _) = x.words_of(d, x.keys.key_of(d, node))
+            let v = x.word(d, first)
+            let pair = x.pair(d, v.pair)
+            if pair.flags & base.dic.EXTRA == 0 {
+                found = true
+                let odd = capitals > 0 && !is_cased(x, d, t.keys.view_of()[p..q], letters, capitals, v.value)
+                let cost = v.cost + more + if odd { w.fall } else { 0 } - if !shown && v.cost < USUAL { w.lean } else { 0 }
+                g.put(g.english(d, pair.lid, w.joined), p, q, BEHIND, pair.lid, pair.rid, v.value, WORD | KNOWN, cost)
+            }
+        }
+        if letters > 1 && (in_main.has(main, q - p) || in_recent.has(recent, q - p)) {
+            let old = strongest(main, recent, past, word)
+            if old is .Some(o) {
+                found = true
+                g.put(
+                    g.english(d, x.unknown_id, w.joined), p, q, BEHIND, x.unknown_id, x.unknown_id,
+                    g.learned.len().to_u32(), WORD | KNOWN | LEARNED, learned_cost(o, w) - if shown { 0 } else { w.lean },
+                )
+                g.learned.push(o)
+            }
+        }
+        if found && !shown { g.add_rival(x, d, main, recent, past, p, q, w) }
+    }
+    if q < n || !in_dic || letters == 0 || !t.goes_on() { return }
+    let low = d[x.best + node]
+    if low == base.dic.NO_BEST { return }
+    // Where a word is complete, it is taken for that.
+    let cost = w.unfinished + low.to_i32() * base.dic.BEST_UNIT + if shown { 0 } else { w.ambiguous + w.fresh }
+    g.put(g.english(d, x.unknown_id, w.joined), p, n, BEHIND, x.unknown_id, x.unknown_id, AS_TYPED, WORD, cost)
+}
+
+/// What the person has written in Japanese with the keys of an English word.
+fn Net.add_rival(
+    mut g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, p: u64, q: u64, w: Weights,
+) {
+    if main.is_empty() && recent.is_empty() { return }
+    let key: Vec<u8> = []
+    let at = p
+    while at < q {
+        let v = g.groups[at]
+        if v.count == 0 { return }
+        let codes = v.codes
+        for _ in 0..v.count {
+            key.push(codes.to_u8())
+            codes >>= 8
+        }
+        at = v.next.to_u64()
+    }
+    if at != q { return }
+    let id = x.unknown_id
+    if strongest(main, recent, past, key) is .Some(o) {
+        g.put(g.any_but_open(d, id), p, q, FREE, id, id, AS_TYPED, 0, learned_cost(o, w))
+    }
+}
+
+/// The entries of an index whose readings start with the same codes.
+@derive(Copy)
+struct Range {
+    from: u64
+    to: u64
+}
+
+@inline
+fn Range.is_empty(r: Range) -> bool { r.from >= r.to }
+
+@inline
+fn Range.narrow(mut r: Range, index: [u8], depth: u64, code: u8) {
+    if r.is_empty() { return }
+    let (from, to) = hist.index.narrow(index, r.from, r.to, depth, code)
+    r.from = from
+    r.to = to
+}
+
+/// Whether the reading of one of them ends after `depth` codes.
+@inline
+fn Range.has(r: Range, index: [u8], depth: u64) -> bool {
+    !r.is_empty() && hist.index.reading(index, r.from).len() == depth
+}
+
+/// How many entries of an index have a reading that starts with an ASCII character. They come first.
+fn ascii_count(index: [u8]) -> u64 {
+    if index.is_empty() { 0 } else { hist.index.lower_code(index, 0, hist.index.count(index), 0, base.kana.KANA_FIRST.to_u64() + 1) }
+}
+
+/// The strongest entry with this reading.
+fn strongest(main: [u8], recent: [u8], past: conv.past.Past, key: [u8]) -> Option<conv.past.Old> {
+    let olds: Vec<conv.past.Old> = []
+    past.exact(main, recent, key, hist.index.SEGMENT | hist.index.CONTENT | hist.index.PHRASE, mut olds)
+    let best: Option<conv.past.Old> = .None
+    let strength = conv.past.NEVER
+    for o in olds {
+        if o.strength > strength {
+            strength = o.strength
+            best = .Some(o)
+        }
+    }
+    best
+}
+
+fn learned_cost(o: conv.past.Old, w: Weights) -> i32 {
+    w.learned - (conv.past.STEP * std.f32.max(o.strength, -20.0)).to_i32()
+}
+
+/// Whether a word is typed in capitals, with one at its start, or the way it is properly written.
+fn is_cased(x: base.dic.Dic, d: [u8], keys: [u8], letters: u64, capitals: u64, value: u32) -> bool {
+    if (capitals == 1 && base.spell.is_upper(keys[0])) || capitals == letters { return true }
+    if value == AS_TYPED || value == base.dic.KATAKANA { return false }
+    let text: Vec<u8> = []
+    conv.text.push_surface(x, d, value, keys, mut text)
+    text == keys
+}
+
+/// Splits the keys into what they stand for, and appends to `out`: the romaji state of the keys in
+/// front of the cursor that are not kana yet, a zero byte, the number of units (`u16`), and for each
+/// unit the number of its keys, its flags, the number of its codes, and the codes. A unit is what the
+/// keys make together, such as きゃ. Each character of an English word is one of its own.
+///
+/// `past` knows the time. `before` is the right id of the word in front of the input, or 0.
+pub fn run(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, t: Typed, before: u16, w: Weights,
+    mut out: Vec<u8>,
+) {
+    if t.keys.is_empty() || t.keys.len() > MAX_KEYS {
+        out.push_u16_le(0)
+        out.push_u16_le(0)
+        return
+    }
+    let g = build(x, d, main, recent, past, t, before, w)
+    g.write(x, d, main, recent, t, g.l.best_path(), mut out)
+}
+
+/// Appends a way through as `run` describes it.
+fn Net.write(
+    g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], t: Typed, path: Vec<u32>, mut out: Vec<u8>,
+) {
+    let at = out.len()
+    out.push_u16_le(0)
+    out.push_u16_le(0)
+    let units: u16 = 0
+    let latin = false
+    for i in 0..path.len() {
+        let v = g.l.nodes[path[i].to_u64()]
+        let p = v.start.to_u64()
+        let end = v.end.to_u64()
+        if v.flags & (WORD | MARK) != 0 {
+            let next = i + 1 < path.len() && g.l.nodes[path[i + 1].to_u64()].flags & (WORD | MARK) != 0
+            let text = g.spelled(x, d, main, recent, t.keys.view_of()[p..end], v, !latin && !next)
+            for j in 0..text.len() {
+                let code = if t.flags[p + j] & STAYS != 0 { t.keys[p + j] } else { text[j] }
+                put_unit(1, ENGLISH | if j == 0 && v.flags & WORD != 0 { FIRST } else { 0 }, [code], mut out)
+                units += 1
+            }
+            latin = true
+            continue
+        }
+        latin = false
+        while p < end {
+            let k = t.keys[p]
+            let f = g.groups[p]
+            units += 1
+            if v.flags & NUMBER != 0 {
+                put_unit(1, 0, [k], mut out)
+                p += 1
+            } else if v.flags & SINGLE != 0 && p + 1 == end {
+                put_unit(1, 0, [NN], mut out)
+                p += 1
+            } else if f.count == 0 {
+                put_unit((t.cursor - p).to_u8(), WAITING, t.keys.view_of()[p..t.cursor], mut out)
+                out[at] = f.state
+                p = t.cursor
+            } else {
+                let codes: [u8; 8] = [0; 8]
+                let left = f.codes
+                for j in 0..f.count {
+                    codes[j.to_u64()] = left.to_u8()
+                    left >>= 8
+                }
+                put_unit((f.next.to_u64() - p).to_u8(), 0, codes[0..f.count.to_u64()], mut out)
+                p = f.next.to_u64()
+            }
+        }
+    }
+    out.put_u16_le(at + 2, units)
+}
+
+/// What the keys of a phrase in kana are when it starts with an English word that people write in
+/// Japanese, in the form of `run`. No units if there is none, or if that makes little sense.
+pub fn other(
+    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, t: Typed, before: u16, lean: i32,
+    mut out: Vec<u8>,
+) {
+    let n = t.keys.len()
+    if n > 0 && n <= MAX_KEYS {
+        let g = build(x, d, main, recent, past, t, before, Weights { short: 0, lean, ..WEIGHTS })
+        let path = g.l.best_path()
+        if g.is_phrase(x, d, path) {
+            g.write(x, d, main, recent, t, path, mut out)
+            return
+        }
+    }
+    out.push_u16_le(0)
+    out.push_u16_le(0)
+}
+
+/// Whether a way through is one phrase: a known English word, and what can stand behind it without a
+/// break.
+fn Net.is_phrase(g: Net, x: base.dic.Dic, d: [u8], path: Vec<u32>) -> bool {
+    let rid: u16 = 0
+    for i in path {
+        let v = g.l.nodes[i.to_u64()]
+        if v.start == v.end { continue }
+        if v.start == 0 {
+            if v.flags & KNOWN == 0 || v.end < 2 { return false }
+        } else if v.flags & (WORD | MARK) != 0 || v.lid == x.unknown_id || x.breaks(d, rid, v.lid) {
+            return false
+        }
+        rid = v.rid
+    }
+    true
+}
+
+/// A result put together: the reading, how many keys made each code of it (0 for what came out together
+/// with the code in front), and the romaji state of the keys that wait.
+pub struct Reading {
+    key: Vec<u8>
+    spans: Vec<u8>
+    state: u8
+}
+
+pub fn read(out: [u8]) -> Reading {
+    let r = Reading { key: [], spans: [], state: out[0] }
+    let at: u64 = 4
+    while at < out.len() {
+        let count = out[at + 2].to_u64()
+        if out[at + 1] & WAITING == 0 {
+            for i in 0..count {
+                r.key.push(out[at + 3 + i])
+                r.spans.push(if i == 0 { out[at] } else { 0 })
+            }
+        }
+        at += 3 + count
+    }
+    r
+}
+
+fn put_unit(keys: u8, flags: u8, codes: [u8], mut out: Vec<u8>) {
+    out.push(keys)
+    out.push(flags)
+    out.push(codes.len().to_u8())
+    out.push_bytes(codes)
+}
+
+/// An English word as it is shown: the way it is properly written, unless the person has typed
+/// capitals or it is part of something longer.
+fn Net.spelled(
+    g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], keys: [u8], v: conv.lattice.Node, alone: bool,
+) -> Vec<u8> {
+    let capitals = false
+    for k in keys { capitals = capitals || base.spell.is_upper(k) }
+    let out: Vec<u8> = []
+    if alone && !capitals && v.flags & WORD != 0 && v.value != AS_TYPED && v.value != base.dic.KATAKANA {
+        if v.flags & LEARNED != 0 {
+            out.push_bytes(g.learned[v.value.to_u64()].text(main, recent))
+        } else {
+            conv.text.push_surface(x, d, v.value, keys, mut out)
+        }
+        let same = out.len() == keys.len()
+        for i in 0..if same { keys.len() } else { 0 } { same = same && base.spell.fold(out[i]) == keys[i] }
+        if same { return out }
+        out.clear()
+    }
+    out.push_bytes(keys)
+    out
+}

@@ -96,7 +96,8 @@ pub fn Walk.new(main: [u8], recent: [u8]) -> Walk {
 
 /// Goes on with one code of a reading.
 @inline
-pub fn Walk.code(mut w: Walk, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], code: u8) {
+pub fn Walk.code(mut w: Walk, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], given: u8) {
+    let code = base.spell.fold(given)
     if w.node != DEAD {
         let next = x.keys.child8(d, w.node.to_u64(), code)
         w.node = if next == 0 { DEAD } else { next.to_u32() }
@@ -114,12 +115,16 @@ pub fn Walk.code(mut w: Walk, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8]
     w.depth += 1
 }
 
-/// Goes on with one key.
+/// Goes on with one key. A letter that does not become kana leads nowhere.
 @inline
 fn Walk.key(mut w: Walk, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], key: u8) {
     let s = base.romaji.step(d, x.romaji, w.state, key)
     let codes = s.codes
     for _ in 0..s.count {
+        if base.kana.is_alpha(codes.to_u8()) {
+            w = Walk { node: DEAD, main_to: w.main_from, recent_to: w.recent_from, ..w }
+            return
+        }
         w.code(x, d, main, recent, codes.to_u8())
         codes >>= 8
     }

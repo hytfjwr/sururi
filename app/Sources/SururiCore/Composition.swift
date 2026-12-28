@@ -1,231 +1,386 @@
-/// The text being typed: what has become codes, on both sides of a cursor, and the keys at the
-/// cursor that are not kana yet. It remembers which keys made which codes.
+/// The text being typed. It keeps the keys, and what the engine reads in them: kana, English words,
+/// and keys at the cursor that are not kana yet.
 struct Composition {
-    /// Keys and the codes they became. The keys are empty when they are not known.
-    struct Chunk {
-        var keys: [UInt8]
-        var codes: [UInt8]
+    /// What the keys mean besides themselves depends on this.
+    struct Context {
+        var past = Past.none
+        /// The right id of the word in front of the input.
+        var before: UInt16 = 0
+        var now: UInt32 = 0
+        /// Look for English words. Otherwise a capital makes a letter of every key from there on.
+        var findsEnglish = true
+    }
+
+    private struct Key {
+        var typed: UInt8
+        /// The letter that this key is, whatever stands around it.
+        var kept: UInt8?
+        /// The word of the letter is cut, so that typing goes on with it and not behind it.
+        var isCut = false
+        /// The key stays a part of the kana that it makes.
+        var isKana = false
+
+        var use: Split.Use { kept != nil ? .letter : isKana ? .kana : .open }
     }
 
     private let dictionary: DictionaryFile
-    private var before: [Chunk] = []
-    /// What is behind the cursor, the nearest last.
-    private var after: [Chunk] = []
-    /// The keys that are not kana yet, and the romaji state they are in.
-    private var waiting: [UInt8] = []
+    var context: Context
+    /// The text in front ends in an English word, so that another one needs a space.
+    var followsWord = false
+    private var keys: [Key] = []
+    private var units: [Split.Unit] = []
+    /// How many units are in front of the cursor. Waiting keys are right in front of it.
+    private var cursor = 0
+    /// The romaji state of the waiting keys.
     private(set) var state: UInt8 = 0
-    /// Every further key stands for itself.
-    private(set) var isLiteral = false
+    private var isLiteral = false
 
-    init(_ dictionary: DictionaryFile) { self.dictionary = dictionary }
-
-    var isEmpty: Bool { before.isEmpty && after.isEmpty && waiting.isEmpty }
-    var isAtEnd: Bool { after.isEmpty }
-
-    /// The codes without the pending keys.
-    var settledCodes: [UInt8] {
-        var out: [UInt8] = []
-        for chunk in before { out += chunk.codes }
-        for chunk in after.reversed() { out += chunk.codes }
-        return out
+    init(_ dictionary: DictionaryFile, _ context: Context = Context()) {
+        self.dictionary = dictionary
+        self.context = context
     }
 
-    /// All codes, with the pending keys as they would be if no key followed.
-    var codes: [UInt8] {
-        var out: [UInt8] = []
-        for chunk in before { out += chunk.codes }
-        out += pendingCodes
-        for chunk in after.reversed() { out += chunk.codes }
-        return out
+    var isEmpty: Bool { keys.isEmpty }
+    var isAtEnd: Bool { cursor == units.count }
+    /// Much more could not be read or converted. Waiting keys may become kana first.
+    var isFull: Bool {
+        if keys.count >= DictionaryFile.maxKeys - 10 { return true }
+        return !isWaiting && units.reduce(0) { $0 + $1.codes.count } >= DictionaryFile.maxReading - 10
     }
 
-    /// What the pending keys are when no key follows.
-    private var pendingCodes: [UInt8] {
-        if waiting.isEmpty { return [] }
-        let codes = dictionary.flush(state)
-        return codes.isEmpty ? waiting : codes
-    }
+    private var isWaiting: Bool { cursor > 0 && units[cursor - 1].isWaiting }
 
-    /// The keys that spell everything in front of the cursor, or nothing if some are not known.
-    var typed: [UInt8] {
-        var out: [UInt8] = []
-        for chunk in before {
-            if chunk.keys.isEmpty { return [] }
-            out += chunk.keys
+    /// The codes without the waiting keys.
+    var settledCodes: [UInt8] { units.flatMap { $0.isWaiting ? [] : $0.codes } }
+
+    /// The keys that spell everything, and how many of them made each of `settledCodes`, where codes
+    /// that came out together count as the first one.
+    var typed: (keys: [UInt8], spans: [UInt8]) {
+        var spans: [UInt8] = []
+        for unit in units where !unit.isWaiting {
+            for i in unit.codes.indices { spans.append(i == 0 ? UInt8(unit.keys) : 0) }
         }
-        return out + waiting
+        return (keys.map { $0.kept ?? $0.typed }, spans)
     }
 
-    /// The keys behind some of the codes. A code whose key is not known stands for itself.
-    /// Pending keys must have been flushed.
-    func keys(in range: Range<Int>) -> String {
+    /// All codes, with the waiting keys as they are when no key follows.
+    func reading(_ rule: WidthRule) -> Reading {
+        Reading(units.flatMap { $0.isWaiting ? flushed($0) : [$0] }, rule: rule)
+    }
+
+    /// The space between two English words, when the first one is in front.
+    var lead: String {
+        guard followsWord, let first = units.first, let code = first.codes.first else { return "" }
+        return first.isEnglish || Ascii.isDigit(code) ? " " : ""
+    }
+
+    /// The keys as they were typed.
+    var allKeys: [UInt8] { keys.map(\.typed) }
+
+    /// The keys behind some of the codes. Waiting keys must have been finished.
+    func keys(in range: Range<Int>) -> [UInt8] {
         var out: [UInt8] = []
-        var start = 0
-        for chunk in before + after.reversed() {
-            let end = start + chunk.codes.count
-            let shared = range.clamped(to: start..<end)
-            if shared == start..<end, !chunk.keys.isEmpty {
-                out += chunk.keys
+        var code = 0
+        var key = 0
+        for unit in units {
+            let codes = code..<code + unit.codes.count
+            let shared = range.clamped(to: codes)
+            if shared == codes {
+                out += keys[key..<key + unit.keys].map(\.typed)
             } else {
-                for i in shared {
-                    let code = chunk.codes[i - start]
-                    let spelled = dictionary.spelling(code)
-                    out += spelled.isEmpty ? Array(Kana.hiragana([code]).utf8) : spelled
-                }
+                for i in shared { out += dictionary.spelling(unit.codes[i - code]) }
             }
-            start = end
+            code = codes.upperBound
+            key += unit.keys
         }
-        return String(decoding: out, as: UTF8.self)
+        return out
     }
 
-    /// The text as it is shown, and where the cursor is in it, in UTF-16 units. Pending keys are
-    /// full width, so that the text does not jump when they become kana.
-    func display(_ rule: WidthRule, katakana: Bool) -> (text: String, cursor: Int) {
-        let reading = Reading(settledCodes, rule: rule, literal: isLiteral)
-        let split = before.reduce(0) { $0 + $1.codes.count }
-        var text = reading.text(0..<split, katakana: katakana)
-        text += Ascii.fullWidth(String(decoding: waiting, as: UTF8.self))
-        let cursor = text.utf16.count
-        text += reading.text(split..<reading.count, katakana: katakana)
-        return (text, cursor)
+    /// The text as it is shown, and where the cursor is in it, in UTF-16 units. Waiting keys are
+    /// full width where kana will be, so that the text does not jump.
+    func display(_ rule: WidthRule, katakana: Bool, waiting: WidthRule.Width = .full) -> (text: String, cursor: Int) {
+        let settled = Reading(units.filter { !$0.isWaiting }, rule: rule)
+        let split = units[..<cursor].reduce(0) { $0 + ($1.isWaiting ? 0 : $1.codes.count) }
+        var text = lead + settled.text(0..<split, katakana: katakana)
+        if isWaiting {
+            let keys = String(decoding: units[cursor - 1].codes, as: UTF8.self)
+            text += waiting == .full ? Ascii.fullWidth(keys) : keys
+        }
+        let end = text.utf16.count
+        text += settled.text(split..<settled.count, katakana: katakana)
+        return (text, end)
+    }
+
+    // MARK: The other language
+
+    /// Some of the codes as kana, with the letters that make none.
+    func kana(in range: Range<Int>) -> [Split.Unit]? { read(range, []) }
+
+    /// What the keys of a phrase are in the other language: the kana that an English word could be, or
+    /// the English word that kana could be. Nil if there is nothing like that.
+    func other(_ range: Range<Int>, before: UInt16) -> [Split.Unit]? {
+        guard context.findsEnglish else { return nil }
+        var code = 0
+        var isEnglish = false
+        for unit in units {
+            if range.contains(code), unit.isEnglish { isEnglish = true }
+            code += unit.codes.count
+        }
+        guard let units = read(range, isEnglish ? [] : [.english, .other], before: before) else { return nil }
+        return isEnglish && units.contains { $0.isEnglish } ? nil : units
+    }
+
+    private func read(_ range: Range<Int>, _ options: Split.Options, before: UInt16 = 0) -> [Split.Unit]? {
+        let keys = keys(in: range)
+        let units = try? dictionary.split(
+            keys, uses: Array(repeating: .open, count: keys.count), cursor: keys.count, options: options.union(.ended),
+            before: before, past: context.past, now: context.now
+        ).units
+        return units?.isEmpty == false ? units : nil
     }
 
     // MARK: Editing
+    //
+    // What is shown changes only by typing, and only in front of the cursor. Taking away a character
+    // leaves the others as they are, and so does moving the cursor.
 
     /// Types a printable ASCII key at the cursor.
     mutating func insert(_ key: UInt8) {
-        if waiting.isEmpty {
-            settle()
-            if Ascii.isDigit(key) { joinNumber() }
-        }
-        if Ascii.isUpper(key), !isLiteral {
+        if !isWaiting { settle() }
+        if !context.findsEnglish, Ascii.isUpper(key), !isLiteral {
             flush()
+            settle()
             isLiteral = true
         }
-        if isLiteral {
-            before.append(Chunk(keys: [key], codes: [key]))
-        } else {
-            feed(key)
-        }
+        let place = place
+        release(place)
+        keys.insert(Key(typed: key, kept: isLiteral ? key : nil), at: place)
+        read(cursor: place + 1)
     }
 
-    /// Makes codes of the pending keys.
-    mutating func flush() {
-        if waiting.isEmpty { return }
-        before.append(Chunk(keys: waiting, codes: pendingCodes))
-        waiting = []
-        state = 0
-    }
+    /// Nothing more will be typed: reads everything once more.
+    mutating func finish() { read(cursor: place, options: .ended) }
 
     mutating func backspace() {
-        if !waiting.isEmpty {
-            let rest = waiting.dropLast()
-            waiting = []
-            state = 0
-            for key in rest { feed(key) }
-        } else if var chunk = before.popLast() {
-            chunk.codes.removeLast()
-            if !chunk.codes.isEmpty { before.append(spelled(chunk.codes)) }
+        guard cursor > 0 else { return }
+        keepWords()
+        let unit = units[cursor - 1]
+        if unit.isWaiting { return takeWaiting() }
+        if unit.isEnglish { cutWord(cursor - 1) }
+        replace(cursor - 1, with: unit.codes.dropLast())
+        settle()
+    }
+
+    /// Takes away the last of the waiting keys.
+    private mutating func takeWaiting() {
+        keys.remove(at: place - 1)
+        units[cursor - 1].keys -= 1
+        units[cursor - 1].codes.removeLast()
+        state = units[cursor - 1].codes.reduce(0) { dictionary.step($0, $1).state }
+        if units[cursor - 1].codes.isEmpty {
+            units.remove(at: cursor - 1)
+            cursor -= 1
         }
-        if waiting.isEmpty { settle() }
+        if keys.isEmpty { restart() }
     }
 
     mutating func delete() {
         flush()
-        if var chunk = after.popLast() {
-            chunk.codes.removeFirst()
-            if !chunk.codes.isEmpty { after.append(spelled(chunk.codes)) }
-        }
+        guard cursor < units.count else { return }
+        keepWords()
+        let unit = units[cursor]
+        if unit.isEnglish { cutWord(cursor) }
+        let before = cursor
+        replace(cursor, with: unit.codes.dropFirst())
+        cursor = before
         settle()
     }
 
     mutating func moveLeft() {
-        flush()
-        guard let chunk = before.popLast() else { return }
-        if chunk.codes.count == 1 {
-            after.append(chunk)
-        } else {
-            before.append(spelled(chunk.codes.dropLast()))
-            after.append(spelled(chunk.codes.suffix(1)))
-        }
+        stand()
+        guard cursor > 0 else { return }
+        divide(cursor - 1, units[cursor - 1].codes.count - 1)
+        cursor -= 1
     }
 
     mutating func moveRight() {
-        flush()
-        guard let chunk = after.popLast() else { return }
-        if chunk.codes.count == 1 {
-            before.append(chunk)
-        } else {
-            before.append(spelled(chunk.codes.prefix(1)))
-            after.append(spelled(chunk.codes.dropFirst()))
-        }
+        stand()
+        guard cursor < units.count else { return }
+        divide(cursor, 1)
+        cursor += 1
     }
 
     mutating func moveToStart() {
-        flush()
-        after += before.reversed()
-        before = []
+        stand()
+        cursor = 0
     }
 
     mutating func moveToEnd() {
-        flush()
-        before += after.reversed()
-        after = []
+        stand()
+        cursor = units.count
     }
 
-    // MARK: Chunks
+    // MARK: Keys and units
 
-    /// Sends a key through the romaji table. The keys that are not pending afterwards made the
-    /// codes that came out.
-    private mutating func feed(_ key: UInt8) {
-        let step = dictionary.step(state, key)
-        state = step.state
-        waiting.append(key)
-        if step.codes.isEmpty { return }
-        let used = max(0, waiting.count - dictionary.pending(state).count)
-        before.append(Chunk(keys: Array(waiting.prefix(used)), codes: step.codes))
-        waiting.removeFirst(used)
-    }
+    /// How many keys are in front of the cursor.
+    private var place: Int { units[..<cursor].reduce(0) { $0 + $1.keys } }
 
-    /// A chunk for codes whose keys have to be made up.
-    private func spelled(_ codes: some Sequence<UInt8>) -> Chunk {
-        let codes = Array(codes)
-        var keys: [UInt8] = []
-        for code in codes {
-            let spelling = dictionary.spelling(code)
-            if spelling.isEmpty { return Chunk(keys: [], codes: codes) }
-            keys += spelling
+    /// Asks the engine what the keys are.
+    private mutating func read(cursor place: Int, options: Split.Options = []) {
+        let split = try? dictionary.split(
+            keys.map { $0.kept ?? $0.typed }, uses: keys.map(\.use), cursor: place,
+            options: context.findsEnglish ? options.union(.english) : options, before: context.before, past: context.past,
+            now: context.now)
+        if let split, split.units.reduce(0, { $0 + $1.keys }) == keys.count {
+            units = split.units
+            state = split.state
+        } else {
+            units = keys.map { Split.Unit(keys: 1, codes: [$0.kept ?? $0.typed], isEnglish: true) }
+            state = 0
         }
-        return Chunk(keys: keys, codes: codes)
+        var end = 0
+        cursor = 0
+        while end < place {
+            end += units[cursor].keys
+            cursor += 1
+        }
     }
 
-    /// Rewrites the keys in front of the cursor if they only made their codes thanks to what
-    /// followed them, like the n of nka.
+    /// The last key is gone.
+    private mutating func restart() {
+        let followsWord = followsWord
+        self = Composition(dictionary, context)
+        self.followsWord = followsWord
+    }
+
+    /// What waiting keys are when no key follows: ん, or the letters.
+    private func flushed(_ unit: Split.Unit) -> [Split.Unit] {
+        let codes = dictionary.flush(state)
+        if !codes.isEmpty { return [Split.Unit(keys: unit.keys, codes: codes)] }
+        return unit.codes.map { Split.Unit(keys: 1, codes: [$0], isEnglish: true) }
+    }
+
+    /// Makes codes of the waiting keys.
+    private mutating func flush() {
+        guard isWaiting else { return }
+        let place = place
+        let made = flushed(units[cursor - 1])
+        if made.count == 1 && !made[0].isEnglish {
+            units[cursor - 1] = made[0]
+        } else {
+            for (i, unit) in made.enumerated() {
+                keys[place - made.count + i].kept = unit.codes[0]
+                keys[place - made.count + i].isCut = true
+            }
+            units.replaceSubrange(cursor - 1..<cursor, with: made)
+            // The kana in front has lost what made it, like the っ of tt.
+            cursor -= 1
+            settle()
+            cursor += made.count
+        }
+        state = 0
+    }
+
+    /// Everything that is shown stays what it is.
+    private mutating func stand() {
+        flush()
+        keepWords()
+        var key = 0
+        for unit in units {
+            // The point of a number is no 。 without its digits.
+            if Ascii.isMark(unit.codes[0]) { keys[key].kept = unit.codes[0] }
+            for i in key..<key + unit.keys where keys[i].kept == nil { keys[i].isKana = true }
+            key += unit.keys
+        }
+    }
+
+    /// The English words that are shown stay what they are.
+    private mutating func keepWords() {
+        var key = 0
+        for unit in units {
+            if unit.isEnglish { keys[key].kept = unit.codes[0] }
+            key += unit.keys
+        }
+    }
+
+    /// The letters around one are what is left of a word.
+    private mutating func cutWord(_ index: Int) {
+        var from = index
+        while from > 0, !units[from].isFirst, units[from - 1].isEnglish { from -= 1 }
+        var end = index + 1
+        while end < units.count, units[end].isEnglish, !units[end].isFirst { end += 1 }
+        let first = units[..<from].reduce(0) { $0 + $1.keys }
+        for i in first..<first + end - from { keys[i].isCut = true }
+    }
+
+    /// A key is typed at `place`. The word in front of it is read anew if the key goes into it, if it had
+    /// been cut, or if the key might make kana with its last letters. The kana in front may turn out to
+    /// be a part of the word that is typed.
+    private mutating func release(_ place: Int) {
+        if isLiteral { return }
+        var from = place
+        while from > 0, keys[from - 1].kept != nil { from -= 1 }
+        if from < place {
+            let state = keys[from..<place].reduce(0) { dictionary.step($0, $1.typed).state }
+            let isInside = place < keys.count && keys[place].kept != nil
+            guard isInside || keys[place - 1].isCut || state != 0 else { return }
+            for i in from..<place {
+                keys[i].kept = nil
+                keys[i].isCut = false
+            }
+        }
+        while from > 0, keys[from - 1].kept == nil {
+            from -= 1
+            keys[from].isKana = false
+        }
+    }
+
+    /// Puts codes with their usual keys in the place of a unit. The cursor stays behind them if it
+    /// was behind the unit.
+    private mutating func replace(_ index: Int, with codes: some Collection<UInt8>) {
+        let first = units[..<index].reduce(0) { $0 + $1.keys }
+        let old = units[index]
+        let isKana = keys[first].isKana
+        if codes.isEmpty {
+            keys.removeSubrange(first..<first + old.keys)
+            units.remove(at: index)
+            if cursor > index { cursor -= 1 }
+            if old.isFirst && index < units.count && units[index].isEnglish { units[index].isFirst = true }
+            if keys.isEmpty { restart() }
+            return
+        }
+        let spelled = codes.flatMap { dictionary.spelling($0) }
+        keys.replaceSubrange(first..<first + old.keys, with: spelled.map { Key(typed: $0, isKana: isKana) })
+        units[index] = Split.Unit(keys: spelled.count, codes: Array(codes))
+    }
+
+    /// Makes two units of one, with `count` codes in the first.
+    private mutating func divide(_ index: Int, _ count: Int) {
+        let codes = units[index].codes
+        guard codes.count > 1 else { return }
+        let first = units[..<index].reduce(0) { $0 + $1.keys }
+        let parts = [codes[..<count], codes[count...]].map { part in
+            Split.Unit(keys: part.reduce(0) { $0 + dictionary.spelling($1).count }, codes: Array(part))
+        }
+        let spelled = codes.flatMap { dictionary.spelling($0) }
+        keys.replaceSubrange(first..<first + units[index].keys, with: spelled.map { Key(typed: $0, isKana: true) })
+        units.replaceSubrange(index...index, with: parts)
+        if cursor > index { cursor += 1 }
+    }
+
+    /// Rewrites the keys in front of the cursor if they only made their codes thanks to what followed
+    /// them, like the n of nka.
     private mutating func settle() {
-        guard let chunk = before.last else { return }
+        guard cursor > 0, !units[cursor - 1].isEnglish, !units[cursor - 1].isWaiting else { return }
+        let unit = units[cursor - 1]
+        let place = place
         var state: UInt8 = 0
         var codes: [UInt8] = []
-        for key in chunk.keys {
-            let step = dictionary.step(state, key)
+        for key in keys[place - unit.keys..<place] {
+            let step = dictionary.step(state, key.typed)
             state = step.state
             codes += step.codes
         }
-        if state != 0 || codes != chunk.codes { before[before.count - 1] = spelled(chunk.codes) }
-    }
-
-    /// The - , . between two digits are meant as they are, not as ー 、 。.
-    private mutating func joinNumber() {
-        let count = before.count
-        guard count >= 2, let previous = before[count - 2].codes.last, Ascii.isDigit(previous) else { return }
-        let chunk = before[count - 1]
-        guard chunk.keys.count == 1, chunk.codes.count == 1 else { return }
-        let symbol: Unicode.Scalar
-        switch chunk.keys[0] {
-        case UInt8(ascii: "-"): symbol = "ー"
-        case UInt8(ascii: ","): symbol = "、"
-        case UInt8(ascii: "."): symbol = "。"
-        default: return
-        }
-        if chunk.codes[0] == Kana.code(symbol) { before[count - 1].codes = chunk.keys }
+        if state != 0 { replace(cursor - 1, with: unit.codes) }
     }
 }

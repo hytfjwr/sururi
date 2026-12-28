@@ -9,13 +9,14 @@
 ///  8  u16  right id of the word in front of the input, 0 when unknown
 /// 10  u8   romaji state of the keys that are not kana yet (suggestions)
 /// 11  u8   length of the reading
-/// 12  u8   length of the typed keys (suggestions), 0 when unknown
+/// 12  u8   number of typed keys (suggestions), 0 when unknown
 /// 13  u8   number of phrases whose length the person has set (conversion)
 /// 14  u8   length of the reading of the phrase in front of the input
 /// 15  u8   zero
 /// 16  u16  length of its text
-/// 18  ..   the reading, the typed keys, the lengths of the set phrases, and the reading and the
-///          text of the phrase in front
+/// 18  ..   the reading, the typed keys and, if there are any, how many of them made each code of
+///          the reading (0 for what came out together with the code in front), the lengths of the
+///          set phrases, and the reading and the text of the phrase in front
 /// ```
 namespace api.convert
 
@@ -32,6 +33,7 @@ struct Request {
     before: u16
     state: u8
     typed: u64
+    spans: u64
     fixed: u64
     front: u64
     front_text: u64
@@ -41,22 +43,26 @@ struct Request {
 fn read(x: base.dic.Dic, d: [u8], r: [u8]) -> Option<Request> {
     if r.len() < HEADER { return .None }
     let typed = HEADER + r[11].to_u64()
-    let fixed = typed + r[12].to_u64()
+    let spans = typed + r[12].to_u64()
+    let fixed = spans + if r[12] == 0 { 0 } else { r[11].to_u64() }
     let front = fixed + r[13].to_u64()
     let front_text = front + r[14].to_u64()
     if front_text + std.bytes.load_u16_le(r, 16).to_u64() != r.len() { return .None }
     let q = Request {
         now: std.bytes.load_u32_le(r, 0), limit: std.bytes.load_u32_le(r, 4).to_u64(),
-        before: std.bytes.load_u16_le(r, 8), state: r[10], typed, fixed, front, front_text,
+        before: std.bytes.load_u16_le(r, 8), state: r[10], typed, spans, fixed, front, front_text,
     }
     if q.before.to_u64() >= x.ids || q.state.to_u64() >= base.romaji.states(d, x.romaji) { return .None }
     for i in HEADER..typed {
         if base.kana.to_char(r[i]) == 0 { return .None }
     }
-    for i in typed..fixed {
+    for i in typed..spans {
         if !is_key(r[i]) { return .None }
     }
     let sum: u64 = 0
+    for i in spans..fixed { sum += r[i].to_u64() }
+    if sum > r[12].to_u64() { return .None }
+    sum = 0
     for i in fixed..front {
         if r[i] == 0 { return .None }
         sum += r[i].to_u64()
@@ -95,8 +101,54 @@ pub fn predict(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Ve
     let out: Vec<u8> = Vec.with_capacity(4096)
     pred.predict.run(
         x, dict, main, recent, past(q, main, recent, request), request[HEADER..q.typed], q.state,
-        request[q.typed..q.fixed], q.before, q.limit, mut out,
+        request[q.typed..q.spans], request[q.spans..q.fixed], q.before, q.limit, mut out,
     )
+    .Some(out)
+}
+
+/// Where the keys and their flags are in a request to `split`.
+const KEYS: u64 = 12
+/// Flags of such a request: nothing more will be typed, look for English words, and read a phrase in
+/// kana as English.
+const ENDED: u8 = 1
+const FIND: u8 = 2
+const OTHER: u8 = 4
+
+/// Splits typed keys into kana and English words; see `conv.mix.run`. Nothing if the request is
+/// malformed. It holds:
+/// ```
+///  0  u32  now, seconds since 1970 UTC
+///  4  u16  right id of the word in front of the input, 0 when unknown
+///  6  u16  number of keys
+///  8  u16  how many of them are in front of the cursor
+/// 10  u8   flags: 1 nothing more will be typed, 2 look for English words, 4 the keys are those of a
+///          phrase in kana, and wanted is what they are in English; see `conv.mix.other`
+/// 11  u8   zero
+/// 12  ..   the keys, and for each of them 1 if it stays the character it is, 2 if it stays a part of
+///          the kana that it makes, or 0
+/// ```
+pub fn split(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
+    let x = base.dic.open(dict)
+    if request.len() < KEYS { return .None }
+    let before = std.bytes.load_u16_le(request, 4)
+    let count = std.bytes.load_u16_le(request, 6).to_u64()
+    let cursor = std.bytes.load_u16_le(request, 8).to_u64()
+    if request.len() != KEYS + count * 2 || cursor > count || count > conv.mix.MAX_KEYS || before.to_u64() >= x.ids { return .None }
+    for i in KEYS..KEYS + count {
+        if request[i] == ' ' || !is_key(request[i]) { return .None }
+    }
+    let flags = request[10]
+    let past = conv.past.Past.new(std.bytes.load_u32_le(request, 0))
+    let t = conv.mix.Typed {
+        keys: request[KEYS..KEYS + count].to_vec(), flags: request[KEYS + count..].to_vec(), cursor,
+        ended: flags & ENDED != 0, find: flags & FIND != 0,
+    }
+    let out: Vec<u8> = Vec.with_capacity(4 + count * 5)
+    if flags & OTHER != 0 {
+        conv.mix.other(x, dict, main, recent, past, t, before, conv.mix.LEANING, mut out)
+    } else {
+        conv.mix.run(x, dict, main, recent, past, t, before, conv.mix.WEIGHTS, mut out)
+    }
     .Some(out)
 }
 
@@ -140,6 +192,12 @@ pub fn sururi_convert(dict: [u8], main: [u8], recent: [u8], request: [u8], mut o
 @export("sururi_predict")
 pub fn sururi_predict(dict: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
     api.history.give_some(predict(dict, main, recent, request), mut out)
+}
+
+/// Splits typed keys into kana and English words.
+@export("sururi_split")
+pub fn sururi_split(dict: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
+    api.history.give_some(split(dict, main, recent, request), mut out)
 }
 
 /// What a key does: the next state in the lowest byte, then the number of codes and up to 6 codes.

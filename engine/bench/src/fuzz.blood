@@ -20,7 +20,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
         if show { std.sys.Stdio.write_out("${tools.source.owned(keys)}\n")? }
         let t = bench.guess.type_keys(x, d, keys)
         let out: Vec<u8> = []
-        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, rng.below(x.ids).to_u16(), 9, mut out)
+        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, t.spans, rng.below(x.ids).to_u16(), 9, mut out)
         out.clear()
         let fixed: Vec<u8> = []
         let left = t.key.len()

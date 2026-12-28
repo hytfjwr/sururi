@@ -35,15 +35,37 @@ let dictionary = try! DictionaryFile(
 
     @Test func suggestions() throws {
         let typed = Array("arigatpu".utf8)
-        var state: UInt8 = 0
-        var reading: [UInt8] = []
-        for key in typed {
-            let s = dictionary.step(state, key)
-            state = s.state
-            reading += s.codes
-        }
-        let list = try dictionary.predict(reading, state: state, typed: typed, now: now)
+        let split = try split("arigatpu", [.english])
+        let reading = split.units.flatMap(\.codes)
+        let spans = split.units.flatMap { unit in unit.codes.indices.map { UInt8($0 == 0 ? unit.keys : 0) } }
+        let list = try dictionary.predict(reading, state: split.state, typed: typed, spans: spans, now: now)
         #expect(list.contains { $0.string == "ありがとう" && $0.isCorrection })
+    }
+
+    func split(_ keys: String, _ options: Split.Options, cursor: Int? = nil) throws -> Split {
+        let keys = Array(keys.utf8)
+        return try dictionary.split(
+            keys, uses: keys.map { _ in .open }, cursor: cursor ?? keys.count, options: options, now: now)
+    }
+
+    /// The units with English words in brackets.
+    func show(_ split: Split) -> String {
+        split.units.map { ($0.isFirst ? "[" : "") + Kana.hiragana($0.codes) + ($0.isWaiting ? "~" : "") }.joined()
+    }
+
+    @Test func englishWords() throws {
+        #expect(show(try split("konogengoharustdekaite", [.english])) == "このげんごは[Rustでかいて")
+        #expect(show(try split("rustk", [.english])) == "[Rustk~")
+        #expect(show(try split("rustk", [.english, .ended])) == "[rust[k")
+        #expect(show(try split("kyo", [.english], cursor: 2)) == "ky~お")
+        #expect(show(try split("demo", [.english])) == "でも")
+        #expect(show(try split("demo", [.english, .ended, .other])) == "[demo")
+        #expect(try split("kyouha", [.english, .ended, .other]).units.isEmpty)
+        #expect(try split("", [.english]).units.isEmpty)
+        #expect(throws: EngineError.malformed) { try split("a b", [.english]) }
+        let long = String(repeating: "ka", count: DictionaryFile.maxKeys / 2)
+        #expect(try split(long, [.english]).units.count == DictionaryFile.maxKeys / 2)
+        #expect(throws: EngineError.malformed) { try split(long + "a", [.english]) }
     }
 
     @Test func pastComesFirst() throws {

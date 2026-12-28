@@ -13,7 +13,7 @@ fn Rng.below(mut r: Rng, n: u64) -> u64 {
     (r.state >> 33) % n
 }
 
-fn request(key: [u8], state: u8, typed: [u8], fixed: [u8], limit: u32) -> Vec<u8> {
+fn request(key: [u8], state: u8, typed: [u8], spans: [u8], fixed: [u8], limit: u32) -> Vec<u8> {
     let r: Vec<u8> = []
     r.push_u32_le(NOW)
     r.push_u32_le(limit)
@@ -27,6 +27,7 @@ fn request(key: [u8], state: u8, typed: [u8], fixed: [u8], limit: u32) -> Vec<u8
     r.push_u16_le(0)
     r.push_bytes(key)
     r.push_bytes(typed)
+    r.push_bytes(spans)
     r.push_bytes(fixed)
     r
 }
@@ -47,7 +48,7 @@ fn storable(out: [u8], from: u64, count: u32) -> bool {
 
 test "a request is converted" {
     let d = tests.small.dic()?
-    let out = api.convert.convert(d, [], [], request(tests.small.codes("きょうは"), 0, [], [], 20)) ?? []
+    let out = api.convert.convert(d, [], [], request(tests.small.codes("きょうは"), 0, [], [], [], 20)) ?? []
     let lines = tests.small.conversion(out)
     assert lines.len() == 1 && lines[0].starts_with("今日は ")
 }
@@ -75,17 +76,20 @@ test "malformed requests are refused" {
     let bad: Vec<Vec<u8>> = [[], [0, 0, 0]]
     // One byte short, one too many, a code that is no character, a key that cannot be typed,
     // phrases of no length and longer than the reading, and an unknown state and id.
-    let r = request(key, 0, [], [], 20)
+    let r = request(key, 0, [], [], [], 20)
     bad.push(r.view_of()[0..r.len() - 1].to_vec())
     let long = r.clone()
     long.push(0x82)
     bad.push(long)
-    bad.push(request([0x82, 0, 0x82], 0, [], [], 20))
-    bad.push(request([0xF0], 0, [], [], 20))
-    bad.push(request(key, 0, [7], [], 20))
-    bad.push(request(key, 0, [], [0], 20))
-    bad.push(request(key, 0, [], [2, 2], 20))
-    bad.push(request(key, 200, [], [], 20))
+    bad.push(request([0x82, 0, 0x82], 0, [], [], [], 20))
+    bad.push(request([0xF0], 0, [], [], [], 20))
+    bad.push(request(key, 0, [7], [1, 0, 0], [], 20))
+    // More keys behind the codes than there are, and no word for one of them.
+    bad.push(request(key, 0, b"kyou", [3, 0, 2], [], 20))
+    bad.push(request(key, 0, b"kyou", [3, 0], [], 20))
+    bad.push(request(key, 0, [], [], [0], 20))
+    bad.push(request(key, 0, [], [], [2, 2], 20))
+    bad.push(request(key, 200, [], [], [], 20))
     let id = r.clone()
     id[8] = 200
     bad.push(id)
@@ -122,7 +126,8 @@ test "whatever is typed, every candidate can be stored" (seed: u64) {
         for _ in 0..1 + rng.below(16) {
             keys.push(if rng.below(12) == 0 { (0x20 + rng.below(95)).to_u8() } else { b"aiueokstnhmrgd-"[rng.below(15)] })
         }
-        let (key, state) = tests.small.typed(x, d, tools.source.owned(keys))
+        let t = tests.small.typed(x, d, tools.source.owned(keys))
+        let key = t.key
         let past = tests.small.index(w)
         let fixed: Vec<u8> = []
         let left = key.len()
@@ -131,9 +136,9 @@ test "whatever is typed, every candidate can be stored" (seed: u64) {
             fixed.push(n.to_u8())
             left -= n
         }
-        let guesses = api.convert.predict(d, [], past, request(key, state, keys, [], 9)) ?? []
+        let guesses = api.convert.predict(d, [], past, request(key, t.state, keys, t.spans, [], 9)) ?? []
         assert storable(guesses, 4, std.bytes.load_u32_le(guesses, 0))
-        let out = api.convert.convert(d, past, [], request(key, 0, [], fixed, 200)) ?? []
+        let out = api.convert.convert(d, past, [], request(key, 0, [], [], fixed, 200)) ?? []
         let at: u64 = 4
         let covered: u64 = 0
         for _ in 0..std.bytes.load_u32_le(out, 0) {

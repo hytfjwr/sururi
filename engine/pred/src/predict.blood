@@ -14,10 +14,8 @@ const MIN_CODES: u64 = 2
 /// A word that costs this much more than the best one is not worth a line.
 const WORD_GAP: i32 = 4000
 
-/// What a phrase from the past costs that was used once just now, and how much less for each
-/// doubling of its strength.
+/// What a phrase from the past costs that was used once just now.
 const OLD_COST: i32 = 4500
-const OLD_STEP: f32 = 346.0
 /// Costs of a correction: codes missing at the end, once and for each of them, and how much more
 /// than the input as it is a corrected word may cost.
 const UNFINISHED: i32 = 1000
@@ -178,12 +176,13 @@ fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]
 
 /// Appends up to `limit` suggestions to `out`: their number as `u32`, then each as in `conv.wire`.
 ///
-/// `key` is what has become kana, `state` the romaji state of the keys behind it, and `typed` all
-/// the keys, or nothing if they are not known. `p` knows the phrase in front of the input, and
-/// `before` is the right id of its last word.
+/// `key` is what has become kana and English words, and `state` the romaji state of the keys behind
+/// it. `typed` holds all the keys, or nothing if they are not known, and `spans` how many of them made
+/// each code, where codes that came out together count as the first one. `p` knows the phrase in front
+/// of the input, and `before` is the right id of its last word.
 pub fn run(
     x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past,
-    key: [u8], state: u8, typed: [u8], before: u16, limit: u64, mut out: Vec<u8>,
+    key: [u8], state: u8, typed: [u8], spans: [u8], before: u16, limit: u64, mut out: Vec<u8>,
 ) {
     let at = out.len()
     out.push_u32_le(0)
@@ -274,15 +273,27 @@ pub fn run(
     }
 
     sheet.as_typed_first()
-    let fixed = correct(x, d, main, recent, p, v, starts, key, whole, typed, cheapest + SLACK, mut sheet)
+    let fixed = correct(x, d, main, recent, p, v, starts, whole, typed, places(spans, typed), cheapest + SLACK, mut sheet)
     // With a letter stuck behind a kana, as in ありがtぷ, the input makes no sense as it is.
-    let skip = if fixed > 0 && has_stray_letter(key) { sheet.lines.len() - fixed } else { 0 }
+    let skip = if fixed > 0 && has_stray_letters(x, d, main, recent, p, key) { sheet.lines.len() - fixed } else { 0 }
     write(sheet, skip, fixed, limit, at, mut out)
 }
 
-fn has_stray_letter(key: [u8]) -> bool {
-    for i in 1..key.len() {
-        if key[i] >= 'a' && key[i] <= 'z' && base.kana.is_kana(key[i - 1]) { return true }
+/// Whether there are small letters behind a kana that are no word.
+fn has_stray_letters(x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8]) -> bool {
+    let i: u64 = 1
+    while i < key.len() {
+        let from = i
+        while i < key.len() && key[i] >= 'a' && key[i] <= 'z' { i += 1 }
+        if i > from && base.kana.is_kana(key[from - 1]) {
+            let word = key[from..i]
+            let node = x.node_for(d, word)
+            let known = node != base.dic.NO_NODE && x.keys.is_end(d, node.to_u64())
+            let olds: Vec<conv.past.Old> = []
+            if !known { p.exact(main, recent, word, 0xFF, mut olds) }
+            if !known && olds.is_empty() { return true }
+        }
+        i += 1
     }
     false
 }
@@ -327,9 +338,8 @@ fn sort(mut list: Vec<Rated>) {
 /// Adds the best corrections that cost less than `most`, and returns how many there are.
 fn correct(
     x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, v: Input, starts: Vec<Start>,
-    key: [u8], whole: [u8], typed: [u8], most: i32, mut sheet: Sheet,
+    whole: [u8], typed: [u8], places: [u8], most: i32, mut sheet: Sheet,
 ) -> u64 {
-    let places = key_places(x, d, key, typed)
     if places.is_empty() { return 0 }
     let guesses: Vec<pred.typo.Guess> = []
     let seeds: Vec<pred.complete.Seed> = []
@@ -358,7 +368,7 @@ fn correct(
             for k in before..olds.len() {
                 let more = olds[k].entry(main, recent).reading_len - guess.walk.depth.to_u64()
                 let missing = if more == 0 { 0 } else { UNFINISHED + PER_CODE * more.to_i32() }
-                let cost = s.cost + guess.cost + OLD_COST - (OLD_STEP * olds[k].strength).to_i32() + missing
+                let cost = s.cost + guess.cost + OLD_COST - (conv.past.STEP * olds[k].strength).to_i32() + missing
                 rated.push(Rated { cost, start: i.to_u32(), guess: g.to_u32(), word: false, id: k.to_u32() })
             }
         }
@@ -393,23 +403,16 @@ fn correct(
 
 const NOWHERE: u8 = 255
 
-/// For each code of `key`, which key in `typed` it starts with, or `NOWHERE` if it starts in the
-/// middle of one. Empty if the keys do not spell `key`.
-fn key_places(x: base.dic.Dic, d: [u8], key: [u8], typed: [u8]) -> Vec<u8> {
-    let out: Vec<u8> = Vec.filled(key.len() + 1, NOWHERE)
-    if typed.is_empty() || typed.len() >= 255 { return [] }
-    let n: u64 = 0
-    let state: u8 = 0
-    for i in 0..typed.len() {
-        if state == 0 { out[n] = i.to_u8() }
-        let s = base.romaji.step(d, x.romaji, state, typed[i])
-        let codes = s.codes
-        for _ in 0..s.count {
-            if n >= key.len() || key[n] != codes.to_u8() { return [] }
-            n += 1
-            codes >>= 8
-        }
-        state = s.next
+/// For each code, which key in `typed` it starts with, or `NOWHERE` if it is not the first that came
+/// out of its keys. Empty if the keys are not known.
+fn places(spans: [u8], typed: [u8]) -> Vec<u8> {
+    if typed.is_empty() || typed.len() >= NOWHERE.to_u64() { return [] }
+    let out: Vec<u8> = Vec.with_capacity(spans.len() + 1)
+    let at: u8 = 0
+    for keys in spans {
+        out.push(if keys == 0 { NOWHERE } else { at })
+        at += keys
     }
-    if n == key.len() { out } else { [] }
+    out.push(at)
+    out
 }

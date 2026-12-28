@@ -37,13 +37,17 @@ enum Restyle {
         return table
     }
 
-    /// Suggestions, each in the widths of its own reading.
-    static func suggestions(_ candidates: Candidates, rule: WidthRule, literal: Bool) -> [Candidate] {
+    /// Suggestions for an input, each in the widths of its own reading.
+    static func suggestions(_ candidates: Candidates, for input: Reading, rule: WidthRule) -> [Candidate] {
         candidates.map { candidate in
-            let reading = Reading(candidate.reading, rule: rule, literal: literal)
+            let reading = Reading(candidate.reading, after: input, rule: rule)
             return map(candidate, widths(reading, 0..<reading.count))
         }
     }
+
+    private static let printable: ClosedRange<UInt8> = 0x20...0x7E
+    private static let toHalf = Dictionary(uniqueKeysWithValues: printable.map { (Ascii.fullWidth($0), Unicode.Scalar($0)) })
+    private static let toFull = Dictionary(uniqueKeysWithValues: printable.map { (Unicode.Scalar($0), Ascii.fullWidth($0)) })
 
     /// The candidates of a phrase that has ASCII in its reading: in the widths of the reading,
     /// without the duplicates this makes, and with the first one in half and in full width.
@@ -62,19 +66,14 @@ enum Restyle {
         }
         guard let first = list.first else { return list }
 
-        var half: [Unicode.Scalar: Unicode.Scalar] = [:]
-        var full: [Unicode.Scalar: Unicode.Scalar] = [:]
-        for code in reading.codes[range] where code < 0x80 {
-            half[Ascii.fullWidth(code)] = Unicode.Scalar(code)
-            full[Unicode.Scalar(code)] = Ascii.fullWidth(code)
-        }
         func plain(_ candidate: Candidate) -> Candidate {
             var candidate = candidate
             candidate.isUsed = false
             return candidate
         }
-        var place = reading.codes[range].allSatisfy { $0 < 0x80 } ? 1 : list.count
-        for table in [half, full] {
+        // The other width of a number is often wanted, and that of a word hardly ever.
+        var place = reading.codes[range].allSatisfy { $0 < 0x80 && !Ascii.isLetter($0) } ? 1 : list.count
+        for table in [toHalf, toFull] {
             let variant = map(plain(first), table)
             if places[variant.text] != nil { continue }
             places[variant.text] = place

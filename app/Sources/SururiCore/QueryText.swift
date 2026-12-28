@@ -44,17 +44,9 @@ public struct QueryText {
         return out
     }
 
-    /// The composition with its pending keys half width, unlike in a text that is being written.
+    /// The composition with its waiting keys half width, unlike in a text that is being written.
     private var currentText: (text: String, cursor: Int) {
-        var (text, cursor) = current.display(Self.width, katakana: false)
-        let pending = dictionary.pending(current.state)
-        if !pending.isEmpty {
-            // Both widths take one UTF-16 unit a key, so the cursor stays.
-            var units = Array(text.utf16)
-            units.replaceSubrange(cursor - pending.count..<cursor, with: pending.map { UInt16($0) })
-            text = String(decoding: units, as: UTF16.self)
-        }
-        return (text, cursor)
+        current.display(Self.width, katakana: false, waiting: .half)
     }
 
     // MARK: Editing
@@ -126,8 +118,6 @@ public struct QueryText {
     }
 
     private mutating func update() {
-        // An emptied composition must not stay literal.
-        if current.isEmpty { current = Composition(dictionary) }
         var out = ""
         for piece in pieces {
             switch piece {
@@ -140,8 +130,6 @@ public struct QueryText {
     }
 
     private static func keys(_ composition: Composition) -> String {
-        var finished = composition
-        finished.flush()
-        return finished.keys(in: 0..<finished.settledCodes.count)
+        String(decoding: composition.allKeys, as: UTF8.self)
     }
 }

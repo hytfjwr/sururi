@@ -1,0 +1,42 @@
+/// How likely a run of letters is an English word, judged by which letters follow each other.
+///
+/// The section holds one byte for every three letters in a row: what the third one costs behind the
+/// other two, on the scale of the word costs, in steps of `UNIT`. Letter 0 is the edge of a word.
+namespace base.spell
+
+pub const LETTERS: u64 = 27
+pub const SIZE: u64 = 19683
+pub const UNIT: i32 = 32
+/// The edge of a word.
+pub const EDGE: u64 = 0
+
+/// The number of a letter of either case, or `EDGE` for anything else.
+@inline
+pub fn letter(k: u8) -> u64 {
+    let c = k | 0x20
+    if c >= 'a' && c <= 'z' { (c - 'a').to_u64() + 1 } else { EDGE }
+}
+
+/// Lower case for a capital, and everything else as it is.
+@inline
+pub fn fold(k: u8) -> u8 {
+    if k >= 'A' && k <= 'Z' { k | 0x20 } else { k }
+}
+
+/// A reading in the form that the dictionary and the history look it up: without capitals.
+pub fn folded(key: [u8]) -> Vec<u8> {
+    let out = key.to_vec()
+    for i in 0..out.len() { out[i] = fold(out[i]) }
+    out
+}
+
+@inline
+pub fn is_upper(k: u8) -> bool {
+    k >= 'A' && k <= 'Z'
+}
+
+/// What the letter `c` costs behind `a` and `b`.
+@inline
+pub fn cost(d: [u8], at: u64, a: u64, b: u64, c: u64) -> i32 {
+    d[at + (a * LETTERS + b) * LETTERS + c].to_i32() * UNIT
+}

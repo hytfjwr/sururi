@@ -36,9 +36,14 @@ public final class Session {
         composition = Composition(dictionary)
     }
 
+    private var context: Composition.Context {
+        .init(past: past, before: front.rightID, now: now(), findsEnglish: settings.findsEnglish)
+    }
+
     public func handle(_ key: KeyPress) -> Reply {
         var reply = Reply()
         var key = key.normalized
+        composition.context = context
         if case .empty = stage {
             idle(key, &reply)
         } else {
@@ -103,7 +108,7 @@ public final class Session {
     /// Ends the composition without committing it.
     func discard() {
         stage = .empty
-        composition = Composition(dictionary)
+        composition = Composition(dictionary, context)
         suggestions = ChoiceList([])
     }
 
@@ -123,7 +128,7 @@ public final class Session {
             reply.marked = Marked(segments: [.init(text: display.text, style: .typing)], cursor: display.cursor)
             if !suggestions.isEmpty { reply.panel = .suggestions(suggestions, selected: nil) }
         case .choosing(let selected):
-            let text = suggestions.candidate(selected).string
+            let text = composition.lead + suggestions.candidate(selected).string
             reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
             reply.panel = .suggestions(suggestions, selected: selected)
         case .converting(let conversion):

@@ -36,7 +36,7 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
     }
 
     @Test func corrections() throws {
-        let (content, _) = try #require(CandidateWindow.content(panel(keys("arigatpu"))))
+        let (content, _) = try #require(CandidateWindow.content(panel(keys("arigatiu"))))
         #expect(content.rows[0] == .init(number: 1, text: "ありがとう", tag: .correction))
         #expect(CandidateWindow.content(.hidden) == nil)
     }

@@ -13,7 +13,7 @@ public final class Preferences {
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
-            Key.symbols: true, Key.space: true, Key.suggests: true, Key.records: true,
+            Key.english: true, Key.symbols: true, Key.space: true, Key.suggests: true, Key.records: true,
             Key.excluded: [
                 "com.1password.1password", "com.agilebits.onepassword7", "com.apple.keychainaccess", "com.apple.Passwords",
             ],
@@ -21,6 +21,7 @@ public final class Preferences {
     }
 
     private enum Key {
+        static let english = "findsEnglish"
         static let digits = "fullWidthDigits"
         static let symbols = "fullWidthSymbols"
         static let space = "fullWidthSpace"
@@ -34,6 +35,12 @@ public final class Preferences {
     private func set(_ value: Any, _ key: String) {
         defaults.set(value, forKey: key)
         onChange()
+    }
+
+    /// Tell English words among the romaji by themselves.
+    public var findsEnglish: Bool {
+        get { defaults.bool(forKey: Key.english) }
+        set { set(newValue, Key.english) }
     }
 
     public var fullWidthDigits: Bool {
@@ -90,6 +97,7 @@ public final class Preferences {
     /// The part that the input core needs.
     public var session: Settings {
         var settings = Settings()
+        settings.findsEnglish = findsEnglish
         settings.width.digits = fullWidthDigits ? .full : .half
         settings.width.symbols = fullWidthSymbols ? .full : .half
         settings.fullWidthSpace = fullWidthSpace

@@ -1,0 +1,247 @@
+namespace tests.mix
+
+const NOW: u32 = 1_800_000_000
+
+/// The cursor is where `^` is among the keys, or behind them. A key behind a `'` stays as it is, and
+/// one behind a `|` stays a part of the kana that it makes.
+priv fn typed(text: str, ended: bool, find: bool) -> conv.mix.Typed {
+    let t = conv.mix.Typed { keys: [], flags: [], cursor: 0, ended, find }
+    let cursor: Option<u64> = .None
+    let stays: u8 = 0
+    for k in std.bytes.of_str(text) {
+        if k == '^' {
+            cursor = .Some(t.keys.len())
+        } else if k == '\'' {
+            stays = conv.mix.STAYS
+        } else if k == '|' {
+            stays = conv.mix.KANA
+        } else {
+            t.keys.push(k)
+            t.flags.push(stays)
+            stays = 0
+        }
+    }
+    t.cursor = cursor ?? t.keys.len()
+    t
+}
+
+/// The result with English words in brackets and waiting keys in angle brackets.
+fn show(out: [u8]) -> str {
+    let line: Vec<u8> = []
+    let open = false
+    let at: u64 = 4
+    let buf: Vec<u8> = Vec.filled(8, 0)
+    while at < out.len() {
+        let flags = out[at + 1]
+        let count = out[at + 2].to_u64()
+        let english = flags & conv.mix.ENGLISH != 0
+        if open && (!english || flags & conv.mix.FIRST != 0) { line.push(']') }
+        if english && (!open || flags & conv.mix.FIRST != 0) { line.push('[') }
+        open = english
+        if flags & conv.mix.WAITING != 0 { line.push('<') }
+        for i in 0..count {
+            let end = base.kana.put_char(mut buf, 0, base.kana.to_char(out[at + 3 + i]))
+            line.push_bytes(buf.view_of()[0..end])
+        }
+        if flags & conv.mix.WAITING != 0 { line.push('>') }
+        at += 3 + count
+    }
+    if open { line.push(']') }
+    line.into_str() ?? ""
+}
+
+fn split_with(d: [u8], recent: [u8], t: conv.mix.Typed) -> Vec<u8> {
+    let out: Vec<u8> = []
+    conv.mix.run(base.dic.open(d), d, [], recent, conv.past.Past.new(NOW), t, 0, conv.mix.WEIGHTS, mut out)
+    out
+}
+
+fn split(d: [u8], keys: str) -> str { show(split_with(d, [], typed(keys, false, true))) }
+
+fn ended(d: [u8], keys: str) -> str { show(split_with(d, [], typed(keys, true, true))) }
+
+test "English words are told from the romaji around them" {
+    let d = tests.small.dic()?
+    assert split(d, "konogengoharustdekaite") == "このげんごは[Rust]でかいて"
+    assert split(d, "korehatestdesu") == "これは[test]です"
+    assert split(d, "githubni") == "[GitHub]に"
+    // No Japanese word holds these keys.
+    assert split(d, "kyouhaapigaii") == "きょうは[API]がいい"
+}
+
+test "Japanese stays Japanese" {
+    let d = tests.small.dic()?
+    for (keys, kana) in [
+        ("kyouhaiitenkidesu", "きょうはいいてんきです"), ("arigatou", "ありがとう"), ("node", "ので"), ("demo", "でも"),
+        ("konnnitiha", "こんにちは"), ("toukyoueki", "とうきょうえき"), ("kami", "かみ"),
+    ] {
+        assert split(d, keys) == kana && ended(d, keys) == kana
+    }
+}
+
+test "what can be read both ways goes with what is around it" {
+    let d = tests.small.dic()?
+    // を does not follow ので.
+    assert split(d, "nodewo") == "[node]を" && split(d, "iinode") == "いいので"
+}
+
+test "keys wait in front of the cursor, and are what they are at the end" {
+    let d = tests.small.dic()?
+    assert split(d, "k") == "<k>" && split(d, "ky") == "<ky>" && split(d, "hon") == "ほ<n>"
+    assert ended(d, "k") == "[k]" && ended(d, "hon") == "ほん"
+    let x = base.dic.open(d)
+    let k = base.romaji.step(d, x.romaji, 0, 'k').next
+    let r = tests.small.typed(x, d, "kyouky")
+    assert r.state == base.romaji.step(d, x.romaji, k, 'y').next && r.state != 0
+    assert r.key == tests.small.codes("きょう") && r.spans == [3, 0, 1]
+    assert tests.small.typed(x, d, "kyo").state == 0
+}
+
+test "no kana is made of keys on both sides of the cursor" {
+    let d = tests.small.dic()?
+    assert split(d, "k^a") == "<k>あ"
+    assert split(d, "ho^n") == "ほん" && split(d, "ki^k") == "き[k]"
+    // An English word goes on behind it.
+    assert split(d, "ru^st") == "[Rust]"
+}
+
+test "one n is enough in front of an English word" {
+    let d = tests.small.dic()?
+    assert split(d, "saisiniphoneha") == "さいし[n][iPhone]は" || split(d, "saisiniphoneha") == "さいしん[iPhone]は"
+    assert split(d, "saisinnapiha") == "さいしん[API]は"
+    assert split(d, "saisingithub") == "さいしん[GitHub]"
+}
+
+test "capitals are English, and stay as they were typed" {
+    let d = tests.small.dic()?
+    assert split(d, "Kore") == "[Kore]" || split(d, "Kore") == "[K]おれ"
+    assert split(d, "RUSTha") == "[RUST]は" && split(d, "Rustha") == "[Rust]は" && split(d, "rustha") == "[Rust]は"
+    assert split(d, "konoAPIha") == "この[API]は"
+    assert split(d, "SururiGa") != "するりが"
+}
+
+test "words that the dictionary does not have" {
+    let d = tests.small.dic()?
+    assert split(d, "xyzzyha") == "[xyzzy]は"
+    assert split(d, "Blooddekaite") == "[Blood]でかいて"
+}
+
+test "marks and digits belong to the words beside them" {
+    let d = tests.small.dic()?
+    assert split(d, "api.test.") == "[api][.][test]。" || split(d, "api.test.") == "[api.][test]。"
+    assert split(d, "ec2ha") == "[EC2]は"
+    assert split(d, "10.5no") == "10.5の" && split(d, "2026/12/28ha") == "2026/12/28は"
+    assert split(d, "kore,") == "これ、" && split(d, "kore.") == "これ。"
+    // While it is typed, a hyphen behind letters is one.
+    assert split(d, "wi-") == "[wi][-]" || split(d, "wi-") == "[wi-]"
+    assert split(d, "wi-fi") == "[Wi-Fi]"
+}
+
+test "keys that stay are never kana" {
+    let d = tests.small.dic()?
+    assert split(d, "'n'o'd'e") == "[node]"
+    assert split(d, "'k'a") == "[ka]" || split(d, "'k'a") == "[k][a]"
+    // Without looking for English words, only these are letters.
+    assert show(split_with(d, [], typed("rusutoha'R'u's't", false, false))) == "るすとは[Rust]"
+    assert show(split_with(d, [], typed("rust", false, false))) == "る[s]<t>"
+}
+
+test "what the person has written before counts" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "node", "node", "node", "node")
+    w.end(NOW - 60, 0)
+    tests.small.seg(mut w, "sururi", "Sururi", "sururi", "Sururi")
+    w.end(NOW - 50, 0)
+    let past = tests.small.index(w)
+    assert show(split_with(d, past, typed("node", true, true))) == "[node]"
+    assert show(split_with(d, past, typed("sururiwo", false, true))) == "[Sururi]を"
+    // And the other way round, when that is the newer habit.
+    for i in 0..4u32 {
+        tests.small.seg(mut w, "ので", "ので", "ので", "ので")
+        w.end(NOW - 40 + i, 0)
+    }
+    assert show(split_with(d, tests.small.index(w), typed("node", true, true))) == "ので"
+}
+
+fn other(d: [u8], keys: str) -> str {
+    let out: Vec<u8> = []
+    conv.mix.other(base.dic.open(d), d, [], [], conv.past.Past.new(NOW), typed(keys, true, true), 0, conv.mix.LEANING, mut out)
+    show(out)
+}
+
+test "an English word that kana could stand for" {
+    let d = tests.small.dic()?
+    assert split(d, "node") == "ので" && other(d, "node") == "[node]"
+    assert other(d, "demo") == "[demo]" && other(d, "demoha") == "[demo]は"
+    // Not in the middle, not with another word behind it, and not when it is no word.
+    assert other(d, "nonode") == "" && other(d, "demodemo") == "" && other(d, "konogengo") == "" && other(d, "") == ""
+    assert other(d, "demokaite") == "" && other(d, "rokku") == ""
+}
+
+test "a request that is not whole is refused" {
+    let d = tests.small.dic()?
+    let request: Vec<u8> = []
+    request.push_u32_le(NOW)
+    request.push_u16_le(0)
+    request.push_u16_le(4)
+    request.push_u16_le(4)
+    request.push(2)
+    request.push(0)
+    request.push_bytes(b"rust")
+    request.push_bytes([0, 0, 0, 0])
+    assert show(api.convert.split(d, [], [], request) ?? []) == "[Rust]"
+    let node = request.clone()
+    node[10] = 4 + 2 + 1
+    let word: [u8] = "node"
+    for i in 0..4u64 { node[12 + i] = word[i] }
+    assert show(api.convert.split(d, [], [], node) ?? []) == "[node]"
+    let short = request.view_of()[0..request.len() - 1].to_vec()
+    assert api.convert.split(d, [], [], short) is .None && api.convert.split(d, [], [], []) is .None
+    let far = request.clone()
+    far[8] = 5
+    assert api.convert.split(d, [], [], far) is .None
+    let odd = request.clone()
+    odd[12] = 0x80
+    assert api.convert.split(d, [], [], odd) is .None
+    let id = request.clone()
+    id[4] = 200
+    assert api.convert.split(d, [], [], id) is .None
+}
+
+test "keys that are settled stay what they are" {
+    let d = tests.small.dic()?
+    // What would be English stays kana, and is no part of a word either.
+    assert split(d, "githubni") == "[GitHub]に"
+    assert !split(d, "|g|ithubni").contains("GitHub")
+    assert split(d, "|n|o|d|e|w|owotukau").starts_with("のでを")
+    assert ended(d, "|d|e|m|o") == "でも"
+    // A letter that stays takes nothing from the kana in front of it.
+    assert split(d, "|k|o|n'a'p'i") == "こん[api]"
+    // The rest of a word gets its proper case.
+    assert split(d, "ru^'s't") == "[Rust]" && split(d, "ru^'S'T") == "[ruST]"
+    assert split(d, "|k|a't|a") == "か[t]あ"
+    // A mark that stays is no 。, and one that is kana is no point.
+    assert split(d, "2'.") == "2[.]"
+    assert split(d, "foo|.txt") != "[foo.txt]"
+}
+
+test "keys that are said to be kana and are none still come out" {
+    let d = tests.small.dic()?
+    for keys in ["|q", "|k|k", "|t", "a|k", "|1", "|n^|a", "|'", "'|a", "|~|~"] {
+        for find in [true, false] {
+            for stop in [true, false] {
+                let t = typed(keys, stop, find)
+                let count = t.keys.len()
+                let out = split_with(d, [], t)
+                let sum: u64 = 0
+                let at: u64 = 4
+                while at < out.len() {
+                    sum += out[at].to_u64()
+                    at += 3 + out[at + 2].to_u64()
+                }
+                assert sum == count
+            }
+        }
+    }
+}
