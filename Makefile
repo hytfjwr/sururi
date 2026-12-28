@@ -7,9 +7,9 @@
 # The recipes share build/, so they run one at a time.
 .NOTPARALLEL:
 .DELETE_ON_ERROR:
-.PHONY: help build install uninstall restart status log try dictionary mark test test-engine test-app lint \
-	quality check measure pictures social-preview check-privacy test-check-privacy check-repository site demo \
-	numbers clean
+.PHONY: help build install uninstall try status restart log test test-engine test-app lint quality \
+	check-privacy test-check-privacy check-repository check measure pictures demo numbers \
+	site site-serve test-site dictionary mark social-preview clean
 
 # release or debug. With debug, a debugger can attach to the running input method.
 CONFIG ?= release
@@ -104,6 +104,18 @@ demo: build/engine/libsururi.a build/sururi.dic ## Play the demo through the rea
 
 numbers: ## Draw docs/numbers.json into docs/images, and write its tables into the README
 	@swift tools/draw-numbers.swift
+
+##@ Site
+
+site: build/sururi.dic ## Build the site into build/site; needs node, and wasm-ld of Rust or LLVM
+	@tools/build-site.sh
+
+site-serve: ## Show build/site to this Mac only, at http://127.0.0.1:4179/sururi/
+	@node tools/site/serve.mjs
+
+test-site: site build/engine/libsururi.a ## Check that the engine of the site answers as the app, and that the pages are whole
+	@swift build --package-path app -c release --product Meter > build/meter.log 2>&1 || { cat build/meter.log; exit 1; }
+	@node tools/site/test.mjs
 
 ##@ Other
 
