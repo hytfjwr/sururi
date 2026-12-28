@@ -124,7 +124,7 @@ public final class Typing {
     enum Obstacle { case password, excluded, unknown }
 
     private func findApp() {
-        if app == nil { app = client.app }
+        if app == nil { app = client.app.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
     func isOfSameApp(as other: Typing) -> Bool {
@@ -155,8 +155,10 @@ public final class Typing {
 
     /// A text of which any part was typed where nothing may be recorded is not, whatever comes later.
     private func checkRecording() {
-        if session.records { session.records = method.preferences.recordsHistory && obstacle == nil }
+        if session.records { session.records = mayRecord }
     }
+
+    private var mayRecord: Bool { method.preferences.recordsHistory && obstacle == nil }
 
     private func take(_ reply: Reply) {
         turns += 1
@@ -165,11 +167,12 @@ public final class Typing {
         defer { if let mode = reply.mode, mode == session.mode { client.select(mode) } }
         if !reply.rows.isEmpty { method.record(reply.rows) }
         if !reply.commit.isEmpty {
+            // The key may have begun the next text. What holds for that is how things were when it came.
+            let mayRecord = mayRecord
             client.insert(reply.commit)
             guard turn == turns else { return }
             marked = Marked()
-            // The key may have begun the next text.
-            if !reply.isPartial { session.records = true }
+            if !reply.isPartial { session.records = mayRecord }
             checkRecording()
         }
         if reply.marked != marked {
