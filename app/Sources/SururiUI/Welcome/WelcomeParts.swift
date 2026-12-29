@@ -1,0 +1,212 @@
+import AppKit
+
+/// The letters of the welcome window. The large ones are heavy and close together.
+enum WelcomeType {
+    static func font(_ size: CGFloat, _ weight: Int) -> NSFont {
+        NSFont(name: "HiraginoSans-W\(weight)", size: size) ?? .systemFont(ofSize: size, weight: weight > 5 ? .bold : .medium)
+    }
+
+    static func text(_ string: String, _ font: NSFont, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        if let line {
+            style.minimumLineHeight = line
+            style.maximumLineHeight = line
+        }
+        return NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style, .kern: kern])
+    }
+
+    @MainActor static func label(
+        _ string: String, _ size: CGFloat, _ weight: Int, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0
+    ) -> NSTextField {
+        let label = NSTextField(labelWithAttributedString: text(string, font(size, weight), color, line: line, kern: kern))
+        label.maximumNumberOfLines = 0
+        label.sizeToFit()
+        return label
+    }
+}
+
+/// A part of a page that comes in by itself, a little after the one before it.
+struct Block {
+    let view: NSView
+    let delay: Double
+    fileprivate let place: NSPoint
+
+    @MainActor init(_ view: NSView, after delay: Double) {
+        self.view = view
+        self.delay = delay
+        place = view.frame.origin
+    }
+}
+
+/// What stands on the ground: texts and buttons. What is between them lets clicks through.
+class WelcomeSheet: NSView {
+    let look: WelcomeLook
+    let moves: Bool
+    private var blocks: [Block] = []
+    private var time = 0.0
+    private var leaving: Double?
+
+    init(_ look: WelcomeLook, moves: Bool, size: NSSize = WelcomeStage.size) {
+        self.look = look
+        self.moves = moves
+        super.init(frame: NSRect(origin: .zero, size: size))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override var isFlipped: Bool { true }
+
+    func add(_ view: NSView, _ x: CGFloat, _ y: CGFloat, after delay: Double) {
+        view.setFrameOrigin(NSPoint(x: x, y: y))
+        view.alphaValue = 0
+        addSubview(view)
+        blocks.append(Block(view, after: delay))
+    }
+
+    func leave() { leaving = leaving ?? 0 }
+    var isGone: Bool { (leaving ?? 0) >= Self.out }
+    var isSettled: Bool { leaving == nil && time > (blocks.map(\.delay).max() ?? 0) + Self.come }
+
+    private static let come = 1.1
+    private static let out = 0.45
+
+    func advance(by seconds: Double) {
+        guard !isSettled else { return }
+        time += seconds
+        leaving = leaving.map { $0 + seconds }
+        let left = leaving.map { 1 - Ease.both($0 / Self.out) } ?? 1
+        for block in blocks {
+            let x = moves ? (time - block.delay) / Self.come : time / 0.5
+            block.view.alphaValue = Ease.both(x * 1.15) * left
+            // From just below, so slowly at the end that nobody sees it stop.
+            let below = moves ? pow(1 - min(max(x, 0), 1), 4) * 20 : 0
+            block.view.setFrameOrigin(NSPoint(x: block.place.x, y: block.place.y + below - (moves ? (1 - left) * 6 : 0)))
+        }
+    }
+
+    /// Everything where it ends up.
+    func finish() { advance(by: 100) }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard leaving == nil else { return nil }
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
+
+/// The button of a page, round at its ends, or only its words.
+final class WelcomeButton: NSButton {
+    enum Kind { case plate, words, small }
+
+    private let look: WelcomeLook
+    private let kind: Kind
+    private let onPress: () -> Void
+    private var isOver = false { didSet { needsDisplay = true } }
+
+    init(_ title: String, _ kind: Kind, _ look: WelcomeLook, _ onPress: @escaping () -> Void) {
+        self.look = look
+        self.kind = kind
+        self.onPress = onPress
+        super.init(frame: .zero)
+        self.title = title
+        isBordered = false
+        setButtonType(.momentaryChange)
+        target = self
+        action = #selector(press)
+        focusRingType = .default
+        let width = text(.black).size().width.rounded(.up)
+        setFrameSize(kind == .plate ? NSSize(width: max(140, width + 52), height: 44) : NSSize(width: width + 20, height: kind == .small ? 28 : 44))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func press() { onPress() }
+
+    override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { shape.fill() }
+
+    private var shape: NSBezierPath {
+        let rect = kind == .plate ? bounds : bounds.insetBy(dx: 0, dy: (bounds.height - 28) / 2)
+        return NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
+    }
+
+    private func text(_ color: NSColor) -> NSAttributedString {
+        WelcomeType.text(title, WelcomeType.font(kind == .plate ? 15 : kind == .small ? 12 : 13.5, kind == .plate ? 6 : 5), color, kern: 0.2)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let color: NSColor
+        if kind == .plate {
+            look.plate.withAlphaComponent(isHighlighted ? 0.78 : isOver ? 0.90 : 1).setFill()
+            shape.fill()
+            color = look.onPlate
+        } else {
+            if isOver || isHighlighted {
+                look.label.withAlphaComponent(isHighlighted ? 0.16 : 0.09).setFill()
+                shape.fill()
+            }
+            color = isOver ? look.label : look.second
+        }
+        let text = text(color), size = text.size()
+        text.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
+    }
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+        super.updateTrackingAreas()
+    }
+    override func mouseEntered(with event: NSEvent) { isOver = true }
+    override func mouseExited(with event: NSEvent) { isOver = false }
+}
+
+/// The name of a key, in the shape of one. It lights up once the person has pressed it.
+final class KeyName: NSView {
+    private let look: WelcomeLook
+    private let name: String
+    private let symbol: String?
+    /// From 0 to 1.
+    var lit: Double = 0 { didSet { if lit != oldValue { needsDisplay = true } } }
+
+    init(_ name: String, symbol: String? = nil, _ look: WelcomeLook) {
+        self.look = look
+        self.name = name
+        self.symbol = symbol
+        super.init(frame: .zero)
+        let width = symbol == nil ? text(.black).size().width.rounded(.up) + 20 : 30
+        setFrameSize(NSSize(width: max(30, width), height: 28))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(name)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override var isFlipped: Bool { true }
+
+    private func text(_ color: NSColor) -> NSAttributedString {
+        NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: color])
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        WelcomeLook.color(look.isDark ? 0x2A191D : 0xFFFFFF).setFill()
+        shape.fill()
+        look.label.withAlphaComponent(look.isDark ? 0.26 : 0.18).setStroke()
+        shape.stroke()
+        look.accent.withAlphaComponent(lit).setFill()
+        shape.fill()
+        let color = look.label.blended(withFraction: lit, of: WelcomeLook.color(look.isDark ? 0x2A1217 : 0xFFF5EE)) ?? look.label
+        if let symbol {
+            let form = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium).applying(.init(paletteColors: [color]))
+            guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(form) else { return }
+            image.draw(
+                in: NSRect(x: (bounds.width - image.size.width) / 2, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height),
+                from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        } else {
+            let text = text(color), size = text.size()
+            text.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
+        }
+    }
+}

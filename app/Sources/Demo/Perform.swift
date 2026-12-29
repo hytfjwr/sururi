@@ -28,7 +28,7 @@ private struct Record: Encodable {
 }
 
 /// A key that lives as long as the process.
-private final class OneKey: KeyKeeper {
+final class OneKey: KeyKeeper {
     private let key = DataKey.random()
     func ids() throws -> [[UInt8]] { [key.id] }
     func keys() throws -> [DataKey] { [key] }
