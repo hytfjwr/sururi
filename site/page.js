@@ -1,12 +1,12 @@
 // The page: takes keys, shows what the engine makes of them, and plays a recording until somebody types.
 import { open, Line } from './engine.js?v=dev'
-import { frameOf, WIDE, SHORT, PHONE } from './weave.js?v=dev'
+import { frameOf, SIZES } from './weave.js?v=dev'
 import { Loom } from './loom.js?v=dev'
 
 const TEXT = {
   ja: {
     size: n => `${(n / 1e6).toFixed(1)} MB`,
-    playing: '上から、打ったキー、かな、変換した文です。再生中で、打ち始めると本物のエンジンに替わります。',
+    playing: '再生中です。打つと、本物のエンジンに替わります。',
     loading: 'エンジンと辞書を読み込んでいます。',
     failed: '読み込めませんでした。もう一度打つと、やり直します。',
     ready: 'エンジンが動いています。',
@@ -19,7 +19,7 @@ const TEXT = {
   },
   en: {
     size: n => `${(n / 1e6).toFixed(1)} MB`,
-    playing: 'From the top: the keys, the kana, the conversion. This is a recording, until you start typing.',
+    playing: 'This is a recording, until you start typing.',
     loading: 'Loading the engine and the dictionary.',
     failed: 'That could not be loaded. Type again to retry.',
     ready: 'The engine is running.',
@@ -41,7 +41,8 @@ const LONGEST = 200
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(pointer: coarse)')
 // As in style.css, which gives each its height.
 const narrow = matchMedia('(max-width: 640px)'), low = matchMedia('(max-height: 859px)')
-const size = () => (narrow.matches ? PHONE : low.matches ? SHORT : WIDE)
+const [wide, short, phone] = SIZES
+const size = () => (narrow.matches ? phone : low.matches ? short : wide)
 /// The still drawing for narrow screens goes, and the other one becomes the live one.
 function takeStill() {
   const [svg, ...others] = document.querySelectorAll('.surface .loom')
@@ -49,7 +50,7 @@ function takeStill() {
   svg.setAttribute('class', 'loom')
   return svg
 }
-const loom = new Loom(takeStill(), size())
+export const loom = new Loom(takeStill(), size())
 addEventListener('resize', () => { if (loom.size !== size()) loom.resize(size()) })
 
 // ---- The engine and its dictionary
@@ -332,7 +333,7 @@ addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) return inField ? undefined : ask()
   if (!inField) {
     // Buttons, links and what scrolls keep their keys, and so does the page once the drawing is out of sight.
-    if (e.target.closest?.('a, pre') || (e.target.closest?.('button') && COMMANDS.includes(e.key) && e.key !== 'Escape')) return
+    if (e.target.closest?.('a, code') || (e.target.closest?.('button') && COMMANDS.includes(e.key) && e.key !== 'Escape')) return
     const box = loom.svg.getBoundingClientRect()
     if (box.bottom < 60 || box.top > innerHeight - 60) return
   }
@@ -402,7 +403,7 @@ for (const button of document.querySelectorAll('.samples button')) {
 let ticket = 0
 async function play() {
   const answer = await fetch(root + 'recording.json' + version)
-  const recording = (await answer.json())[size() === PHONE ? 'narrow' : 'wide']
+  const recording = (await answer.json())[size() === phone ? 'narrow' : 'wide']
   /// The next one that fits into the window as it is now.
   const after = which => {
     const order = [...recording.keys()].map(i => (which + 1 + i) % recording.length)

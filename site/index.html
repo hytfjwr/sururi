@@ -23,18 +23,24 @@
 <link rel="preload" href="fonts/zen-maru-gothic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/zen-maru-gothic.css?v=dev">
 <link rel="stylesheet" href="style.css?v=dev">
+<script type="module" src="scene.js?v=dev"></script>
 <script type="module" src="page.js?v=dev" data-root="" data-web="{{web-bytes}}" data-whole="{{whole-bytes}}"></script>
 </head>
 <body>
 <div class="top">
   <div class="brand">{{mark}}{{name-ja}}</div>
-  <nav aria-label="このサイト"><a href="#install">入れ方</a><a href="https://github.com/hytfjwr/sururi">GitHub</a><a href="en/" lang="en" hreflang="en">English</a></nav>
+  <nav aria-label="このサイト"><a href="https://github.com/hytfjwr/sururi">GitHub</a><a href="en/" lang="en" hreflang="en">English</a></nav>
 </div>
 <main>
 <div class="hero" id="hero">
   <header>
-    <h1>英字も日本語も、ひと続きに打てる。</h1>
-    <p class="lead">するりは、変換エンジンを <a href="https://blood-lang.org/">Blood</a> で書いた、Mac 専用の日本語入力です。このページでは、アプリと同じエンジンがブラウザの中で動きます。<span data-for="keys">キーボードから、ローマ字で打ってみてください。</span><span data-for="touch">下の絵に触れて、ローマ字で打ってみてください。</span></p>
+    <h1>英字も日本語も、<span class="whole">ひと続きに打てる。</span></h1>
+    <p class="lead">Mac の日本語入力です。<span data-for="keys">そのまま、ローマ字で打ってみてください。</span><span data-for="touch">下に触れて、ローマ字で打ってみてください。</span></p>
+    <div class="get" id="install">
+      <div class="command"><code tabindex="0" aria-label="入れるためのコマンド">brew install --cask hytfjwr/tap/sururi</code><button type="button" class="copy" hidden aria-live="polite">コピー</button></div>
+      <p class="small">コピーして、ターミナルで実行すると、Homebrew で入ります。初回は、<span class="whole">システム設定の「キーボード」で、</span><span class="whole">入力ソースに「するり」を追加します。</span><br>macOS 15 以降、Apple シリコンの Mac 用。</p>
+    </div>
+    <div class="status" id="status"><p>上から、打ったキー、かな、変換した文です。</p><noscript><p>ここで打って試すには、JavaScript を有効にしてください。</p></noscript></div>
   </header>
   <p class="done" id="done"></p>
   <div class="surface">
@@ -42,9 +48,9 @@
     <input id="input" type="text" inputmode="url" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="ここにローマ字で打つ" aria-describedby="how" hidden>
     <p class="notice" id="notice" role="alert" hidden></p>
   </div>
+  <i data-knot="gather" id="gather"></i>
   <div class="answer">
     <ol class="choices" id="choices" aria-label="候補"></ol>
-    <div class="status" id="status"><p>上から、打ったキー、かな、変換した文です。</p><noscript><p>ここで打って試すには、JavaScript を有効にしてください。</p></noscript></div>
     <p class="unseen" id="said" aria-live="polite"></p>
   </div>
   <div class="trial">
@@ -53,93 +59,87 @@
   </div>
 </div>
 
-<section class="side engine">
-  <div class="words"><h2>変換エンジンは Blood 製</h2>
-  <p>かな漢字変換、英単語の見分け、予測、履歴の検索は、すべて <a href="https://blood-lang.org/">Blood</a> という新しい言語で書いています。同じソースから、アプリの部品と、このページで動く WebAssembly を作っています。</p>
-  <p>エンジンの宣言にある <code>caps: []</code> は、ファイルにも通信にも触れないという意味です。触ろうとすると、コンパイルが通りません。</p>
-  <p class="small">仕組みは<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md">設計の文書</a>に書いています。</p></div>
-  <figure><figcaption>engine/conv/package.blood</figcaption>
-<!-- source engine/conv/package.blood caps -->
-  </figure>
+<section class="blood">
+  <h2><span>変換エンジンは</span> <span class="giant" data-knot="ring" data-pad=".22 .19"><span>Blood</span><span class="made">製</span></span></h2>
+  <p>かな漢字変換も、英単語の見分けも、履歴の検索も、<a href="https://blood-lang.org/">Blood</a> という新しい言語で書いています。このページで動いているのも、同じエンジンです。</p>
 </section>
 
-<section>
-  <div class="words"><h2>英単語もアドレスも、打ったまま残る</h2>
-  <p>桃色の帯は、英字のまま通り抜けた打鍵です。どこからどこまでが英字なのかは、前後の言葉と合わせて見分けます。</p>
-  <p>demo や node のように、かなとしても読める英単語は取り違えることがあります。その場合も、打ったままの英字を候補から選べます。</p></div>
-  <figure aria-label="打鍵が変換される様子。siraberutokihagooglewotukau は「調べるときはGoogleを使う」に、siryouhahttps://example.com/kaiginiokimasita は「資料はhttps://example.com/kaigiに置きました」になる。">
-    <!-- draw word -->
-    <!-- draw address -->
-  </figure>
+<section class="letters">
+  <i data-knot="via" class="right"></i>
+  <h2><span class="whole">英単語もアドレスも、</span><span class="whole">打ったまま残る</span></h2>
+  <p class="typed" lang="en">siryouha<span data-knot="under" data-way="left">https://example.com/kaigi</span>niokimasita</p>
+  <p class="turned"><span>資料は</span><b data-knot="under">https://example.com/kaigi</b><span>に置きました</span></p>
 </section>
 
-<section class="side">
-  <div class="words"><h2>同じ読みでも、<span class="whole">隣の言葉で漢字が変わる</span></h2>
-  <p>「かみを」は、「切って」の前では髪に、「折る」の前では紙になります。一緒に使われやすい言葉の組み合わせから選びます。</p>
-  <p>望みと違うときは、候補から選び直せます。</p></div>
-  <figure aria-label="kamiwokittekamiwooru は「髪を切って紙を折る」になる。同じ打鍵の kamiwo が、1 つ目は「髪を」、2 つ目は「紙を」に変わる。">
-    <!-- draw same -->
-  </figure>
+<section class="same">
+  <i data-knot="via" class="right"></i>
+  <h2><span class="whole">同じ読みでも、</span><span class="whole">隣の言葉で</span><span class="whole">漢字が変わる</span></h2>
+  <div class="fork" data-knot="fork"><p class="read">かみを</p><p><b>髪</b>を切って</p><p><b>紙</b>を折る</p></div>
 </section>
 
-<section>
-  <div class="words"><h2>1 打鍵にかかる時間</h2>
-  <p>帯の幅は、60 Hz の画面が 1 回書き換わる 16.7 ミリ秒です。左端の細い線が、するりが 1 打鍵の処理に使う時間です。</p></div>
-  <ul class="scale">
-    <li><i class="key"></i><span><b>{{key-median}} ミリ秒</b>中央値。履歴が 100 万件あるとき</span></li>
-    <li><i class="most"></i><span><b>{{key-most}} ミリ秒</b>99% の打鍵が収まる時間。同じく 100 万件</span></li>
-  </ul>
+<section class="speed">
+  <h2>1 打鍵にかかる時間</h2>
+  <p class="count"><b>{{key-median}}</b> ミリ秒</p>
+  <div class="scale" data-knot="scale" data-share="{{key-median}}"><span>この糸の幅が 1 打鍵</span><span>端から端までが、画面が 1 回書き換わる 16.7 ミリ秒</span></div>
   <dl class="facts">
+    <div><dt>99% の打鍵</dt><dd>{{key-most}} ミリ秒</dd></div>
     <div><dt>アプリの大きさ</dt><dd>{{app}} MB</dd></div>
-    <div><dt>メモリ（履歴 10 万件）</dt><dd>{{memory}} MB</dd></div>
-    <div><dt>起動から最初の変換まで（履歴 10 万件）</dt><dd>{{start}} ミリ秒</dd></div>
+    <div><dt>メモリ</dt><dd>{{memory}} MB</dd></div>
+    <div><dt><span class="whole">起動から</span><span class="whole">最初の変換まで</span></dt><dd>{{start}} ミリ秒</dd></div>
   </dl>
-  <p class="small"><a href="https://github.com/hytfjwr/sururi#計測の結果">そのほかの計測の結果</a></p>
+  <p class="small"><a href="https://github.com/hytfjwr/sururi#計測の結果">計測の結果</a></p>
 </section>
 
-<section class="side">
-  <div class="words"><h2>打ち間違いには「もしかして」</h2>
-  <p>arigaotu と打っても、「ありがとう」が候補に出ます。打ったとおりの読みを、勝手に書き換えることはありません。</p></div>
-  <figure aria-label="arigaotu は「アリが乙」と変換され、候補に「ありがとう」が「もしかして」の印つきで並ぶ。">
-    <!-- draw slip -->
-    <!-- choices slip もしかして -->
-  </figure>
+<section class="slip">
+  <i data-knot="via" class="middle"></i>
+  <div class="words"><h2><span class="whole">打ち間違いには</span><span class="whole">「もしかして」</span></h2>
+  <p>打ったとおりの読みを、勝手に書き換えることはありません。</p></div>
+  <div class="guess"><p class="typed" lang="en">ariga<b>ot</b>u</p>
+  <ol><li>アリが乙</li><li><span data-knot="ring" data-from="left" data-pad=".78 .34">ありがとう</span><small>もしかして</small></li><li>有難う<small>もしかして</small></li></ol></div>
 </section>
 
+<section class="own">
+  <i data-knot="via" class="left"></i>
+  <div class="words"><h2><span class="whole">自分の言葉も、</span><span class="whole">ひと続きに</span></h2>
+  <p>名前や用語は、登録すると文の中でも使われます。住所やあいさつは、短い読みで出てきます。</p>
+  <p class="small">次の版から使えます。</p></div>
+  <div class="short" data-knot="short"><p>めーる</p><p><b>hanako@example.com</b></p><p>おせわ</p><p><b>いつもお世話になっております。</b></p></div>
+</section>
+
+<div class="night" id="night">
 <!-- if history -->
-<section class="side shown">
-  <div class="words"><h2>前に打った文を探して貼り付ける</h2>
-  <p>確定した文は、日付と一緒に残ります。入力メニューの「履歴を探す…」で窓を開いて kaigi と打つと、「会議」と書いた文が見つかります。Enter で、元の入力欄に貼り付きます。</p></div>
-  <figure>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="history-dark.png"><img src="history-light.png" width="{{history-width}}" height="{{history-height}}" loading="lazy" decoding="async" alt="履歴を探す窓。上の欄に「かいぎ」と打ってあり、「会議」を含む文が日付と時刻の順に並ぶ。下には、選んだ文の全体が出ている。"></picture>
+<section class="history">
+  <i data-knot="via" class="left"></i>
+  <div class="words"><h2><span class="whole">前に打った文を</span><span class="whole">探して貼り付ける</span></h2>
+  <p>kaigi と打てば、「会議」と書いた文が見つかります。Enter で、元の入力欄に貼り付きます。</p></div>
+  <figure data-knot="behind">
+    <img src="history-dark.png" width="{{history-width}}" height="{{history-height}}" loading="lazy" decoding="async" alt="履歴を探す窓。上の欄に「かいぎ」と打ってあり、「会議」を含む文が日付と時刻の順に並ぶ。下には、選んだ文の全体が出ている。">
   </figure>
 </section>
 <!-- end -->
-
-<section class="two">
-  <div><h2>履歴は暗号化し、<span class="whole">外部と通信しない</span></h2>
-  <p>確定した文は、履歴として Mac の中に保存します。暗号の鍵は Secure Enclave で包んであり、ファイルをほかの Mac に写しても開けません。</p>
-  <p>アプリは通信の権限を持たないので、送ろうとしても macOS が止めます。</p>
-  <p class="small">守りきれない場合もあります。<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護">設計の「履歴の保護」</a>に書いています。</p></div>
-  <div><h2>このページは、<span class="whole">打った文を送らず残さない</span></h2>
+<section class="lock">
+  <div><h2><span class="whole">履歴は暗号化し、</span><span class="whole">外部と通信しない</span></h2>
+  <p>鍵は Secure Enclave の中。履歴のファイルを写しても、ほかの Mac では開けません。アプリは通信の権限を持たないので、送ろうとしても macOS が止めます。</p>
+  <p class="small">守りきれない場合もあります。<a href="https://github.com/hytfjwr/sururi/blob/main/docs/design.md#履歴の保護">履歴の保護</a></p>
+  <h2 class="second"><span class="whole">このページは、</span><span class="whole">打った文を送らず残さない</span></h2>
   <p>変換はブラウザの中で行います。Cookie もアクセス解析も使っていません。</p>
-  <p>打ち始めるとエンジンと、語を減らした辞書（{{web-size}}）を読み込みます。アプリと同じ辞書（{{whole-size}}）に替えることもできます。</p>
   <p class="small">ページを配信している GitHub には、アクセスの記録が残ります。</p></div>
+  <div class="padlock" data-knot="lock" aria-hidden="true"><svg class="instead" viewBox="0 0 100 116" fill="none" stroke="currentColor" stroke-width="7.4"><rect x="6" y="52" width="88" height="58" rx="17"/><path d="M26 52V30a24 24 0 0 1 48 0v22"/></svg></div>
+  <i data-knot="via" class="phone high"></i><i data-knot="via" class="phone low"></i>
 </section>
+</div>
 
-<section class="side" id="install">
+<section class="install">
+  <i data-knot="via" class="phone high"></i>
   <div><h2>Homebrew で入れる</h2>
-  <p>macOS 15 以降の、Apple シリコンの Mac で動きます。</p>
-<pre tabindex="0" aria-label="入れるためのコマンド"><code>brew install --cask hytfjwr/tap/sururi</code></pre></div>
-  <div><ol class="steps"><li>システム設定の「キーボード」を開き、入力ソースの「編集…」を押します。</li><li>「＋」を押し、「日本語」から「するり」を選びます。</li></ol>
-  <p class="small">一覧に出ないときは、一度ログアウトして入り直してください。</p>
-  <p class="small"><a href="https://github.com/hytfjwr/sururi#ソースから作る">ソースから作って入れる</a>こともできます。</p></div>
+  <div class="command"><code tabindex="0" aria-label="入れるためのコマンド">brew install --cask hytfjwr/tap/sururi</code><button type="button" class="copy" hidden aria-live="polite">コピー</button></div>
+  <p class="small">入力ソースの一覧に出ないときは、一度ログアウトします。</p>
+  <p class="small"><a href="https://github.com/hytfjwr/sururi#ソースから作る">ソースから作る</a></p></div>
+  <div class="last" data-knot="mark"><div class="instead">{{mark}}</div></div>
 </section>
 </main>
 <footer>
-  {{mark}}
-  <div><p>A で書き始めて、筆を離さずに「あ」で終わる。するりの印は、1 本の線です。</p>
-  <ul><li><a href="https://github.com/hytfjwr/sururi">ソース（MIT License）</a></li><li><a href="licenses.html">使っているもののライセンス</a></li><li>このページは、打ち始めるまで {{before-size}}</li></ul></div>
+  <ul><li><a href="https://github.com/hytfjwr/sururi">ソース（MIT License）</a></li><li><a href="licenses.html">使っているもののライセンス</a></li><li>このページは、打ち始めるまで {{before-size}}</li></ul>
 </footer>
 </body>
 </html>

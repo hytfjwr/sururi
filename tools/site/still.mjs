@@ -1,5 +1,6 @@
 // Checks in a browser that nothing around the drawing moves: not while it plays, not while somebody types,
-// converts and commits every example, and not when the page has something to say. `make test-site` runs it.
+// converts and commits every example, and not when the page has something to say. And that the thread keeps off
+// the words, and that nothing is wider than the screen. `make test-site` runs it.
 // CHROME names another Chrome or Chromium.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -9,14 +10,16 @@ import { join } from 'node:path'
 import { BASE, serve } from './serve.mjs'
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-const PAGES = ['', 'en/'], SIZES = [[1680, 1050], [1280, 800], [1024, 768], [820, 1180], [390, 844], [320, 568]]
+const PAGES = ['', 'en/'], SIZES = [[2560, 1350], [1680, 1050], [1280, 800], [1024, 768], [820, 1180], [390, 844], [360, 740], [320, 568]]
 
 /// Runs in the page before anything else does. The timers hurry, and every change is looked at.
 function watch() {
   const later = window.setTimeout, again = window.setInterval
   window.setTimeout = (f, t = 0, ...rest) => later(f, t / 40, ...rest)
   window.setInterval = (f, t = 0, ...rest) => again(f, t / 40, ...rest)
-  const parts = ['.lead', '#done', '.surface', '#choices', '#status', '.samples', '.samples button:last-child', '.legend', '.hero + *', 'footer']
+  // Nobody looks at the light here, and without a graphics processor it would take minutes to draw.
+  for (const draw of ['clear', 'drawArrays', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[draw] = () => {}
+  const parts = ['.lead', '.get', '#status', '#done', '.surface', '#choices', '.samples', '.samples button:last-child', '.legend', '.hero + *', 'footer']
   const first = {}, wrong = window.wrong = new Map()
   window.doing = 'loading'
   window.looks = 0
@@ -24,13 +27,17 @@ function watch() {
     window.looks++
     const boxes = Object.fromEntries(parts.map(p => [p, document.querySelector(p).getBoundingClientRect()]))
     for (const [part, box] of Object.entries(boxes)) {
+      if (!box.width) continue
       const now = [box.left + scrollX, box.top + scrollY].map(Math.round), then = first[part] ??= now
       if (now.some((v, i) => Math.abs(v - then[i]) > 1)) wrong.set(part, `${part} moves from ${then} to ${now} while ${window.doing}`)
     }
     // What has its room must not need more.
-    const isAbove = (a, b) => boxes[a].bottom <= boxes[b].top + 1
-    if (!isAbove('#choices', '#status') && boxes['#choices'].right > boxes['#status'].left) wrong.set('room', `the choices cover the status while ${window.doing}`)
-    if (!isAbove('#status', '.samples')) wrong.set('status', `the status covers the examples while ${window.doing}`)
+    for (const a of ['.lead', '.get', '#status', '#choices']) {
+      for (const b of ['.lead', '.get', '#status', '#done', '.surface', '#choices', '.samples']) {
+        const [p, q] = [boxes[a], boxes[b]]
+        if (a !== b && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) wrong.set(a + b, `${a} covers ${b} while ${window.doing}`)
+      }
+    }
     for (const e of document.querySelectorAll('#choices li')) {
       if (e.getBoundingClientRect().bottom > boxes['#choices'].bottom + 1) wrong.set('choice', `a choice is below its room while ${window.doing}`)
     }
@@ -43,6 +50,39 @@ function watch() {
   })
 }
 
+/// Where the thread runs, as the page itself reckons it, and where the words are.
+async function follow() {
+  await document.fonts.ready
+  const { threadOf } = await import(document.querySelector('script[data-web]').src.replace('page.js', 'thread.js'))
+  const width = document.documentElement.clientWidth, wrong = new Set(), AIR = 3
+  const place = e => { const r = e.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } }
+  const points = threadOf(document.querySelectorAll('[data-knot]'), place, width).flatMap(l => l.points).filter(p => p[2] > .3)
+  if (points.some(([x, , w]) => x < w || x > width - w)) wrong.add('the thread leaves the screen')
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange()
+  let words = 0
+  while (walk.nextNode()) {
+    const { parentElement: e, textContent: text } = walk.currentNode
+    if (!text.trim() || !e.checkVisibility() || e.closest('svg, script, noscript, .unseen, .samples, .command')) continue
+    const size = parseFloat(getComputedStyle(e).fontSize)
+    range.selectNodeContents(walk.currentNode)
+    for (const r of range.getClientRects()) {
+      const middle = (r.top + r.bottom) / 2 + scrollY, name = `“${text.trim().slice(0, 30)}”`
+      if (r.width < 1) continue
+      words++
+      if (r.right > width + 1 || r.left < -1) wrong.add(`${name} is wider than the screen`)
+      if (e.closest('footer')) continue
+      const hit = points.find(([x, y, w]) => x > r.left - w - AIR && x < r.right + w + AIR && Math.abs(y - middle) < size * .42 + w)
+      if (hit) wrong.add(`the thread runs through ${name}, ${Math.round(hit[0] - r.left)} from its left and ${Math.round(hit[1] - middle)} from its middle`)
+    }
+  }
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect()
+    if (r.width && (r.right > width + 1 || r.left < -1) && !e.closest('svg, .layer, .samples, .command code, .choices, .status')) wrong.add(`${e.tagName} ${e.className} is wider than the screen`)
+  }
+  if (points.length < 2000 || words < 40) wrong.add(`only ${points.length} points and ${words} words were looked at`)
+  return [...wrong]
+}
+
 /// What a visitor would do.
 async function visit() {
   const until = async (what, isTrue) => {
@@ -53,6 +93,8 @@ async function visit() {
   }
   const key = key => dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
   await document.fonts.ready
+  // Keys are for the drawing only while it is in sight, which it is not on the smallest phone.
+  document.querySelector('.surface').scrollIntoView({ block: 'center' })
   window.doing = 'it plays'
   const choices = document.querySelector('#choices'), first = choices.textContent, played = new Set()
   await until('the recording to begin again', () => played.add(choices.textContent).size > 9 && choices.textContent === first)
@@ -118,9 +160,12 @@ async function check(page, [width, height]) {
     const answer = await tell('Runtime.evaluate', { expression: `document.readyState === 'complete' && !!window.wrong`, returnByValue: true })
     isThere = answer.result.value
   }
-  const { result, exceptionDetails } = await tell('Runtime.evaluate', { expression: `(${visit})()`, awaitPromise: true, returnByValue: true })
-  if (exceptionDetails) return { wrong: [exceptionDetails.exception?.description ?? exceptionDetails.text], looks: 0 }
-  return result.value
+  const ask = async f => {
+    const { result, exceptionDetails: e } = await tell('Runtime.evaluate', { expression: `(${f})()`, awaitPromise: true, returnByValue: true })
+    return e ? { wrong: [e.exception?.description ?? e.text], looks: 0 } : result.value
+  }
+  const way = await ask(follow), seen = await ask(visit)
+  return { ...seen, wrong: [...way.wrong ?? way, ...seen.wrong] }
 }
 
 const wrong = []
@@ -139,7 +184,7 @@ try {
 }
 if (wrong.length) {
   console.error(wrong.sort().join('\n'))
-  console.error(`${wrong.length} things move.`)
+  console.error(`${wrong.length} things move or are in the way.`)
   process.exit(1)
 }
-console.log(`Nothing moves around the drawing, in ${looks} looks at ${PAGES.length} pages in ${SIZES.length} sizes.`)
+console.log(`Nothing moves around the drawing and the thread keeps off the words, in ${looks} looks at ${PAGES.length} pages in ${SIZES.length} sizes.`)

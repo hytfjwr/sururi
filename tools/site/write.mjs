@@ -1,11 +1,11 @@
 // Writes the finished site into build/site from site/, and from the engine and the dictionaries in build/web.
 // tools/build-site.sh runs it.
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { open, Line } from '../../site/engine.js'
-import { draw, frameOf, heightOf, SMALL, WIDE, SHORT, PHONE } from '../../site/weave.js'
-import { drawings, plays } from './examples.mjs'
+import { draw, frameOf, heightOf, SIZES } from '../../site/weave.js'
+import { main, plays } from './examples.mjs'
 
 const OUT = 'build/site'
 rmSync(OUT, { recursive: true, force: true })
@@ -13,11 +13,10 @@ cpSync('site', OUT, { recursive: true, filter: f => !f.endsWith('.DS_Store') && 
 const mark = name => readFileSync(`art/mark/${name}.svg`, 'utf8')
 for (const f of ['favicon.svg', 'favicon-32.png', 'touch-icon-180.png']) cpSync(`art/mark/${f}`, `${OUT}/${f}`)
 
-// The window that searches the history, drawn by the app. The section about it waits until both pictures are there.
-const pictures = ['light', 'dark'].map(look => [`docs/images/history-${look}.png`, `${OUT}/history-${look}.png`])
-const hasPictures = pictures.every(([from]) => existsSync(from))
-if (hasPictures) for (const [from, to] of pictures) cpSync(from, to)
-else console.error('docs/images/history-light.png or history-dark.png is missing, so the site does not show the window of the history.')
+// The window that searches the history, drawn by the app. The section about it waits until the picture is there.
+const picture = 'docs/images/history-dark.png', hasPicture = existsSync(picture)
+if (hasPicture) cpSync(picture, `${OUT}/history-dark.png`)
+else console.error(`${picture} is missing, so the site does not show the window of the history.`)
 const preview = 'docs/images/social-preview.png'
 if (existsSync(preview)) cpSync(preview, `${OUT}/social-preview.png`)
 else console.error(`${preview} is missing, so links to the site will have no picture.`)
@@ -67,13 +66,13 @@ const numbers = {
   memory: result('Memory, history of 100,000', 'single'),
   app: result('Size of the app', 'single'),
 }
-const png = hasPictures ? readFileSync(pictures[0][0]) : null
+const png = hasPicture ? readFileSync(picture) : null
 const parts = {
   ...numbers, 'history-width': png && png.readUInt32BE(16) / 2, 'history-height': png && png.readUInt32BE(20) / 2,
   mark: inline(mark('mark-line'), 'mark', 'aria-hidden="true"').replace('<path ', '<path pathLength="1" '),
   'name-ja': inline(mark('name-ja'), 'name', 'role="img" aria-label="するり"'),
   'name-en': inline(mark('name-en'), 'name', 'role="img" aria-label="Sururi"'),
-  'wide-height': heightOf(WIDE), 'short-height': heightOf(SHORT), 'phone-height': heightOf(PHONE),
+  ...Object.fromEntries(['wide', 'short', 'phone'].map((n, i) => [`${n}-height`, heightOf(SIZES[i])])),
   'web-bytes': sizes.web, 'whole-bytes': sizes.whole,
   'web-size': `${(sizes.web / 1e6).toFixed(1)} MB`, 'whole-size': `${(sizes.whole / 1e6).toFixed(1)} MB`,
 }
@@ -87,27 +86,21 @@ for (const f of readdirSync(OUT, { recursive: true }).sort()) {
   if (/\.(js|css|gz|json|woff2)$/.test(f)) version.update(readFileSync(`${OUT}/${f}`))
 }
 const stamp = version.digest('hex').slice(0, 10)
-for (const f of ['page.js', 'loom.js']) edit(f, s => s.replaceAll('?v=dev', `?v=${stamp}`))
+for (const f of ['page.js', 'loom.js', 'scene.js', 'stage.js', 'cloth.js']) edit(f, s => s.replaceAll('?v=dev', `?v=${stamp}`))
 
 const pages = ['index.html', 'en/index.html', 'licenses.html']
 for (const page of pages) {
   edit(page, s => fill(s
-    .replace(/<!-- if history -->\n([^]*?)<!-- end -->\n\n/g, hasPictures ? '$1' : '')
+    .replace(/<!-- if history -->\n([^]*?)<!-- end -->\n/g, hasPicture ? '$1' : '')
     .replaceAll('?v=dev', `?v=${stamp}`)
-    // A file of the repository as it is, with the line that begins with a word marked.
-    .replace(/<!-- source (\S+) (\w+) -->/g, (_, file, word) => '<pre tabindex="0"><code>'
-      + html(readFileSync(file, 'utf8').trimEnd()).replace(new RegExp(`^( *)(${word}\\b.*)$`, 'm'), '$1<mark>$2</mark>') + '</code></pre>')
-    .replace(/<!-- draw (\w+) -->/g, (_, name) => {
-      const { wide, narrow } = drawings[name], last = keys => record(keys).at(-1)
-      return draw(last(wide), name === 'main' ? WIDE : SMALL, measure, narrow ? 'wide' : '', name === 'main')
-        + (narrow ? draw(last(narrow), PHONE, measure, 'narrow', name === 'main') : '')
-    })
-    .replace(/<!-- choices (\w+) (\S+) -->/g, (_, name, slip) => '<ol class="choices" lang="ja">'
-      + record(drawings[name].wide).at(-1).suggestions.map(([t, c]) => `<li><span>${html(t)}${c ? `<small>${slip}</small>` : ''}</span></li>`).join('') + '</ol>')))
+    .replace('<!-- draw main -->', () => {
+      const [wide, , phone] = SIZES
+      return draw(record(main.wide).at(-1), wide, measure, 'wide', true) + draw(record(main.narrow).at(-1), phone, measure, 'narrow', true)
+    })))
 }
 
 // What a visitor loads before typing, packed as GitHub Pages does it.
-const loads = ['style.css', 'page.js', 'engine.js', 'weave.js', 'loom.js', 'recording.json', 'favicon.svg', 'fonts/zen-maru-gothic.css']
+const loads = ['style.css', 'page.js', 'engine.js', 'weave.js', 'loom.js', 'scene.js', 'thread.js', 'stage.js', 'light.js', 'cloth.js', 'recording.json', 'favicon.svg', 'fonts/zen-maru-gothic.css']
 const packed = f => gzipSync(readFileSync(`${OUT}/${f}`)).length
 const before = loads.reduce((n, f) => n + packed(f), readFileSync(`${OUT}/fonts/zen-maru-gothic.woff2`).length)
 for (const page of pages) {

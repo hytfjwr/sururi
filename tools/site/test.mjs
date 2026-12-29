@@ -5,8 +5,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { open, Line } from '../../build/site/engine.js'
-import { fits, layout, PHONE, SHORT, WIDE } from '../../build/site/weave.js'
-import { drawings, plays } from './examples.mjs'
+import { fits, layout, SIZES } from '../../build/site/weave.js'
+import { main, plays, written } from './examples.mjs'
 import { headings } from './headings.mjs'
 
 const SITE = 'build/site', METER = 'app/.build/release/Meter', LIMIT = 300_000
@@ -20,7 +20,7 @@ const unpack = file => new Uint8Array(gunzipSync(read(file)))
 const engine = await open(unpack('sururi.wasm.gz'), unpack('sururi.dic.gz'))
 const samples = [...read('index.html').toString().matchAll(/<button type="button">([!-~]+)<\/button>/g)].map(m => m[1])
 check(samples.length > 0, 'the page has no examples')
-const shown = [...Object.values(drawings).flatMap(d => Object.values(d)), ...plays.wide, ...plays.narrow, ...samples]
+const shown = [...Object.values(main), ...written, ...plays.wide, ...plays.narrow, ...samples]
 // The first columns of the tables in the READMEs: the keys, and what becomes of them.
 const promised = ['README.md', 'README.en.md'].flatMap(file => {
   const rows = [...readFileSync(file, 'utf8').matchAll(/^\| `([!-~]+)` \| ([^|]+) \|/gm)].map(m => [m[1], m[2].replace('<!-- -->', '')])
@@ -61,6 +61,16 @@ for (const [keys, text] of [...shown.map(keys => [keys, right[keys]]), ...promis
   check(text && (result === text || slip === text), `${keys} becomes ${result}, and should be ${text ?? 'in tools/site/shown.json'}`)
 }
 
+// What the text of the pages says about its examples is what the engine makes of them.
+for (const page of ['index.html', 'en/index.html']) {
+  const html = read(page).toString(), part = name => html.match(new RegExp(`<section class="${name}">[^]*?</section>`))?.[0].replace(/<p class="gloss">.*?<\/p>|<span class="gloss">.*?<\/span>/g, '') ?? ''
+  const plain = s => s.replace(/<[^>]*>/g, ''), [address, same, slip] = written
+  check(plain(part('letters')).includes(address) && plain(part('letters')).includes(right[address]), `${page}: the address is not what ${address} becomes`)
+  check([...right[same]].every(c => part('same').includes(c)), `${page}: the two kanji are not what ${same} becomes`)
+  const list = typed(engine, slip).suggest(3).map(c => c.text + (c.corrected ? 'もしかして' : '')), items = [...part('slip').matchAll(/<li>(.*?)<\/li>/g)].map(m => plain(m[1]))
+  check(plain(part('slip')).includes(slip) && String(list) === String(items), `${page}: ${items} is written for ${slip}, and the engine offers ${list}`)
+}
+
 // Backspace, which `Meter try` cannot type. `<` stands for it. What is expected is what the app shows.
 for (const [keys, expected] of JSON.parse(readFileSync('tools/site/backspace.json', 'utf8'))) {
   const line = new Line(engine)
@@ -77,6 +87,7 @@ for (const keys of samples) {
 
 // While a sentence is played, its keys stay where they are. Only those that fit are played, and some always do.
 const recording = JSON.parse(read('recording.json')), measure = text => [...text].reduce((w, c) => w + (c > '~' ? 1 : .6), 0)
+const [WIDE, SHORT, PHONE] = SIZES
 for (const [kind, size, width] of [['wide', WIDE, 1680], ['wide', SHORT, 1024], ['wide', SHORT, 641], ['narrow', PHONE, 390], ['narrow', PHONE, 320]]) {
   const played = recording[kind].filter(frames => fits(frames.at(-1), size, width, measure))
   check(played.length > 3, `only ${played.length} sentences can be played ${width} wide`)
@@ -93,7 +104,7 @@ const pages = [...files].filter(f => f.endsWith('.html'))
 check(pages.length === 3, `there are ${pages.length} pages`)
 for (const page of pages) {
   const html = read(page).toString()
-  check(!/{{|<!-- (draw|choices|source|if|end)|v=dev/.test(html), `${page}: something was not filled in`)
+  check(!/{{|<!-- (draw|if|end)|v=dev/.test(html), `${page}: something was not filled in`)
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? ''
   check(policy.startsWith("default-src 'none'") && !/https?:|\*|unsafe-inline|'unsafe-eval'|data:/.test(policy), `${page}: the security policy is too wide`)
   check(!/<style|\sstyle="|\son\w+="|<script(?![^>]*\ssrc=)/.test(html), `${page}: a style or a script is written into the page, which the policy stops`)
@@ -113,10 +124,11 @@ for (const page of pages) {
   check(html.includes('licenses.html') || page === 'licenses.html', `${page}: does not lead to the licences`)
 }
 check(!read('style.css').includes('{{'), 'style.css: something was not filled in')
-for (const f of ['history-light.png', 'history-dark.png']) {
-  if (files.has(f)) check(read(f).length < 200_000, `${f}: weighs ${read(f).length}`)
+if (files.has('history-dark.png')) check(read('history-dark.png').length < 200_000, `history-dark.png: weighs ${read('history-dark.png').length}`)
+for (const f of [...files].filter(f => f.endsWith('.js'))) {
+  for (const [, path] of read(f).toString().matchAll(/(?:from|import\() ?'([^'?]+)/g)) check(files.has(normalize(join(dirname(f), path))), `${f}: takes from ${path}, which is not there`)
 }
-const code = ['page.js', 'loom.js', 'weave.js', 'engine.js'].map(f => read(f).toString()).join('\n')
+const code = [...files].filter(f => f.endsWith('.js')).map(f => read(f).toString()).join('\n')
 check(!/cookie|localStorage|sessionStorage|indexedDB|sendBeacon|XMLHttpRequest|WebSocket|serviceWorker/.test(code), 'the code keeps or sends something')
 check(code.match(/\bfetch\(/g).length === 2, 'something else than the engine, the dictionaries and the recording is fetched')
 
