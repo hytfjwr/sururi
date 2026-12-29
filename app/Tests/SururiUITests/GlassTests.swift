@@ -171,4 +171,27 @@ func glasses(_ window: NSWindow) -> [NSGlassEffectView] {
             }
         }
     }
+
+    /// To get the glass ready must not be seen, nor take the keys from the app in front.
+    @Test(.enabled(if: Material.hasGlass)) func gettingReadyShowsNothing() throws {
+        let system = Material.ask
+        defer { Material.ask = system }
+        Material.ask = { .glass }
+        let window = CandidateWindow(speaker: Speaker(isOn: { false }, say: { _ in }))
+        let panel = try #require(window.view.window)
+        #expect(!panel.isVisible && !panel.canBecomeKey && !panel.canBecomeMain)
+        window.prepare()
+        #expect(!panel.isVisible && !panel.isKeyWindow && panel.alphaValue == 1)
+        #expect(NSScreen.screens.allSatisfy { !$0.frame.intersects(panel.frame) })
+        // The measuring keeps it transparent.
+        panel.alphaValue = 0
+        window.prepare()
+        #expect(!panel.isVisible && panel.alphaValue == 0)
+        // One that is open already stays where it is.
+        defer { window.hide() }
+        show(window, glance)
+        let frame = panel.frame
+        window.prepare()
+        #expect(panel.isVisible && panel.frame == frame)
+    }
 }

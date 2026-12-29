@@ -59,6 +59,19 @@ public final class CandidateWindow {
         }
     }
 
+    /// Has macOS set up the glass before anybody waits for it: the first time takes much longer than all others.
+    /// For that the window must be in order, so it is for a moment, empty and far from every screen.
+    func prepare() {
+        guard ground.material == .glass, !panel.isVisible else { return }
+        let alpha = panel.alphaValue
+        panel.alphaValue = 0
+        panel.setFrameOrigin(NSPoint(x: -20_000, y: 0))
+        panel.orderFrontRegardless()
+        CATransaction.flush()
+        panel.orderOut(nil)
+        panel.alphaValue = alpha
+    }
+
     /// Shows the choices next to `anchor`, the place of the text on the screen, or closes the window
     /// if there are none. `level` is the level of the window with the text.
     public func show(_ choices: Panel, at place: TextPlace, level: Int) {

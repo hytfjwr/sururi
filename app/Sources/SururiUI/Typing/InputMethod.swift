@@ -47,7 +47,10 @@ public final class InputMethod {
         isSecure: @escaping () -> Bool = { IsSecureEventInputEnabled() },
         front: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
     ) {
-        self.init(dictionary, store, words, preferences, choices: CandidateWindow(), isSecure: isSecure, front: front)
+        let choices = CandidateWindow()
+        self.init(dictionary, store, words, preferences, choices: choices, isSecure: isSecure, front: front)
+        // After the start, which this must not hold up.
+        DispatchQueue.main.async { choices.prepare() }
     }
 
     init(
