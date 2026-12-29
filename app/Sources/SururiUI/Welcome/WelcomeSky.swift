@@ -34,9 +34,10 @@ final class WelcomeSky: NSView {
         (self.look, self.screen, self.painter) = (look, screen, painter)
         super.init(frame: NSRect(origin: .zero, size: screen.frame.size))
         let root = CALayer()
-        root.isGeometryFlipped = true
         layer = root
         wantsLayer = true
+        // Not the layer of the view: AppKit turns that one over as it likes once it is in a window.
+        all.isGeometryFlipped = true
         all.anchorPoint = .zero
         root.addSublayer(all)
         for layer in [still, line, ring, held, heldSmall] { all.addSublayer(layer) }
