@@ -98,10 +98,12 @@ You need a Mac with Apple silicon and macOS 15 or later.
 brew install --cask hytfjwr/tap/sururi
 ```
 
-The first time, log out and in again, and add it as an input source:
+The first time, add it as an input source:
 
 1. Open System Settings, go to Keyboard, and click Edit… next to Input Sources.
 2. Click +, and choose Sururi (するり) under Japanese.
+
+If it is not in the list, log out and in again.
 
 `brew upgrade` updates it.
 After an update, macOS asks once whether Sururi may use the key to its history.
