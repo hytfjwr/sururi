@@ -47,6 +47,10 @@ final class WelcomeCourse {
         stage.onWish = { [weak self] in self?.grant($0, host) }
         flow.onTurn = { [weak self] _ in self?.turn() }
         flow.onWait = { [weak self] in self?.waits($0) }
+        flow.onOther = { [weak self] in
+            self?.small?.tell(of: $0)
+            self?.change()
+        }
         flow.onEnd = { [weak self] in self?.close() }
     }
 
@@ -82,7 +86,7 @@ final class WelcomeCourse {
         spot = .corner
         stage.skipOpening()
         small = WelcomeAside(
-            side, look, moves: moves, painter: painter,
+            side, flow.words, look, moves: moves, painter: painter,
             onBack: { [weak self] in
                 guard let self else { return }
                 if flow.isWaiting { flow.goBack() } else { comeBack() }

@@ -6,8 +6,10 @@ enum WelcomeType {
         NSFont(name: "HiraginoSans-W\(weight)", size: size) ?? .systemFont(ofSize: size, weight: weight > 5 ? .bold : .medium)
     }
 
-    static func text(_ string: String, _ font: NSFont, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0) -> NSAttributedString {
+    static func text(_ string: String, _ font: NSFont, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0, isCut: Bool = false) -> NSAttributedString {
         let style = NSMutableParagraphStyle()
+        // What is too long loses its middle.
+        if isCut { style.lineBreakMode = .byTruncatingMiddle }
         if let line {
             style.minimumLineHeight = line
             style.maximumLineHeight = line
@@ -17,9 +19,9 @@ enum WelcomeType {
 
     @MainActor static func label(
         _ string: String, _ size: CGFloat, _ weight: Int, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0,
-        isHeading: Bool = false
+        isHeading: Bool = false, isCut: Bool = false
     ) -> NSTextField {
-        let label = NSTextField(labelWithAttributedString: text(string, font(size, weight), color, line: line, kern: kern))
+        let label = NSTextField(labelWithAttributedString: text(string, font(size, weight), color, line: line, kern: kern, isCut: isCut))
         label.maximumNumberOfLines = 0
         label.sizeToFit()
         // AppKit has no name for it, but VoiceOver goes from one to the next.

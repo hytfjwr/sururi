@@ -10,8 +10,10 @@ import SururiUI
 final class InputSources: WelcomeHost {
     private let bundle: Bundle
     private let id: String
-    private var last = InputSourceState.absent
+    private var last: (InputSourceState, String?) = (.absent, nil)
     private var clock: Timer?
+    /// What was there when the system settings were opened.
+    private var known: Set<String>?
 
     init(_ bundle: Bundle, id: String) {
         self.bundle = bundle
@@ -22,14 +24,14 @@ final class InputSources: WelcomeHost {
         MainActor.assumeIsolated { clock?.invalidate() }
     }
 
-    /// Looks twice a second as long as somebody wants to know. The news that the system sends about this wait
+    /// Looks twice a second as long as somebody wants to know. The system also has news of this, but they may wait
     /// until the app is in front, which System Settings are now.
     var onSourceChange: (() -> Void)? {
         didSet {
             clock?.invalidate()
             clock = nil
             guard onSourceChange != nil else { return }
-            last = source
+            last = (source, other)
             let clock = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.look() }
             }
@@ -40,7 +42,7 @@ final class InputSources: WelcomeHost {
     }
 
     private func look() {
-        let now = source
+        let now = (source, other)
         guard now != last else { return }
         last = now
         onSourceChange?()
@@ -51,11 +53,22 @@ final class InputSources: WelcomeHost {
         return all.contains { isSet($0, kTISPropertyInputSourceIsSelected) } ? .selected : .added
     }
 
+    var other: String? {
+        guard let known, source == .absent, let other = added.first(where: { !known.contains(name($0) ?? "") }) else { return nil }
+        return text(other, kTISPropertyLocalizedName)
+    }
+
+    var words: SettingsWords {
+        let name = bundle.localizedString(forKey: "com.apple.inputmethod.Japanese", value: nil, table: "InfoPlist")
+        return SettingsWords(Locale.preferredLanguages.first ?? "ja", source: name)
+    }
+
     /// An app can also ask macOS to add it, and macOS asks the person then. But its settings refuse what they have
     /// not read yet, and they read only what has been added, so the question never comes.
     func openSystemSettings() {
         // The system finds out by itself what is in the folder of the input methods, but takes its time.
         if parent == nil { TISRegisterInputSource(bundle.bundleURL as CFURL) }
+        known = Set(added.compactMap(name))
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")!)
     }
 
@@ -79,12 +92,20 @@ final class InputSources: WelcomeHost {
         return TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] ?? []
     }
 
+    /// All that the person can type with. A parent is there only for its modes.
+    private var added: [TISInputSource] {
+        let filter = [kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as String] as CFDictionary
+        let all = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource] ?? []
+        return all.filter { text($0, kTISPropertyInputSourceType) != kTISTypeKeyboardInputMethodModeEnabled as String }
+    }
+
     private var parent: TISInputSource? { all.first { name($0) == id } }
     private var mode: TISInputSource? { all.first { name($0) == id + ".Japanese" } }
 
-    private func name(_ source: TISInputSource) -> String? {
-        TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
-            .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+    private func name(_ source: TISInputSource) -> String? { text(source, kTISPropertyInputSourceID) }
+
+    private func text(_ source: TISInputSource, _ key: CFString) -> String? {
+        TISGetInputSourceProperty(source, key).map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
     }
 
     private func isSet(_ source: TISInputSource?, _ key: CFString) -> Bool {
