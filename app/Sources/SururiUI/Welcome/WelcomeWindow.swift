@@ -60,7 +60,14 @@ struct WelcomeSurroundings {
         var bar: CGFloat = 0
         var scale: CGFloat
 
-        var place: WelcomePlace { WelcomePlace(screen: frame.size, lift: max(24, visible.minY - frame.minY)) }
+        /// How much larger than drawn all of it is shown. The pages are made for a screen of 1680 by 1050 points,
+        /// and would be lost on a much larger one. The steps keep the lines sharp.
+        var zoom: CGFloat { max(1, (min(frame.width / 1680, frame.height / 1050) * 4).rounded(.down) / 4) }
+
+        /// In the points of the pages, not in those of the screen.
+        var place: WelcomePlace {
+            WelcomePlace(screen: CGSize(width: frame.width / zoom, height: frame.height / zoom), lift: max(24, (visible.minY - frame.minY) / zoom))
+        }
     }
 
     /// The one with this number, or if there is none, the one that has the keyboard.
