@@ -94,6 +94,7 @@ public final class InputMethod {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "設定…", action: Selector(("openSettings:")), keyEquivalent: "")
+        menu.addItem(withTitle: "使い方…", action: Selector(("openWelcome:")), keyEquivalent: "")
         menu.addItem(withTitle: "するりについて", action: Selector(("openAbout:")), keyEquivalent: "")
         return menu
     }

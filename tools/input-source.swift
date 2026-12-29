@@ -25,9 +25,8 @@ let isAdded = sources.contains { source in
 }
 if !isAdded {
     print("""
-        It is not among the input sources yet. Add it once in System Settings:
-          Keyboard > Input Sources > Edit... > + > Japanese > Sururi
-        If it is not in that list, log out and in again.
+        It is not among the input sources yet. Open it, and it shows how to add it:
+          open "\(arguments[2])"
         """)
 } else if arguments[1] == "register" {
     print("The next key starts the new version.")
