@@ -37,8 +37,9 @@
     <h1>英字も日本語も、<span class="whole">ひと続きに打てる。</span></h1>
     <p class="lead">Mac の日本語入力です。<span data-for="keys">そのまま、ローマ字で打ってみてください。</span><span data-for="touch">下に触れて、ローマ字で打ってみてください。</span></p>
     <div class="get" id="install">
-      <div class="command"><code tabindex="0" aria-label="入れるためのコマンド">brew install --cask hytfjwr/tap/sururi</code><button type="button" class="copy" hidden aria-live="polite">コピー</button></div>
-      <p class="small">コピーして、ターミナルで実行すると、Homebrew で入ります。初回は、<span class="whole">システム設定の「キーボード」で、</span><span class="whole">入力ソースに「するり」を追加します。</span><br>macOS 15 以降、Apple シリコンの Mac 用。</p>
+      <div class="command"><code tabindex="0" aria-label="入れるためのコマンド">brew install --cask hytfjwr/tap/sururi &amp;&amp;
+open ~/Library/"Input Methods"/Sururi.app</code><button type="button" class="copy" hidden aria-live="polite">コピー</button></div>
+      <p class="small">コピーして、ターミナルで実行すると、Homebrew で入ります。<span class="whole">入れ終わると、案内の画面が開きます。</span><br>macOS 15 以降、Apple シリコンの Mac 用。</p>
     </div>
     <div class="status" id="status"><p>上から、打ったキー、かな、変換した文です。</p><noscript><p>ここで打って試すには、JavaScript を有効にしてください。</p></noscript></div>
   </header>
@@ -101,8 +102,7 @@
 <section class="own">
   <i data-knot="via" class="left"></i>
   <div class="words"><h2><span class="whole">自分の言葉も、</span><span class="whole">ひと続きに</span></h2>
-  <p>名前や用語は、登録すると文の中でも使われます。住所やあいさつは、短い読みで出てきます。</p>
-  <p class="small">次の版から使えます。</p></div>
+  <p>名前や用語は、登録すると文の中でも使われます。住所やあいさつは、短い読みで出てきます。</p></div>
   <div class="short" data-knot="short"><p>めーる</p><p><b>hanako@example.com</b></p><p>おせわ</p><p><b>いつもお世話になっております。</b></p></div>
 </section>
 
@@ -132,8 +132,9 @@
 <section class="install">
   <i data-knot="via" class="phone high"></i>
   <div><h2>Homebrew で入れる</h2>
-  <div class="command"><code tabindex="0" aria-label="入れるためのコマンド">brew install --cask hytfjwr/tap/sururi</code><button type="button" class="copy" hidden aria-live="polite">コピー</button></div>
-  <p class="small">入力ソースの一覧に出ないときは、一度ログアウトします。</p>
+  <div class="command"><code tabindex="0" aria-label="入れるためのコマンド">brew install --cask hytfjwr/tap/sururi &amp;&amp;
+open ~/Library/"Input Methods"/Sururi.app</code><button type="button" class="copy" hidden aria-live="polite">コピー</button></div>
+  <p class="small">入れ終わると、案内の画面が開きます。</p>
   <p class="small"><a href="https://github.com/hytfjwr/sururi#ソースから作る">ソースから作る</a></p></div>
   <div class="last" data-knot="mark"><div class="instead">{{mark}}</div></div>
 </section>

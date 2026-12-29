@@ -71,7 +71,7 @@ h1 { font-size: clamp(32px, 5.42vw, 104px); line-height: 1.24 }
 .lead { font-size: 18px }
 .get { grid-column: 2; grid-row: 2 / 4; padding-top: 8px }
 .command { display: flex; align-items: center; gap: 12px; background: var(--code); color: #fff1ea; border-radius: 16px; padding: 7px 7px 7px 20px; min-height: 58px }
-.command code { flex: 1; font-size: 15.5px; white-space: nowrap; overflow-x: auto; scrollbar-width: none }
+.command code { flex: 1; font-size: 14px; line-height: 1.65; white-space: pre; overflow-x: auto; scrollbar-width: none }
 .command button { font: inherit; font-size: 14px; font-weight: 600; min-width: 8.4em; padding: 10px 0; border: 0; border-radius: 11px; background: #ffc3bb; color: #2a1217; cursor: pointer }
 .command button:hover { background: #ffdcd3 }
 .get .small { margin: 9px 0 0 20px; font-size: 13.5px }
@@ -227,7 +227,7 @@ footer ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 26px; bac
   .words p, .blood p { font-size: 16.5px }
   .blood p { margin-top: 90px; padding-right: 18px }
   .letters { text-align: start } .letters .typed { margin-top: 40px; font-size: 3vw } .letters .turned { font-size: 4.2vw; margin-top: 70px }
-  .get .whole { display: inline } .command { flex-wrap: wrap; padding: 14px 7px 7px } .command code { flex-basis: 100%; font-size: min(13px, 3.3vw); text-align: center } .command button { width: 100% }
+  .get .whole { display: inline } .command { flex-wrap: wrap; padding: 14px 7px 7px } .command code { flex: none; max-width: 100%; margin: 0 auto; font-size: min(13px, 3.1vw) } .command button { width: 100% }
   .fork b { font-size: 34vw } .fork { margin-top: 40px } .speed { padding-top: 190px } .speed h2 { margin-left: 24px }
   .count { margin-left: 24px } .speed .facts, .speed .small { margin-left: 24px } .facts { grid-template-columns: 1fr 1fr; gap: 20px } .facts dd { font-size: 27px }
   .scale { font-size: 13.5px; gap: 24px; padding: 14px 12px 0 20px; height: 120px }
