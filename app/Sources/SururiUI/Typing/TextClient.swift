@@ -44,12 +44,18 @@ public protocol TextClient: AnyObject {
     func mark(_ marked: Marked)
     /// The place on the screen of a character of the inline text, or nil if the app does not say.
     func place(at index: Int) -> TextPlace?
+    /// What is selected in the field, or nil if that is nothing, too much, or not known.
+    var selection: String? { get }
     /// The level of the window with the field.
     var level: Int { get }
     /// The bundle identifier of the app.
     var app: String? { get }
     /// Tells the system which mode is on.
     func select(_ mode: InputMode)
+}
+
+extension TextClient {
+    public var selection: String? { nil }
 }
 
 extension Marked {

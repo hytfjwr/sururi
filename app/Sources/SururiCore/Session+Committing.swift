@@ -25,6 +25,12 @@ extension Session {
         discard()
     }
 
+    /// The keys of what is being typed, if they make neither kana nor a word. An abbreviation is like that.
+    public var strayKeys: String? {
+        guard case .composing = stage, !composition.hasEnglish, composition.reading(settings.width).hasLetters else { return nil }
+        return String(decoding: composition.allKeys, as: UTF8.self)
+    }
+
     /// What has been typed without a conversion. If there are words in letters, it is cut into phrases,
     /// so that they are remembered as words.
     func asTyped() -> Candidate {

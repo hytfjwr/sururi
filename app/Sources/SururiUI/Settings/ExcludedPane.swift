@@ -10,7 +10,7 @@ private final class ExcludedStage: StageView {
 }
 
 /// A row with the band when it is selected.
-private final class ExcludedRow: NSTableRowView {
+class BandRow: NSTableRowView {
     override func drawSelection(in dirtyRect: NSRect) {
         Palette.current.drawBand(NSRect(x: 0, y: 0, width: bounds.width - 10, height: bounds.height))
     }
@@ -18,6 +18,10 @@ private final class ExcludedRow: NSTableRowView {
     // The band is light, so the text on it stays as it is.
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 
+    override var isSelected: Bool { didSet { for cell in subviews { cell.needsDisplay = true } } }
+}
+
+private final class ExcludedRow: BandRow {
     override var isSelected: Bool {
         didSet {
             for case let cell as NSTableCellView in subviews { ExcludedPane.style(cell, isSelected) }
@@ -178,7 +182,7 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
 }
 
 /// A table whose rows go with the Delete key.
-final class DeletableTable: NSTableView {
+class DeletableTable: NSTableView {
     var onDelete: () -> Void = {}
 
     override func keyDown(with event: NSEvent) {

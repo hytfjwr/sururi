@@ -5,19 +5,22 @@ import SururiStore
 /// The tabs in the toolbar. The window is as high as the chosen one needs.
 final class SettingsTabs: NSTabViewController {
     let input: InputPane
+    let words: WordsPane
     let history: HistoryPane
     let excluded: ExcludedPane
 
-    private var panes: [SettingsPane] { [input, history, excluded] }
+    private var panes: [SettingsPane] { [input, words, history, excluded] }
 
-    init(_ preferences: Preferences, _ store: HistoryStore, _ dictionary: DictionaryFile, _ environment: SettingsEnvironment) {
-        input = InputPane(preferences, dictionary)
-        history = HistoryPane(preferences, store, environment)
-        excluded = ExcludedPane(preferences, environment.apps)
+    init(_ method: InputMethod, _ environment: SettingsEnvironment) {
+        input = InputPane(method.preferences, method.dictionary)
+        words = WordsPane(method, environment)
+        history = HistoryPane(method.preferences, method.store, environment)
+        excluded = ExcludedPane(method.preferences, environment.apps)
         super.init(nibName: nil, bundle: nil)
         tabStyle = .toolbar
         transitionOptions = []
         add(input, "入力", "keyboard")
+        add(words, "辞書", "character.book.closed")
         add(history, "履歴", "clock")
         add(excluded, "記録しないアプリ", "shield")
     }
@@ -53,6 +56,15 @@ final class SettingsTabs: NSTabViewController {
     func refresh() {
         for pane in panes where pane.isViewLoaded { pane.refresh() }
         fit()
+    }
+
+    func select(_ part: SettingsPart) {
+        selectedTabViewItemIndex = switch part {
+        case .input: 0
+        case .words: 1
+        case .history: 2
+        case .excluded: 3
+        }
     }
 }
 

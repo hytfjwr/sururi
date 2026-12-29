@@ -71,7 +71,9 @@ private final class Performance {
         self.dictionary = dictionary
         self.store = store
         self.folder = folder
-        method = InputMethod(dictionary, store, preferences, choices: stage.choices, isSecure: { false }, front: { nil })
+        // Never started, so there is nothing in it and it reads no file.
+        let words = WordStore(file: folder.appending(path: "words"), sealer: EnclaveSealer())
+        method = InputMethod(dictionary, store, words, preferences, choices: stage.choices, isSecure: { false }, front: { nil })
         typing = Typing(method, stage.field)
         record = Record(scenes: story.map { scene in
             .init(id: scene.id, caption: Dictionary(uniqueKeysWithValues: scene.caption.map { ($0.key.rawValue, $0.value) }),

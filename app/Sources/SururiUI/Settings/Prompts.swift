@@ -11,6 +11,8 @@ struct Question: Equatable {
         title: "古い履歴が消えます", message: "設定した件数を超えた分は、古いものから消えます。元には戻せません。", confirm: "消して変更")
     static let shorterTime = Question(
         title: "古い履歴が消えます", message: "設定した期間より古いものが消えます。元には戻せません。", confirm: "消して変更")
+    static let newWords = Question(
+        title: "辞書を新しく始めますか?", message: "読めなくなった辞書のファイルを消します。元には戻せません。", confirm: "消して始める")
     static let everything = Question(
         title: "履歴をすべて消しますか?", message: "暗号の鍵も捨てるので、元には戻せません。予測も最初の状態に戻ります。", confirm: "すべて消す")
 }

@@ -1,5 +1,6 @@
 import AppKit
 import SururiCore
+import SururiEngine
 import Synchronization
 import Testing
 @testable import SururiStore
@@ -30,6 +31,10 @@ private final class Fixture {
     var history: URL { directory.appending(path: "history") }
     let keys = Keys()
     var store: HistoryStore
+    var words: WordStore
+    /// The file of the user dictionary.
+    var file: URL { directory.appending(path: "words") }
+    let pasteboard = NSPasteboard.withUniqueName()
     var running: [ListedApp] = []
     var installed: [ListedApp] = []
     var yes = true
@@ -44,6 +49,8 @@ private final class Fixture {
         let defaults = try #require(UserDefaults(suiteName: suite))
         preferences = Preferences(defaults)
         store = HistoryStore(directory: directory.appending(path: "history"), keys: keys, seed: Array("かいぎ会議".utf8), now: { now })
+        words = WordStore(file: directory.appending(path: "words"), sealer: OpenSealer())
+        words.start()
     }
 
     var environment: SettingsEnvironment {
@@ -58,10 +65,14 @@ private final class Fixture {
                 },
                 deletionFailed: { [unowned self] _ in failures += 1 }),
             now: { Date(timeIntervalSince1970: Double(now)) },
-            calendar: tokyo)
+            calendar: tokyo, pasteboard: pasteboard)
     }
 
-    func makeWindow() -> SettingsWindow { SettingsWindow(preferences, store, dictionary, environment: environment) }
+    func makeWindow() -> SettingsWindow {
+        let method = InputMethod(
+            dictionary, store, words, preferences, choices: FakeChoices(), isSecure: { false }, front: { nil })
+        return SettingsWindow(method, environment: environment)
+    }
 
     /// The next start of the app on the same files, before it has read them.
     func restart() {
@@ -82,6 +93,7 @@ private final class Fixture {
     func remove() {
         UserDefaults.standard.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
+        pasteboard.releaseGlobally()
     }
 }
 
@@ -102,6 +114,19 @@ private func app(_ id: String, _ name: String, _ icon: NSImage = NSImage(size: N
 }
 
 private let sentences = ["kaiginosiryouwookurimasu", "kaigisituwoyoyakusimasita"]
+
+/// Made up, like everything in the pictures.
+private let registered = [
+    UserWord(reading: "するり", text: "Sururi", kind: .word, time: now),
+    UserWord(reading: "おせわ", text: "いつもお世話になっております。\n架空商事の山田です。", kind: .text, time: now),
+    UserWord(reading: "めあど", text: "hanako@example.com", kind: .text, time: now),
+    UserWord(reading: "じゅうしょ", text: "東京都千代田区架空町1-2-3 サンプルビル 4 階", kind: .text, time: now),
+    UserWord(reading: "きさらぎ", text: "如月", kind: .word, time: now),
+    UserWord(reading: "かくにん", text: "ご確認のほど、よろしくお願いいたします。", kind: .text, time: now),
+    UserWord(reading: "ぶらっど", text: "Blood", kind: .word, time: now),
+    UserWord(reading: "おりはらこうえん", text: "折原公園", kind: .word, time: now),
+    UserWord(reading: "addr", text: "1-2-3 Example-cho, Chiyoda-ku, Tokyo", kind: .text, time: now),
+]
 
 /// Opens a tab, which builds it.
 @MainActor
@@ -472,6 +497,129 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(empty.map(\.title) == ["記録したくないアプリを開いてから押してください"] && !empty[0].isEnabled)
     }
 
+    // MARK: The user dictionary
+
+    /// The tab with the words of `registered`, whose readings are not in this order.
+    private func openWords(_ fixture: Fixture, _ words: [UserWord] = registered) async throws -> WordsPane {
+        try await wait { fixture.words.isLoaded }
+        fixture.words.add(words)
+        return open(\.words, of: fixture.makeWindow())
+    }
+
+    private func select(_ rows: IndexSet, in pane: WordsPane) {
+        pane.table.selectRowIndexes(rows, byExtendingSelection: false)
+        pane.tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification))
+    }
+
+    @Test func theDictionaryIsInTheOrderOfItsReadings() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture)
+        #expect(pane.rows.map(\.reading) == [
+            "addr", "おせわ", "おりはらこうえん", "かくにん", "きさらぎ", "じゅうしょ", "するり", "ぶらっど", "めあど",
+        ])
+        #expect(pane.table.numberOfRows == 9 && pane.add.isEnabled && !pane.change.isEnabled && !pane.remove.isEnabled)
+        select([1], in: pane)
+        #expect(pane.change.isEnabled && pane.remove.isEnabled)
+        select([1, 2], in: pane)
+        #expect(!pane.change.isEnabled && pane.remove.isEnabled)
+        let cell = pane.tableView(pane.table, viewFor: nil, row: 1)
+        #expect(cell?.accessibilityValue() as? String == "定型文、おせわ、いつもお世話になっております。 架空商事の山田です。")
+    }
+
+    @Test func anEmptyDictionaryShowsExamples() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture, [])
+        #expect(pane.rows.isEmpty && pane.table.numberOfRows == 3)
+        #expect(!pane.tableView(pane.table, shouldSelectRow: 0) && !pane.remove.isEnabled)
+        // They go with the first word.
+        let editor = pane.editor(nil)
+        editor.loadViewIfNeeded()
+        editor.reading.take("きさらぎ")
+        editor.text.take("如月")
+        editor.finish()
+        #expect(pane.rows.map(\.text) == ["如月"] && pane.table.numberOfRows == 1 && pane.table.selectedRow == 0)
+        #expect(pane.tableView(pane.table, shouldSelectRow: 0))
+    }
+
+    @Test func changingAWordInTheList() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture)
+        let editor = pane.editor(pane.rows[4])
+        editor.loadViewIfNeeded()
+        editor.reading.text = "むつき"
+        editor.text.text = "睦月"
+        editor.finish()
+        #expect(pane.rows.count == 9 && pane.rows[7].text == "睦月" && pane.table.selectedRowIndexes == [7])
+        #expect(!pane.rows.contains { $0.reading == "きさらぎ" })
+    }
+
+    @Test func deletingWordsAndTakingItBack() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture)
+        let whole = pane.rows
+        select([1, 4], in: pane)
+        pane.table.keyDown(with: try #require(key("\u{7f}", code: 51)))
+        #expect(pane.rows.count == 7 && fixture.words.words.count == 7 && pane.table.selectedRow == 1)
+        #expect(pane.note.stringValue.contains("2 件") && pane.note.stringValue.contains("⌘Z"))
+        pane.undo()
+        #expect(pane.rows == whole && pane.table.selectedRowIndexes == [1, 4])
+        pane.undo()
+        #expect(pane.rows == whole)
+
+        // The last one leaves the examples, which cannot go.
+        select(IndexSet(0..<9), in: pane)
+        pane.removeSelected()
+        #expect(pane.rows.isEmpty && pane.table.numberOfRows == 3 && !pane.remove.isEnabled)
+        pane.removeSelected()
+        pane.undo()
+        #expect(pane.rows == whole)
+    }
+
+    @Test func listsAreCopiedAndPasted() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture)
+        let whole = pane.rows
+        select([0, 1], in: pane)
+        pane.table.onCopy()
+        let lines = try #require(fixture.pasteboard.string(forType: .string))
+        #expect(lines.hasPrefix("addr\t1-2-3 Example-cho") && lines.split(separator: "\n").count == 2)
+
+        pane.table.onPaste()
+        #expect(pane.rows == whole && pane.note.stringValue == "どれも登録してあります。")
+        pane.removeSelected()
+        pane.table.onPaste()
+        #expect(pane.rows.map(\.text) == whole.map(\.text) && pane.table.selectedRowIndexes == [0, 1])
+        #expect(pane.note.stringValue == "2 件を登録しました。")
+
+        fixture.pasteboard.clearContents()
+        fixture.pasteboard.setString("ただの文です。", forType: .string)
+        pane.table.onPaste()
+        #expect(pane.rows.count == 9 && pane.note.stringValue.contains("タブ"))
+    }
+
+    @Test func aDictionaryThatCannotBeRead() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try Data("これは辞書ではありません".utf8).write(to: fixture.file)
+        let words = WordStore(file: fixture.file, sealer: OpenSealer())
+        fixture.words = words
+        words.start()
+        try await wait { words.state != .loading }
+        let pane = open(\.words, of: fixture.makeWindow())
+        #expect(words.state == .unreadable && !pane.startAnew.isHidden && pane.add.isHidden && pane.table.numberOfRows == 0)
+        fixture.yes = false
+        pane.startAnew.performClick(nil)
+        #expect(fixture.asked == [.newWords] && words.state == .unreadable && FileManager.default.fileExists(atPath: fixture.file.path))
+        fixture.yes = true
+        pane.startAnew.performClick(nil)
+        #expect(words.state == .ready && pane.startAnew.isHidden && !pane.add.isHidden && pane.table.numberOfRows == 3)
+    }
+
     @Test func namesOfAppsThatAreNotInstalled() {
         let apps = AppList(running: { [] }, installed: { _ in nil })
         let names = [
@@ -492,7 +640,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(settings.tabs.tabViewItems.allSatisfy { $0.image != nil })
 
         let top = window.frame.maxY
-        for pane in [settings.tabs.history, open(\.excluded, of: settings), settings.tabs.input] as [SettingsPane] {
+        for pane in [settings.tabs.history, open(\.excluded, of: settings), settings.tabs.words, settings.tabs.input] as [SettingsPane] {
             settings.tabs.selectedTabViewItemIndex = settings.tabs.tabViewItems.firstIndex { $0.viewController === pane }!
             let content = window.contentRect(forFrameRect: window.frame)
             #expect(window.title == pane.title && window.frame.maxY == top)
@@ -502,6 +650,10 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
             #expect(!fields.contains { $0.isEditable || $0.isSelectable })
         }
         #expect(!window.isVisible)
+        for (part, title) in [(SettingsPart.words, "辞書"), (.excluded, "記録しないアプリ"), (.input, "入力"), (.history, "履歴")] {
+            settings.select(part)
+            #expect(window.title == title)
+        }
     }
 
     @Test func escapeAndCommandWClose() throws {
@@ -535,9 +687,28 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
             app(id, names[i], NSImage(systemSymbolName: symbols[i], accessibilityDescription: nil)!)
         }
 
+        try await wait { fixture.words.isLoaded }
         for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             let settings = fixture.makeWindow()
             settings.window.appearance = NSAppearance(named: look)
+            _ = open(\.words, of: settings)
+            try draw(settings.window, "settings-words-empty-\(name)")
+        }
+        fixture.words.add(registered)
+        for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            let settings = fixture.makeWindow()
+            settings.window.appearance = NSAppearance(named: look)
+            let words = open(\.words, of: settings)
+            words.table.selectRowIndexes([2], byExtendingSelection: false)
+            try draw(settings.window, "settings-words-\(name)")
+            for (word, start, title) in [(nil, "", "new"), (registered[1], "", "text"), (registered[0], "", "word")] {
+                let editor = WordEditor(settings.tabs.words.method, changing: word, text: start)
+                editor.loadViewIfNeeded()
+                try picture(
+                    editor.view, size: editor.view.fittingSize, look: look, name: "settings-word-\(title)-\(name)",
+                    ground: .windowBackgroundColor)
+            }
+
             _ = open(\.input, of: settings)
             try draw(settings.window, "settings-input-\(name)")
             let history = open(\.history, of: settings)
