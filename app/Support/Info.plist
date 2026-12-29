@@ -68,7 +68,7 @@
 				<key>tsInputModeDefaultStateKey</key>
 				<false/>
 				<key>tsInputModeIsVisibleKey</key>
-				<true/>
+				<false/>
 				<key>tsInputModeJISKeyboardShortcutKey</key>
 				<integer>2</integer>
 				<key>tsInputModeKeyEquivalentKey</key>
@@ -97,7 +97,7 @@
 				<key>tsInputModeDefaultStateKey</key>
 				<false/>
 				<key>tsInputModeIsVisibleKey</key>
-				<true/>
+				<false/>
 				<key>tsInputModeJISKeyboardShortcutKey</key>
 				<integer>3</integer>
 				<key>tsInputModeKeyEquivalentKey</key>
@@ -117,8 +117,6 @@
 		<key>tsVisibleInputModeOrderedArrayKey</key>
 		<array>
 			<string>com.apple.inputmethod.Japanese</string>
-			<string>com.apple.inputmethod.Japanese.Katakana</string>
-			<string>com.apple.inputmethod.Roman</string>
 		</array>
 	</dict>
 	<key>InputMethodConnectionName</key>
