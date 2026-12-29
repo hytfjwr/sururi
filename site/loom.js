@@ -2,9 +2,11 @@
 import { fits, layout, shapes } from './weave.js?v=dev'
 
 const NS = 'http://www.w3.org/2000/svg'
-const ROWS = ['k', 'top', 'mid', 'low']
 
 export class Loom {
+  /// Called after each step.
+  painted = null
+
   constructor(svg, size) {
     this.svg = svg
     this.calm = matchMedia('(prefers-reduced-motion: reduce)')
@@ -46,12 +48,7 @@ export class Loom {
       this.ticket = 0
       this.now = structuredClone(this.goal)
     } else {
-      for (const row of ROWS) {
-        const now = this.now[row], goal = this.goal[row]
-        // What is new comes out of the end.
-        while (now.length < goal.length) now.push(now.at(-1))
-        now.length = goal.length
-      }
+      this.follow()
       if (!this.ticket) {
         this.last = performance.now()
         this.ticket = requestAnimationFrame(t => this.step(t))
@@ -60,17 +57,32 @@ export class Loom {
     this.paint()
   }
 
+  /// Only the beginnings of the rows and the scale glide. The rest of a row keeps to its beginning, so that the
+  /// letters, which are there at once, are never outside their bands.
+  follow() {
+    const { goal, now } = this, k = now.k[0] / goal.k[0]
+    const row = (all, name) => all.map(x => now[name][0] + (x - goal[name][0]) * k)
+    this.now = { ...goal, k: now.k, top: row(goal.top, 'top'), spot: row(goal.spot, 'top'), mid: row(goal.mid, 'mid'), low: row(goal.low, 'low') }
+  }
+
+  /// Takes the step of this frame now, for who draws after it: the letters and the bands are then of the same one.
+  hurry(t) {
+    if (!this.ticket) return
+    cancelAnimationFrame(this.ticket)
+    this.step(t)
+  }
+
   step(t) {
     const part = 1 - Math.exp(-Math.min(50, Math.max(0, t - this.last)) / 45)
     this.last = t
     let left = 0
-    for (const row of ROWS) {
-      const now = this.now[row]
-      this.goal[row].forEach((goal, i) => {
-        left = Math.max(left, Math.abs(goal - now[i]))
-        now[i] += (goal - now[i]) * part
-      })
+    for (const row of ['k', 'top', 'mid', 'low']) {
+      const way = this.goal[row][0] - this.now[row][0]
+      // The scale moves the end of a row by as much as the row is long.
+      left = Math.max(left, Math.abs(way) * (row === 'k' ? this.goal.wide : 1))
+      this.now[row][0] += way * part
     }
+    this.follow()
     const isDone = left < .3
     if (isDone) this.now = structuredClone(this.goal)
     this.paint()
@@ -96,5 +108,6 @@ export class Loom {
     const x = this.frame.keys ? caret[0] : this.svg.clientWidth / 2
     set(this.caret, 'class', caret[3])
     set(this.caret, 'd', `M${x} ${caret[1]}L${x} ${caret[2]}`)
+    this.painted?.()
   }
 }

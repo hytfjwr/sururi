@@ -1,82 +1,109 @@
-/* The colours are those of the mark. --letters is the pink beside them, for what stays English. */
+/* The colours are those of the mark. */
 :root {
   color-scheme: light dark;
-  --ground: light-dark(#fff4f1, #201618);
-  --ink: light-dark(#40292d, #fdeeea);
-  --soft: light-dark(#7a5a5e, #d3b7b6);
-  --accent: light-dark(#c42a40, #ffa3aa);
-  --raised: light-dark(#ffe3df, #38282c);
-  --line: light-dark(#f7cdc9, #5e434b);
-  --icon: light-dark(#d23047, #38282c);
-  --icon-line: light-dark(#fff4f1, #ffa3aa);
-  --tone-0: light-dark(#d23047, #cf3a4d);
-  --tone-1: light-dark(#c42a40, #b93043);
-  --tone-2: light-dark(#ad2338, #a3283b);
-  --on-kana: #fff;
-  --letters: light-dark(#ffbfb8, #ffd9d3);
-  --on-letters: #40292d;
-  --code: light-dark(#40292d, #201618);
-  --on-code: #fff4f1;
+  --ground: light-dark(#fff5ee, #140a0d);
+  --ink: light-dark(#2a1217, #fff1ea);
+  --soft: light-dark(#6d4a50, #d9bdb9);
+  --accent: light-dark(#bd2640, #ffa3aa);
+  --raised: light-dark(#ffe6de, #2b181d);
+  --line: light-dark(#f3cbc3, #52363d);
+  --icon: light-dark(#2a1217, #fff1ea);
+  --icon-line: light-dark(#fff5ee, #140a0d);
+  --thread: light-dark(#d23047, #ff8f94);
+  --letters: light-dark(#c42a40, #ff9f9c);
+  --code: light-dark(#2a1217, #2b181d);
   --font-head: "Zen Maru Gothic Sururi", "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans JP", sans-serif;
   --font-type: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans JP", sans-serif;
   --font-text: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
-  --edge: clamp(20px, 5vw, 76px);
+  --font-number: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+  --font-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* In a very wide window what there is to read stands in the middle, and is not spread over it. */
+  --edge: max(clamp(20px, 5vw, 76px), 50vw - 884px);
 }
 :lang(en) { --font-text: system-ui, "Hiragino Sans", sans-serif }
 
 * { box-sizing: border-box; margin: 0 }
-html { background: var(--ground); color: var(--ink); font: 400 17px/1.9 var(--font-text); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth }
+html { background: var(--ground); color: var(--ink); font: 400 17px/1.9 var(--font-text); -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
 html:lang(en) { line-height: 1.65 }
-body { max-width: 1560px; margin: 0 auto }
+body { position: relative; overflow-x: clip; isolation: isolate }
 a { color: var(--accent); text-underline-offset: .28em; text-decoration-thickness: 2px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent) }
 a:hover { text-decoration-color: currentColor }
+p a { color: inherit }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 10px }
-h1, h2 { font-family: var(--font-head); font-weight: 700; line-height: 1.4; text-wrap: balance; word-break: auto-phrase }
-h1 { font-size: clamp(30px, 4vw, 58px); letter-spacing: .01em }
-h2 { font-size: clamp(25px, 2.7vw, 38px); margin-bottom: .5em }
-:lang(en) :is(h1, h2) { line-height: 1.2 }
-code, kbd { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .92em }
+h1, h2 { font-family: var(--font-head); font-weight: 700; text-wrap: balance; word-break: auto-phrase }
+h2 { font-size: clamp(27px, 3.3vw, 52px); line-height: 1.32; letter-spacing: .005em; margin-bottom: .5em }
+:lang(en) h2 { line-height: 1.16 }
+code, kbd { font-family: var(--font-code); font-size: .92em }
 .whole { display: inline-block }
+p { text-wrap: pretty }
 p + p { margin-top: .8em }
 [hidden] { display: none !important }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.small { font-size: 14px; line-height: 1.75; color: var(--soft) }
+
+/* Behind the page: the light and the thread, or the thread alone as a drawing */
+.layer { position: absolute; inset: 0; overflow: hidden; z-index: -1; pointer-events: none }
+.layer canvas { position: absolute; left: 0; top: 0; will-change: transform }
+.layer canvas:first-child { image-rendering: pixelated }
+.thread { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; fill: none; stroke: var(--thread); stroke-linecap: round }
+.thread .row { stroke: #c92d44 } .thread .letters { fill: none; stroke: light-dark(#f58f8b, #ffe0d6) } .thread .waits { stroke: light-dark(#d9b4ae, #74565d) }
+/* What the thread draws, for as long as there is none */
+.threaded .instead { display: none }
 
 /* The head, with the mark that draws itself once */
-.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px var(--edge) 0 }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 24px var(--edge) 0 }
 .brand { display: flex; align-items: center; gap: 15px; color: var(--ink) }
-.brand .mark { width: 50px; height: 50px; padding: 10px 9px; border-radius: 22.5%; background: var(--icon); color: var(--icon-line); overflow: visible }
-.brand .name { height: 27px; width: auto }
+.brand .mark { width: 38px; height: 38px; color: var(--thread); overflow: visible }
+.brand .name { height: 24px; width: auto }
 .top nav { display: flex; gap: 8px 24px; font-size: 15px }
-.mark path { stroke-dasharray: 1; animation: brush 1.5s cubic-bezier(.5, .05, .25, 1) .25s backwards }
+.top nav a { color: var(--ink); text-decoration: none }
+.top nav a:hover { text-decoration: underline; text-decoration-thickness: 2px }
+.brand .mark path { stroke-dasharray: 1; animation: brush 1.5s cubic-bezier(.5, .05, .25, 1) .25s backwards }
 @keyframes brush { 0% { stroke-dashoffset: 1; opacity: 0 } 1% { opacity: 1 } to { stroke-dashoffset: 0 } }
 
 /* The first screen. Everything around the drawing has its room from the start, so that nothing moves while it
    plays or somebody types. tools/site/still.mjs checks that. */
-.hero > header { display: grid; grid-template-columns: 1fr minmax(0, 27em); gap: 12px 56px; align-items: end; padding: clamp(20px, 4.4vh, 46px) var(--edge) 0 }
-.lead { color: var(--soft); font-size: 16px }
+.hero { position: relative; min-height: clamp(860px, 100svh, 1200px); padding-bottom: 190px }
+.hero > header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 6px 56px; align-items: start; padding: clamp(18px, 3.4vh, 40px) var(--edge) 0 }
+h1 { font-size: clamp(32px, 5.42vw, 104px); line-height: 1.24 }
+.hero h1 { grid-column: 1 / -1; font-feature-settings: "palt"; text-wrap: nowrap; margin-bottom: 10px }
+.hero h1:lang(en) { font-size: clamp(30px, 5.3vw, 102px) }
+.lead { font-size: 18px }
+.get { grid-column: 2; grid-row: 2 / 4; padding-top: 8px }
+.command { display: flex; align-items: center; gap: 12px; background: var(--code); color: #fff1ea; border-radius: 16px; padding: 7px 7px 7px 20px; min-height: 58px }
+.command code { flex: 1; font-size: 15.5px; white-space: nowrap; overflow-x: auto; scrollbar-width: none }
+.command button { font: inherit; font-size: 14px; font-weight: 600; min-width: 8.4em; padding: 10px 0; border: 0; border-radius: 11px; background: #ffc3bb; color: #2a1217; cursor: pointer }
+.command button:hover { background: #ffdcd3 }
+.get .small { margin: 9px 0 0 20px; font-size: 13.5px }
 [data-for=touch] { display: none }
 @media (pointer: coarse) { [data-for=keys] { display: none } [data-for=touch] { display: inline } }
 .done { height: 46px; margin: 0 var(--edge); overflow: hidden; white-space: nowrap; font: 19px/46px var(--font-type) }
 .surface { position: relative; height: {{wide-height}}px }
-@media (max-height: 859px) { .surface { height: {{short-height}}px } }
-@media (max-width: 640px) { .surface { height: {{phone-height}}px } }
 .surface input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; font-size: 16px; caret-color: transparent; cursor: text }
 .surface:has(input:focus-visible)::after { content: ""; position: absolute; inset: -12px 6px -4px; border: 3px solid var(--accent); border-radius: 26px; pointer-events: none }
 .loom { display: block; overflow: visible; font-family: var(--font-type) }
 .surface .loom { width: 100%; height: 100%; overflow: hidden }
-.surface .loom[viewBox] { padding: 0 var(--edge) }
+.surface :is(.wide, .narrow) { padding: 0 var(--edge) }
 .loom text { text-anchor: middle; white-space: pre }
-.tone0 { fill: var(--tone-0) } .tone1 { fill: var(--tone-1) } .tone2 { fill: var(--tone-2) }
-.letters { fill: var(--letters) }
-path.waiting { fill: var(--line) }
-.on-kana { fill: var(--on-kana) } .on-letters { fill: var(--on-letters) } .on-waiting { fill: var(--ink) }
-.focus, .caret { fill: none; stroke: var(--ink); stroke-width: 6px; stroke-linecap: round }
-.caret { stroke-width: 3.5px; stroke: var(--on-kana); visibility: hidden }
+/* Without a stroke, Chrome leaves the feet of letters behind when they move. */
+.surface .loom text { stroke: transparent; stroke-width: 4px }
+.loom.narrow { display: none }
+.tone0 { fill: #cf2e45 } .tone1 { fill: #c52b41 } .tone2 { fill: #ba273e } .band.letters { fill: light-dark(#ffc3bb, #ffd9d3) } .band.waiting { fill: light-dark(#f0cfc8, #5e434b) }
+/* The gap between two of them. */
+.band { stroke: var(--ground); stroke-width: 6px }
+/* The light draws them itself. */
+.lit .band { visibility: hidden }
+.on-kana { fill: #fff } .on-letters { fill: #3a1a20 } .on-waiting { fill: var(--ink) }
+.focus { fill: none; stroke: var(--ink); stroke-width: 4px; stroke-linecap: round }
+.caret { fill: none; stroke: #fff; stroke-width: 3.5px; stroke-linecap: round; visibility: hidden }
+.caret.dark { stroke: #3a1a20 }
 .live .caret { visibility: visible; animation: blink 1.1s steps(1) infinite }
-.caret.dark { stroke: var(--ink) }
 @keyframes blink { 50% { opacity: 0 } }
+@media (max-height: 859px) { .surface { height: {{short-height}}px } }
+@media (max-width: 640px) { .surface { height: {{phone-height}}px } }
+#gather { left: calc(100% - var(--edge) + 2vw); margin-top: 34px }
 
-.answer { display: grid; grid-template: 123px / minmax(0, 1fr) minmax(0, 27em); gap: 12px 56px; padding: 14px var(--edge) 0; align-items: start }
+.answer { display: grid; grid-template: 123px / minmax(0, 1fr) 30%; padding: 16px var(--edge) 0; align-items: start }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0 -14px; font-family: var(--font-type); font-size: 19px; line-height: 1.5 }
 .choices li { max-width: 100% }
 .choices button, .choices span { display: block; max-width: 100%; font: inherit; color: inherit; text-align: start; background: none; border: 0; border-radius: 16px; padding: 4px 14px; overflow-wrap: anywhere }
@@ -90,89 +117,129 @@ path.waiting { fill: var(--line) }
 .answer .choices li { display: flex; min-width: 0 }
 .answer .choices li > * { min-width: 0; padding: 0 }
 .answer .choices li > * > span { display: flex; justify-content: flex-end; align-items: baseline; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 14px) }
-.status { color: var(--soft); font-size: 14px; line-height: 1.75; font-variant-numeric: tabular-nums }
+.status { grid-column: 1; grid-row: 3; min-height: 74px; color: var(--soft); font-size: 13.5px; line-height: 1.75; font-variant-numeric: tabular-nums }
 .status button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: .28em; text-align: start }
 .status progress { display: block; width: 100%; height: 8px; margin: 8px 0 4px; appearance: none; border: 0; border-radius: 4px; background: var(--raised); overflow: hidden }
 .status progress::-webkit-progress-bar { background: var(--raised) }
 .status progress::-webkit-progress-value { background: var(--accent); border-radius: 4px }
 .status progress::-moz-progress-bar { background: var(--accent); border-radius: 4px }
 .notice { position: absolute; bottom: 8px; left: var(--edge); max-width: calc(100% - 2 * var(--edge)); background: var(--icon); color: var(--icon-line); border-radius: 18px; padding: 9px 20px; font-size: 15px; line-height: 1.6 }
-.trial { padding: 22px var(--edge) 0; display: grid; gap: 16px }
+.trial { padding: 14px var(--edge) 0; max-width: calc(860px + 2 * var(--edge)); display: grid; gap: 16px }
 .samples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; color: var(--soft) }
-.samples button { font: 400 14px/1.4 var(--font-type); max-width: 100%; overflow-wrap: anywhere; text-align: start; color: var(--ink); background: var(--raised); border: 0; border-radius: 99px; padding: 8px 16px; cursor: pointer }
-.samples button:hover { background: var(--line) }
+.samples button { font: 400 14px/1.4 var(--font-type); max-width: 100%; overflow-wrap: anywhere; text-align: start; color: var(--ink); background: color-mix(in srgb, var(--ground) 92%, var(--ink)); border: 0; border-radius: 99px; padding: 8px 16px; cursor: pointer }
+.samples button:hover { background: var(--icon); color: var(--icon-line) }
 .legend { color: var(--soft); font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 4px 16px }
 kbd { border: 1.5px solid var(--line); border-radius: 7px; padding: 1px 8px; font-size: 12.5px; color: var(--ink) }
 
 /* What follows */
-section { padding: clamp(72px, 9.5vw, 136px) var(--edge) 0 }
-.words { max-width: 37em }
-.small { font-size: 14px; line-height: 1.75; color: var(--soft) }
-figure .loom { max-width: 100%; height: auto; margin-top: 34px }
-figure .loom + .loom { margin-top: 30px }
-.loom.narrow { display: none }
-.side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px 72px; align-items: center }
-.side.shown { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) }
-.side img { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 26px rgb(0 0 0 / .16)) }
-.side .loom { margin-top: 0 } .side .choices { margin-top: 14px }
+section { position: relative; min-height: min(80svh, 960px); padding: clamp(80px, 11vw, 170px) var(--edge) 0; display: grid; align-content: center }
+.words p { font-size: 18px } .words .small { font-size: 14px }
+[data-knot=via], #gather { display: block; position: absolute; width: 1px; height: 1px }
+.right { right: var(--edge); top: 6% } .left { left: calc(var(--edge) - 2vw); top: 8% } .phone { display: none !important } .middle { left: calc(38.35% + .233 * var(--edge)); top: 150px }
+.blood { min-height: min(100svh, 1200px); padding-top: 330px }
+.blood h2 { display: grid; justify-items: start }
+.giant { font-size: min(23vw, 442px); line-height: 1.02; justify-self: center; margin-top: 84px; display: flex; align-items: baseline; gap: .06em; color: light-dark(#e2465a, #ff8f86) }
+.giant > span:first-child { letter-spacing: -.03em }
+.made { font-size: .36em; line-height: 1.2; position: relative; top: -.08em }
+.lit .giant { color: transparent }
+.lit .giant ::selection { color: var(--accent) }
+.blood p { max-width: 31em; margin: 130px 0 0; font-size: 18px }
 
-.scale { list-style: none; padding: 0; margin: 36px 0 22px; display: grid; gap: 8px }
-.scale li { display: flex; align-items: center; background: var(--raised); border-radius: 20px; min-height: 66px; overflow: hidden }
-.scale i { flex: none; align-self: stretch; background: var(--tone-0); border-radius: 0 20px 20px 0 }
-.scale .key { width: calc(100% * {{key-median}} / 16.7) } .scale .most { width: calc(100% * {{key-most}} / 16.7) }
-.scale .key { border-radius: 0 6px 6px 0 } .scale .most { border-radius: 0 12px 12px 0 }
-.scale span { padding: 10px 20px; font-size: 15px; line-height: 1.5 }
-.scale b { font: 700 23px/1.3 var(--font-text); font-variant-numeric: tabular-nums; margin-inline-end: 14px; white-space: nowrap }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 26px 48px; margin: 46px 0 26px }
+.typed { font: 400 clamp(12px, 2vw, 30px)/1.5 var(--font-code); color: var(--soft); white-space: nowrap }
+.gloss { font: 400 16px/1.5 var(--font-text); color: var(--soft) }
+.letters { text-align: center } .letters .typed { margin-top: 70px }
+.letters .typed span { color: var(--letters) }
+.letters .turned { font: 400 clamp(17px, 3.95vw, 66px)/1.4 var(--font-type); white-space: nowrap; margin-top: clamp(100px, 9.4vw, 190px); letter-spacing: -.01em }
+.letters .turned b { font-weight: 400; color: var(--letters) }
+
+.same { min-height: min(100svh, 1200px) } .same h2 { max-width: 9.5em }
+.fork { position: relative; display: grid; grid-template: auto auto / 1fr 1fr; text-align: center; font-family: var(--font-type); margin-top: -40px }
+.fork .read { grid-column: 1 / -1; transform: translateX(-3.4em); justify-self: center; font-size: clamp(24px, 2.8vw, 44px) }
+.fork p + p { margin-top: clamp(80px, 9vw, 150px); font-size: clamp(20px, 2.5vw, 40px); line-height: 1.5 }
+.fork b { display: block; font: 600 clamp(120px, 19vw, 310px)/1.1 "Hiragino Maru Gothic ProN", var(--font-type) }
+
+.speed { min-height: min(100svh, 1200px); padding-top: 270px } .speed h2 { margin-left: 5% }
+.count { font: 500 clamp(20px, 2.4vw, 36px)/1 var(--font-number); margin: 10px 0 0 5% }
+.count b { font: 600 clamp(110px, 23vw, 370px)/.95 var(--font-number); letter-spacing: -.05em; font-variant-numeric: tabular-nums }
+.scale { height: 150px; margin-top: 26px; border-top: 1.5px solid var(--line); border-inline-end: 1.5px solid var(--line); display: flex; justify-content: space-between; gap: 40px; padding: 18px 18px 0 26px; font-size: 15.5px; color: var(--soft); line-height: 1.6 }
+.scale span:last-child { text-align: end }
+html:not(.threaded) .scale { border-image: linear-gradient(to right, var(--thread) calc(100% * {{key-median}} / 16.7), var(--line) 0) 1; border-top-width: 6px; border-inline-end: 0 }
+.speed .facts { margin: 10px 0 14px 5% } .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 26px 48px }
 .facts dt { font-size: 15px; line-height: 1.6; color: var(--soft) }
-.facts dd { font: 700 34px/1.35 var(--font-text); font-variant-numeric: tabular-nums; margin: 0 }
+.facts dd { margin: 0; font: 600 36px/1.3 var(--font-number) } .speed .small { margin-left: 5% }
 
-/* The engine, on the only surface that has the colour of the mark */
-.engine { margin: clamp(56px, 7vw, 104px) var(--edge) 0; padding: clamp(30px, 5vw, 68px); border-radius: clamp(30px, 4vw, 52px); background: var(--tone-0); color: var(--on-kana) }
-.engine a, .engine .small { color: inherit }
-.engine :focus-visible { outline-color: currentColor }
-.engine figure { background: var(--code); border-radius: 26px; padding: 22px 28px 26px; color: var(--on-code) }
-.engine figcaption { font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; opacity: .8 }
-.engine pre { background: none; color: inherit; border-radius: 0; margin: 12px 0 0; padding: 0; font-size: 15px; line-height: 1.75 }
-.engine mark { background: var(--letters); color: var(--on-letters); border-radius: 9px; padding: 3px 10px; margin-inline-start: -10px }
+.slip { padding-top: 260px; grid-template-columns: 5fr 7fr; align-items: center; gap: 40px 72px }
+.slip .words { max-width: 30em; padding-right: 20px }
+.slip .typed { font-size: clamp(24px, 3.4vw, 54px) } .slip .typed b { color: var(--letters); font-weight: 400 }
+.guess .gloss { margin: 0 } .guess ol { list-style: none; padding: 0; margin-top: 56px; font: 400 clamp(28px, 4.2vw, 68px)/1.95 var(--font-type) }
+.guess small { font: 400 15px var(--font-text); color: var(--accent); margin-inline-start: 62px } .guess li:last-child small { margin-inline-start: 22px }
 
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 64px 72px }
-pre { background: var(--icon); color: var(--icon-line); padding: 24px 30px; border-radius: 24px; overflow-x: auto; font-size: 16px; line-height: 1.9; margin: 26px 0; max-width: 38em }
-ol.steps { padding-inline-start: 1.5em } ol.steps li::marker { color: var(--accent); font-weight: 700 }
-ol.steps + p { margin-top: 1em }
-footer { margin-top: clamp(80px, 10vw, 140px); padding: 40px var(--edge) 56px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 36px; align-items: center; font-size: 14px; line-height: 1.8; color: var(--soft) }
-footer .mark { width: 96px; height: auto; color: var(--accent); margin: 24px }
-footer .mark path { animation: none }
-footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 26px; margin-top: 10px }
-.page section { padding-top: clamp(40px, 6vw, 72px) } .page h1 { font-size: clamp(27px, 3.4vw, 44px); margin-bottom: .6em } .page h2 { margin-top: 64px } .page ul { margin-top: 1em; padding-inline-start: 1.3em } .page li { margin: 6px 0 } .page .words { max-width: 44em }
+.own { grid-template-columns: 5fr 7fr; align-items: center; gap: 40px 72px }
+.short { font: 400 clamp(18px, 2vw, 32px)/1.3 var(--font-type); display: grid; row-gap: clamp(40px, 4.6vw, 72px); padding: 10px 7% 30px 4% }
+.short p { margin: 0 } .short b { font-weight: 400; font-size: 1.5em; white-space: nowrap }
 
-@media (max-height: 800px) and (min-width: 700px) { h1 { font-size: clamp(28px, 3.3vw, 44px) } }
-@media (max-width: 820px) {
-  .hero > header, .side, .side.shown { grid-template-columns: minmax(0, 1fr) }
-  .answer { grid-template: 123px 84px / minmax(0, 1fr) }
+.night { position: relative; color-scheme: dark; color: var(--ink); padding: 400px 0 440px }
+/* Instead of the light, where there is none. It lies below the thread. */
+.hero::after, .night::before { content: ""; position: absolute; inset: 0; z-index: -2 }
+.night::before { background: linear-gradient(transparent, #6a1438 160px, #140a0d 420px calc(100% - 420px), #6a1438 calc(100% - 160px), transparent) }
+.hero::after { inset: auto 0 -80px; height: 250px; background: linear-gradient(transparent, light-dark(#f7828c, #8e1840) 30%, #ee4a50 48%, light-dark(#ffbe97, #8e1840) 74%, transparent) }
+.lit .hero::after, .lit .night::before { display: none }
+.history { grid-template-columns: 5fr 8fr; align-items: center; gap: 40px 72px; min-height: 0; padding-top: 60px }
+.history .words { align-self: end }
+.history img { display: block; width: 100%; height: auto; filter: drop-shadow(0 30px 60px rgb(0 0 0 / .6)) }
+.lock { grid-template-columns: 7fr 5fr; align-items: center; gap: 40px 90px }
+.instead { position: absolute; inset: 0 } .padlock, .last { position: relative }
+.padlock svg, .last svg { display: block; width: 100%; height: 100%; color: var(--thread) }
+.padlock { aspect-ratio: 1 / 1.16; width: min(100%, 330px); justify-self: center }
+.lock p { font-size: 17.5px; max-width: 36em } .second { margin-top: 60px }
+.install { grid-template-columns: 7fr 5fr; align-items: center; gap: 40px 72px; min-height: min(90svh, 1080px) }
+.install .command { max-width: 560px; margin: 26px 0 }
+.last { aspect-ratio: 1 / .9; width: min(100%, 460px); justify-self: center }
+footer { margin-top: 260px; padding: 20px var(--edge) 26px; font-size: 13.5px }
+footer ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 26px; background: var(--ground); border-radius: 99px; padding: 8px 24px; width: fit-content }
+
+/* The licences */
+.page section { min-height: 0; padding-top: clamp(40px, 6vw, 72px) } .page h1 { font-size: clamp(27px, 4vw, 60px); margin-bottom: .6em } .page h2 { margin-top: 90px }
+.page ul { margin-top: 1em; padding-inline-start: 1.3em } .page li { margin: 8px 0 } .page .words { max-width: 46em } .page .words p { font-size: inherit }
+.page { padding-bottom: 420px; background: linear-gradient(transparent, light-dark(#ffd9d3, #3a0f2a) 28%, light-dark(#f7828c, #8e1840) 48%, light-dark(#ee4a50, #ee4a50) 68%, light-dark(#ffbe97, #ff8a6e)) bottom / 100% 340px no-repeat }
+
+@media (max-width: 1100px) { .status { min-height: 98px } .own .words { padding-top: 60px } }
+/* One column, and the thread at its left */
+@media (max-width: 900px) {
+  .hero > header, .slip, .own, .history, .lock, .install { grid-template-columns: minmax(0, 1fr) }
+  .own .words { padding-top: 0 } .get, .status { grid-column: 1; grid-row: auto } .hero h1, .hero h1:lang(en) { font-size: clamp(34px, 9.2vw, 68px); text-wrap: balance }
+  .answer { grid-template: 123px / minmax(0, 1fr) }
+  .right { right: 12px } .left, .middle { left: 12px } .slip .middle { top: 8% }
+  .phone { display: block !important; left: 12px } .lock .low { bottom: 0 } .install .high { bottom: 460px }
+  .guess, .short { padding-left: 34px } .guess .typed { margin-top: 20px }
+  .history .words { align-self: auto } .padlock { order: -1; width: 240px } .lock .high { top: 460px }
 }
 @media (max-width: 640px) {
   html { font-size: 16px }
-  .top { padding-top: 16px } .top nav { gap: 6px 16px; font-size: 14px; flex-wrap: wrap; justify-content: end }
-  .brand { gap: 11px } .brand .mark { width: 42px; height: 42px; padding: 8px } .brand .name { height: 22px }
+  .top { padding-top: 16px } .top nav { gap: 6px 16px; font-size: 14px }
+  .brand { gap: 11px } .brand .name { height: 22px }
   .legend { display: none }
   /* One row to push aside, with room for the ring around what has the focus */
   .samples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -8px calc(-1 * var(--edge)); padding: 8px var(--edge) } .samples > * { flex: none }
-  /* The window would be too small to read here. Its right end goes out of the screen instead. */
-  .side img { width: calc(100% + var(--edge)); height: 385px; object-fit: cover; object-position: left top }
-  .loom.wide { display: none } .loom.narrow { display: block }
-  .choices { font-size: 18px }
-  .scale li { display: block; padding-bottom: 6px; border-radius: 4px 4px 20px 20px } .scale i { display: block; height: 22px } .scale span { display: block }
-  .scale b { display: block }
-  pre { padding: 18px 20px; font-size: 12.5px; border-radius: 20px }
-  footer { grid-template-columns: minmax(0, 1fr) } footer .mark { width: 72px; margin: 18px 0 }
+  .loom.wide { display: none } .loom.narrow { display: block } .choices { font-size: 18px }
+  section, .blood, .same, .speed, .slip { min-height: 0; padding-top: 110px } .blood { padding-top: 230px }
+  .hero { min-height: min(100svh, 1200px); padding-bottom: 130px } .hero::after { height: 190px } .status { min-height: 84px } .lead { font-size: 16px }
+  .words p, .blood p { font-size: 16.5px }
+  .blood p { margin-top: 90px; padding-right: 18px }
+  .letters { text-align: start } .letters .typed { margin-top: 40px; font-size: 3vw } .letters .turned { font-size: 4.2vw; margin-top: 70px }
+  .get .whole { display: inline } .command { flex-wrap: wrap; padding: 14px 7px 7px } .command code { flex-basis: 100%; font-size: min(13px, 3.3vw); text-align: center } .command button { width: 100% }
+  .fork b { font-size: 34vw } .fork { margin-top: 40px } .speed { padding-top: 190px } .speed h2 { margin-left: 24px }
+  .count { margin-left: 24px } .speed .facts, .speed .small { margin-left: 24px } .facts { grid-template-columns: 1fr 1fr; gap: 20px } .facts dd { font-size: 27px }
+  .scale { font-size: 13.5px; gap: 24px; padding: 14px 12px 0 20px; height: 120px }
+  .guess { padding-left: 22px } .guess ol { font-size: 31px } .guess small { margin-inline-start: 46px }
+  .short { padding: 10px 26px 20px 20px } .short b { font-size: min(18.5px, 4.8vw) }
+  .slip .words, .own .words, .history .words, .lock > div:first-child, .install > div:first-of-type { padding-left: 16px }
+  .night { padding: 260px 0 340px }
+  .right { right: 8px } .left, .middle, .phone { left: 11px } .lock .high { top: 390px } .install .high { bottom: 300px }
+  .blood h2 > span:first-child { max-width: 9em } .giant { margin-top: 56px; font-size: 21.5vw }
+  .padlock { width: 200px } .last { width: 260px }
+  footer ul { border-radius: 24px } footer { margin-top: 200px }
 }
 @media (scripting: none) { .trial, [data-for] { display: none } }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto }
-  .mark path, .live .caret { animation: none }
-}
-@media (forced-colors: active) {
-  .loom path { stroke: CanvasText; stroke-width: 1px } .loom text { fill: CanvasText } .tone0, .tone1, .tone2, .letters, path.waiting { fill: Canvas }
-  .scale i { background: CanvasText }
-}
+@media (prefers-reduced-motion: reduce) { .brand .mark path, .live .caret { animation: none } }
+@media (forced-colors: active) { .layer { display: none } .lit .giant { color: CanvasText } .loom text { fill: CanvasText } .lit .band { visibility: visible } .band { fill: Canvas; stroke: CanvasText; stroke-width: 1px } }

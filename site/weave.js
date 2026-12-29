@@ -1,7 +1,5 @@
-// The drawing: typed keys run down from the first row, are drawn together where they become kana, and
-// spread into the conversion in the last row. English words run through in a colour of their own.
-//
-// Only numbers and strings here, so that the page can move it and the build can draw it into a file.
+// Where the typed keys, the kana and the conversion stand. Only numbers and strings here, so that the page can
+// move them and the build can draw them into a file.
 
 /// A frame is what there is after a key: `keys`, a string; `units`, each [text, number of keys, kind] with
 /// kind 0 for kana, 1 for letters and 2 for keys that wait; and `phrases`, each [text, number of keys,
@@ -14,18 +12,14 @@ export function frameOf(line, phrases) {
   }
 }
 
-export const WIDE = {
-  key: 23, cell: 40, kana: 38, text: 64, rowKey: 48, rowKana: 60, rowText: 100, gap1: 88, gap2: 94, round: 24, min: .5, max: 1.15, edge: 72,
+const WIDE = {
+  key: 23, cell: 40, kana: 38, text: 68, rowKey: 48, rowKana: 58, rowText: 98, gap1: 66, gap2: 70, round: 24, min: .5, max: 1.2, edge: 72,
 }
-export const SHORT = { ...WIDE, gap1: 58, gap2: 62, rowText: 92 }
-export const SMALL = {
-  key: 20, cell: 31, kana: 30, text: 48, rowKey: 40, rowKana: 48, rowText: 78, gap1: 60, gap2: 62, round: 20, min: .5, max: 1, edge: 0,
-}
-export const PHONE = {
-  key: 17, cell: 24, kana: 23, text: 36, rowKey: 36, rowKana: 40, rowText: 64, gap1: 52, gap2: 54, round: 17, min: .74, max: 1, edge: 14,
-}
+/// For a high window, for a low one and for a phone.
+export const SIZES = [WIDE, { ...WIDE, text: 64, rowText: 92, gap1: 54, gap2: 58 }, {
+  key: 17, cell: 22, kana: 23, text: 36, rowKey: 36, rowKana: 40, rowText: 64, gap1: 52, gap2: 56, round: 17, min: .74, max: 1, edge: 14,
+}]
 
-/// WIDE is for a high window, SHORT for a low one, SMALL for the examples and PHONE for narrow screens.
 export const heightOf = s => s.rowKey + s.gap1 + s.rowKana + s.gap2 + s.rowText + 16
 
 const isAscii = c => c.codePointAt(0) < 0x80
@@ -41,10 +35,12 @@ function cut([text, keys, letters]) {
   return [[text, keys, letters >= keys && n === chars.length ? 1 : 0]]
 }
 
-const PAD = 14, GAP = 6, END = 10, JOINT = 8
+const PAD = 14, END = 10, JOINT = 8, AIR = 7
+/// Half of what is between two bands.
+export const GAP = 3
 
 /// The pieces of one colour, each with its keys from `a` up to `b`. Without a conversion each kind of unit is one.
-function piecesOf(frame) {
+export function piecesOf(frame) {
   const pieces = [], kinds = frame.units.flatMap(([, keys, kind]) => Array(keys).fill(kind))
   let at = 0, start = 0, last = -1
   // Phrases of the same keys have the same shade, so that one sees when their kanji differ.
@@ -86,7 +82,7 @@ function roomOf(frame, pieces) {
 function widthsOf(frame, s, measure) {
   const room = roomOf(frame, piecesOf(frame))
   return {
-    top: frame.keys.length * s.cell,
+    top: frame.keys.length * s.cell + piecesOf(frame).length * 2 * AIR,
     mid: frame.units.reduce((w, u, i) => w + measure(u[0]) * s.kana + room[i][0] + room[i][1], 0),
     low: frame.phrases.flatMap(cut).reduce((w, p) => w + measure(p[0]) * s.text + PAD * 2, 0),
   }
@@ -100,9 +96,9 @@ export function fits(frame, s, width, measure) {
   return Math.max(...Object.values(widthsOf(frame, s, measure))) * s.min <= between(s, width)
 }
 
-/// Where each row has the boundary in front of each key. `k` is the scale. `end` is the frame that this one is
-/// on its way to: every row begins where it will begin then, so that no key moves the ones before it. That is
-/// of no use for one that will not fit.
+/// Where each row has the boundary in front of each key, and in `spot` where the keys stand. `k` is the scale.
+/// `end` is the frame that this one is on its way to: every row begins where it will begin then, so that no key
+/// moves the ones before it. That is of no use for one that will not fit.
 export function layout(frame, s, width, measure, end = frame) {
   if (end !== frame && !fits(end, s, width, measure)) return layout(frame, s, width, measure)
   const n = frame.keys.length, room = roomOf(frame, piecesOf(frame)), rows = widthsOf(end, s, measure)
@@ -112,10 +108,17 @@ export function layout(frame, s, width, measure, end = frame) {
   const place = w => (!width ? 0 : w > space ? (width + space) / 2 - w : (width - w) / 2)
   const fill = (row, from, to, keys) => { for (let i = 0; i < keys; i++) row.push(from + (to - from) * i / keys) }
 
-  const top = [], mid = [], low = []
+  const top = [], spot = [], mid = [], low = [], edges = new Set(piecesOf(end).flatMap(p => [p.a, p.b]))
   let x = place(rows.top * k)
-  fill(top, x, x + n * s.cell * k, n)
-  top.push(x + n * s.cell * k)
+  // The keys at both ends of a phrase keep away from its edge.
+  for (let i = 0; i <= n; i++) {
+    const air = edges.has(i) ? AIR * k : 0
+    if (i) x += air
+    top.push(x)
+    x += air
+    if (i < n) spot.push(x + s.cell * k / 2)
+    x += s.cell * k
+  }
   x = place(rows.mid * k)
   frame.units.forEach(([text, keys], i) => {
     const w = (measure(text) * s.kana + room[i][0] + room[i][1]) * k
@@ -130,7 +133,7 @@ export function layout(frame, s, width, measure, end = frame) {
     x += w
   }
   while (low.length <= n) low.push(x)
-  return { k: [k], top, mid, low, wide }
+  return { k: [k], top, spot, mid, low: frame.phrases.length ? low : [...mid], wide }
 }
 
 const ON = { letters: 'on-letters', waiting: 'on-waiting' }
@@ -141,46 +144,22 @@ const r = v => Math.round(v * 10) / 10
 const flow = (y, x2, y2) => `C${r(y[0])} ${r((y[1] + y2) / 2)} ${r(x2)} ${r((y[1] + y2) / 2)} ${r(x2)} ${r(y2)}`
 
 /// The shapes and the texts for a frame: { bands: [[class, path]], texts: [[class, x, y, size, text]],
-/// caret: [x, from y, to y, class] }.
-export function shapes(frame, s, { k: [k], top, mid, low }) {
+/// caret: [x, from y, to y, class] }. A band holds a phrase together from its keys to the conversion.
+export function shapes(frame, s, { k: [k], top, spot, mid, low }) {
   const y1 = s.rowKey, y2 = y1 + s.gap1, y3 = y2 + s.rowKana, y4 = y3 + s.gap2, y5 = y4 + s.rowText
-  const bands = [], texts = [], h = GAP / 2
-
-  const pieces = piecesOf(frame), room = roomOf(frame, pieces)
-  let at = 0
-
+  const bands = [], texts = [], pieces = piecesOf(frame), room = roomOf(frame, pieces)
   for (const { a, b, text, look } of pieces) {
-    const m0 = mid[a] + h, m1 = mid[b] - h
-    let units = 0
-    at = 0
-    for (const [, keys, kind] of frame.units) {
-      const from = at, to = at += keys
-      if (from < a || from >= b) continue
-      const end = Math.min(to, b)
-      const t0 = top[from] + h, t1 = top[end] - h, c = Math.min(s.round * .6, (t1 - t0) / 2)
-      const n0 = from === a ? m0 : mid[from] - .4, n1 = end === b ? m1 : mid[end] + .4
-      const foot = text ? y2 + 1 : y3
-      const q = text ? 0 : Math.min(s.round * .7, (n1 - n0) / 2)
-      bands.push([`${look}${kind === 2 ? ' waiting' : ''}`,
-        `M${r(t0)} ${r(c)}Q${r(t0)} 0 ${r(t0 + c)} 0L${r(t1 - c)} 0Q${r(t1)} 0 ${r(t1)} ${r(c)}L${r(t1)} ${y1}${flow([t1, y1], n1, y2)}`
-        + `L${r(n1)} ${r(foot - (end === b ? q : 0))}${q && end === b ? `Q${r(n1)} ${foot} ${r(n1 - q)} ${foot}` : ''}`
-        + `L${r(n0 + (from === a ? q : 0))} ${foot}${q && from === a ? `Q${r(n0)} ${foot} ${r(n0)} ${r(foot - q)}` : ''}`
-        + `L${r(n0)} ${y2}${flow([n0, y2], t0, y1)}Z`])
-      units++
-    }
-    if (!text) continue
-    const l0 = low[a] + h, l1 = low[b] - h, c = Math.min(s.round, (l1 - l0) / 2)
-    bands.push([look, `M${r(m0)} ${y2}L${r(m1)} ${y2}L${r(m1)} ${y3}${flow([m1, y3], l1, y4)}L${r(l1)} ${y5 - c}Q${r(l1)} ${y5} ${r(l1 - c)} ${y5}`
-      + `L${r(l0 + c)} ${y5}Q${r(l0)} ${y5} ${r(l0)} ${y5 - c}L${r(l0)} ${y4}${flow([l0, y4], m0, y3)}Z`])
-    texts.push([ON[look] ?? 'on-kana', (low[a] + low[b]) / 2, y4 + s.rowText / 2 + s.text * k * .36, s.text * k, text])
+    const [[t0, t1], [m0, m1], [l0, l1]] = [top, mid, low].map(row => [row[a], row[b]])
+    const c = Math.min(s.round * .6, (t1 - t0) / 2), q = Math.min(s.round, (l1 - l0) / 2)
+    bands.push([`band ${look}`, `M${r(t0)} ${r(c)}Q${r(t0)} 0 ${r(t0 + c)} 0L${r(t1 - c)} 0Q${r(t1)} 0 ${r(t1)} ${r(c)}L${r(t1)} ${y1}${flow([t1, y1], m1, y2)}L${r(m1)} ${y3}${flow([m1, y3], l1, y4)}`
+      + `L${r(l1)} ${r(y5 - q)}Q${r(l1)} ${y5} ${r(l1 - q)} ${y5}L${r(l0 + q)} ${y5}Q${r(l0)} ${y5} ${r(l0)} ${r(y5 - q)}L${r(l0)} ${y4}${flow([l0, y4], m0, y3)}L${r(m0)} ${y2}${flow([m0, y2], t0, y1)}Z`])
+    if (text) texts.push([ON[look] ?? 'on-kana', (low[a] + low[b]) / 2, y4 + s.rowText / 2 + s.text * k * .36, s.text * k, text])
   }
-
   const focused = pieces.filter(p => p.focus)
-  if (focused.length) bands.push(['focus', `M${r(low[focused[0].a] + s.round)} ${y5 + 9}L${r(low[focused.at(-1).b] - s.round)} ${y5 + 9}`])
-
+  if (focused.length) bands.push(['focus', `M${r(low[focused[0].a] + s.round)} ${y5 + 10}L${r(low[focused.at(-1).b] - s.round)} ${y5 + 10}`])
+  let at = 0
   const lookOf = i => pieces.find(p => i >= p.a && i < p.b)?.look
-  at = 0
-  frame.units.forEach(([text, keys, kind], i) => {
+  frame.units.forEach(([text, keys], i) => {
     const from = at
     at += keys
     const x0 = mid[from] + room[i][0] * k, x1 = mid[at] - room[i][1] * k
@@ -188,10 +167,10 @@ export function shapes(frame, s, { k: [k], top, mid, low }) {
     texts.push([ON[look] ?? 'on-kana', (x0 + x1) / 2, y2 + s.rowKana / 2 + s.kana * k * .36, s.kana * k, text])
     for (let j = from; j < at; j++) {
       const size = s.key * Math.max(k, .7)
-      texts.push([kind === 2 ? 'on-waiting' : ON[look] ?? 'on-kana', (top[j] + top[j + 1]) / 2, y1 / 2 + size * .36 + 2, size, frame.keys[j]])
+      texts.push([ON[look] ?? 'on-kana', spot[j], y1 / 2 + size * .36 + 2, size, frame.keys[j]])
     }
   })
-  return { bands, texts, caret: [r((mid.at(-1) ?? 0) - END * k + 3), y2 + 10, y3 - 10, pieces.length && pieces.at(-1).look !== 'waiting' ? 'caret' : 'caret dark'] }
+  return { bands, texts, caret: [r((mid.at(-1) ?? 0) - END * k + 3), y2 + 10, y3 - 10, /tone/.test(pieces.at(-1)?.look) ? 'caret' : 'caret dark'] }
 }
 
 const escape = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])

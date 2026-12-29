@@ -1,11 +1,10 @@
-// The keys whose drawings the site shows. `narrow` is a shorter one for phones.
-export const drawings = {
-  main: { wide: 'konoenjinhaBlooddekaita', narrow: 'Blooddekaita' },
-  word: { wide: 'siraberutokihagooglewotukau', narrow: 'Googledesagasu' },
-  address: { wide: 'siryouhahttps://example.com/kaiginiokimasita', narrow: 'rei@example.comni' },
-  same: { wide: 'kamiwokittekamiwooru' },
-  slip: { wide: 'arigaotu' },
-}
+// The keys that the site shows. What becomes of them is in shown.json.
+
+/// What the page begins with before a script runs, and a shorter one for phones.
+export const main = { wide: 'konoenjinhaBlooddekaita', narrow: 'Blooddekaita' }
+
+/// Those that stand in the text of the page together with what becomes of them.
+export const written = ['siryouhahttps://example.com/kaiginiokimasita', 'kamiwokittekamiwooru', 'arigaotu']
 
 /// What is played before anybody types, on wide screens and on phones. The first one is what the page begins with.
 export const plays = {
