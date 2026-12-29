@@ -142,6 +142,9 @@ struct Composition {
     /// Some of the codes as kana, with the letters that make none.
     func kana(in range: Range<Int>) -> [Split.Unit]? { read(range, []) }
 
+    /// All of the codes as kana, as they are when no key follows.
+    var kana: [UInt8] { read(keys.map(\.typed), [])?.flatMap(\.codes) ?? [] }
+
     /// What the keys of a phrase are in the other language: the kana that an English word could be, or
     /// the English word that kana could be. Nil if there is nothing like that.
     func other(_ range: Range<Int>, before: UInt16) -> [Split.Unit]? {
@@ -158,7 +161,10 @@ struct Composition {
 
     private func read(_ range: Range<Int>, _ options: Split.Options, before: UInt16 = 0) -> [Split.Unit]? {
         // A word is what has been typed. Kana need the keys that make them without their neighbours.
-        let keys = options.contains(.english) ? keys(in: range) : keys(in: range) { [$0.typed] }
+        read(options.contains(.english) ? keys(in: range) : keys(in: range) { [$0.typed] }, options, before: before)
+    }
+
+    private func read(_ keys: [UInt8], _ options: Split.Options, before: UInt16 = 0) -> [Split.Unit]? {
         let units = try? dictionary.split(
             keys, uses: Array(repeating: .open, count: keys.count), cursor: keys.count, options: options.union(.ended),
             before: before, past: context.past, now: context.now

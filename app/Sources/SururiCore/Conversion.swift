@@ -25,7 +25,7 @@ struct Conversion {
         var marked = Marked()
         if !lead.isEmpty { marked = Marked(segments: [.init(text: lead, style: .phrase)], cursor: lead.utf16.count) }
         for (i, clause) in clauses.enumerated() {
-            let text = clause.candidate.string
+            let text = clause.candidate.preview
             if i < focus { marked.cursor += text.utf16.count }
             marked.segments.append(.init(text: text, style: i == focus ? .focused : .phrase))
         }
@@ -72,10 +72,21 @@ struct Conversion {
 }
 
 extension Candidate {
+    private static let maxPreview = 60
+
+    /// How it is shown before it is committed. A text that stands alone may have many lines, which would
+    /// move everything around it.
+    var preview: String {
+        let whole = string
+        guard standsAlone else { return whole }
+        let line = whole.prefix { !$0.isNewline }.prefix(Self.maxPreview)
+        return line.endIndex == whole.endIndex ? whole : line + "…"
+    }
+
     /// Text that no word of the dictionary stands behind: one phrase without particles.
     static func plain(_ reading: [UInt8], _ text: String) -> Candidate {
         let text = Array(text.utf8)
         let part = Part(reading: reading.count, readingHead: reading.count, text: text.count, textHead: text.count)
-        return Candidate(isCorrection: false, isUsed: false, rightID: 0, parts: [part], reading: reading, text: text)
+        return Candidate(rightID: 0, parts: [part], reading: reading, text: text)
     }
 }

@@ -15,10 +15,12 @@ extension Session {
         case .choosing(let selected):
             let candidate = suggestions.candidate(selected)
             let isTyped = suggestsTyped && selected == 0
-            write(isTyped ? Self.direct(candidate) : Segment.of(candidate), rightID: candidate.rightID, &reply)
+            let segments = isTyped ? Self.direct(candidate) : Segment.of(candidate)
+            write(segments, rightID: candidate.rightID, isKept: !candidate.standsAlone, &reply)
         case .converting(let conversion):
             let candidates = conversion.clauses.map(\.candidate)
-            write(candidates.flatMap(Segment.of), rightID: candidates.last?.rightID ?? 0, &reply)
+            let isKept = !candidates.contains(where: \.standsAlone)
+            write(candidates.flatMap(Segment.of), rightID: candidates.last?.rightID ?? 0, isKept: isKept, &reply)
         }
         discard()
     }
@@ -58,12 +60,14 @@ extension Session {
         }
     }
 
-    private func write(_ segments: [Segment], rightID: UInt16, _ reply: inout Reply) {
+    /// A text of the user dictionary is not kept in the history: it is there already, and is to be gone when
+    /// the person takes it out of there.
+    private func write(_ segments: [Segment], rightID: UInt16, isKept: Bool = true, _ reply: inout Reply) {
         guard let first = segments.first, let last = segments.last else { return }
         let lead = composition.lead(first.text)
         reply.commit = lead + String(decoding: segments.flatMap(\.text), as: UTF8.self)
         let time = now()
-        if records && !isPrivate {
+        if records && !isPrivate && isKept {
             let goesOn = openSentence.map { time >= $0 && time - $0 <= 60 } ?? false
             // A space is not a part of the words around it, but of the sentence.
             let between = lead.isEmpty ? space : Records.space

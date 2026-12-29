@@ -5,6 +5,8 @@ public struct Choice: Equatable, Sendable {
     public var isCorrection: Bool
     /// The person has used it before.
     public var isUsed: Bool
+    /// It is in the user dictionary.
+    public var isRegistered: Bool
     public var reading: [UInt8]
     public var rightID: UInt16
     public var parts: [Candidate.Part]
@@ -13,6 +15,7 @@ public struct Choice: Equatable, Sendable {
         text = candidate.string
         isCorrection = candidate.isCorrection
         isUsed = candidate.isUsed
+        isRegistered = candidate.isRegistered
         reading = candidate.reading
         rightID = candidate.rightID
         parts = candidate.parts

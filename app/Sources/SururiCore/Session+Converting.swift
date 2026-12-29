@@ -5,7 +5,15 @@ extension Session {
         let source = composition
         composition.finish()
         let reading = composition.reading(settings.width)
-        let clauses = clauses(reading) ?? [plainClause(reading)]
+        var clauses = clauses(reading) ?? [plainClause(reading)]
+        // What is no word was made up for what is registered for it, and what is shown already needs no
+        // conversion. But 住所 is still a word when it stands for one.
+        let isWord = clauses.count == 1 && clauses[0].candidate.string != reading.text(katakana: false)
+        if !isWord, !registered(reading).isEmpty,
+           let whole = self.clauses(reading, fixed: [reading.count], registeredAt: 0), whole.count == 1
+        {
+            clauses = whole
+        }
         stage = .converting(Conversion(source: source, reading: reading, clauses: clauses))
     }
 
@@ -98,8 +106,9 @@ extension Session {
         conversion.showsPanel = false
     }
 
-    /// The phrases the engine cuts a reading into, or nil if it cannot.
-    private func clauses(_ reading: Reading, fixed: [Int] = []) -> [Conversion.Clause]? {
+    /// The phrases the engine cuts a reading into, or nil if it cannot. If it is only one, it can also be
+    /// what is `registered`, by default after the first choice.
+    private func clauses(_ reading: Reading, fixed: [Int] = [], registeredAt place: Int = 1) -> [Conversion.Clause]? {
         guard reading.count <= DictionaryFile.maxReading,
               let phrases = try? dictionary.convert(reading.codes, fixed: fixed, front: front, past: past, now: now())
         else { return nil }
@@ -116,11 +125,35 @@ extension Session {
                 : ChoiceList(phrase.candidates)
             choices.add(others(range, before: clauses.last?.choices.candidate(0).rightID ?? front.rightID), at: 2)
             choices.add(figures(phrase.candidates[0]), at: 2)
+            if phrase.length == reading.count { choices.add(registered(reading), at: place) }
             // The last one that is seen without turning the page.
             choices.add([typed(reading, range, like: phrase.candidates[0])], at: 8)
             clauses.append(.init(start: phrase.start, length: phrase.length, choices: choices))
         }
         return end == reading.count && !clauses.isEmpty ? clauses : nil
+    }
+
+    /// What the user dictionary has for all of an input and the engine does not put into sentences: texts
+    /// that stand alone, and what is read as the keys that were typed, such as ty, or as the kana that they
+    /// make if a part of them is taken for an English word.
+    private func registered(_ reading: Reading) -> [Candidate] {
+        if past.user.isEmpty { return [] }
+        let keys = composition.allKeys
+        return registered(for: reading.codes).filter(\.standsAlone)
+            + (keys == reading.codes ? [] : registered(for: keys)) + registeredInKana(reading)
+    }
+
+    func registeredInKana(_ reading: Reading) -> [Candidate] {
+        guard !past.user.isEmpty, reading.hasLetters, case let kana = composition.kana, kana != reading.codes else { return [] }
+        return registered(for: kana)
+    }
+
+    private func registered(for codes: [UInt8]) -> [Candidate] {
+        past.user.find(codes).map { text, kind in
+            let part = Candidate.Part(reading: codes.count, readingHead: codes.count, text: text.count, textHead: text.count)
+            return Candidate(
+                isRegistered: true, standsAlone: kind == .text, rightID: 0, parts: [part], reading: codes, text: text)
+        }
     }
 
     /// The same phrases with candidates that are looked up once more, behind the ones that are chosen.
@@ -149,8 +182,7 @@ extension Session {
             let whole = head + first.text[part.textHead...]
             let part = Candidate.Part(
                 reading: reading.count, readingHead: codes.count, text: whole.count, textHead: head.count)
-            let candidate = Candidate(
-                isCorrection: false, isUsed: false, rightID: first.rightID, parts: [part], reading: reading, text: whole)
+            let candidate = Candidate(rightID: first.rightID, parts: [part], reading: reading, text: whole)
             let widths = Reading(reading, english: reading.map { _ in false }, rule: settings.width)
             return Restyle.map(candidate, Restyle.widths(widths, 0..<widths.count))
         }
@@ -173,8 +205,7 @@ extension Session {
         let text = keys + Array(reading.text(tail, katakana: false).utf8)
         let part = Candidate.Part(
             reading: keys.count + tail.count, readingHead: keys.count, text: text.count, textHead: keys.count)
-        return Candidate(
-            isCorrection: false, isUsed: false, rightID: 0, parts: [part], reading: keys + reading.codes[tail], text: text)
+        return Candidate(rightID: 0, parts: [part], reading: keys + reading.codes[tail], text: text)
     }
 
     /// How everything begins that follows a noun, but not the endings of 見た and 寝よう.

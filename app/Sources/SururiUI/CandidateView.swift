@@ -14,12 +14,15 @@ final class CandidateView: NSView {
     enum Tag {
         /// The person has written it before.
         case used
+        /// It is in the user dictionary.
+        case registered
         /// It corrects a mistake in the typing.
         case correction
 
         var title: String {
             switch self {
             case .used: "履歴"
+            case .registered: "登録"
             case .correction: "もしかして"
             }
         }
@@ -90,7 +93,7 @@ final class CandidateView: NSView {
     private static let selectedNumberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .bold)
     private static let numbers = (1...9).map { Line(String($0), numberFont) }
     private static let selectedNumbers = (1...9).map { Line(String($0), selectedNumberFont) }
-    private static let tags = [Tag.used, .correction].reduce(into: [Tag: Line]()) { $0[$1] = Line($1.title, tagFont) }
+    private static let tags = [Tag.used, .registered, .correction].reduce(into: [Tag: Line]()) { $0[$1] = Line($1.title, tagFont) }
 
     /// How far the baseline is below the middle of the characters, as a part of the font's size:
     /// kana and kanji fill their square, and digits stand on the line.
