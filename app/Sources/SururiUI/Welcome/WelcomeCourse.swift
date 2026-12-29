@@ -32,7 +32,8 @@ final class WelcomeCourse {
     /// The page was up when the end began, so it goes down with the light.
     private var isSinking = false
 
-    var onWish: (WelcomeWish) -> Void = { _ in }
+    /// Called when it takes another way, so that a clock that rests goes on.
+    var onChange: () -> Void = {}
 
     init(
         _ host: any WelcomeHost, _ method: InputMethod, version: String, _ look: WelcomeLook, _ place: WelcomePlace, moves: Bool, painter: Painter?
@@ -66,6 +67,7 @@ final class WelcomeCourse {
         stage.turn()
         // On the way back from the corner it is further, and the words wait for it.
         if spot == .page { glow.go(to: .page(flow.page), over: wait > 0 ? 2.0 : 2.4) }
+        change()
     }
 
     private func waits(_ isWaiting: Bool) {
@@ -91,6 +93,12 @@ final class WelcomeCourse {
         near = 0
         wait = moves ? 1.1 : 0
         glow.go(to: .corner)
+        change()
+    }
+
+    private func change() {
+        isBusy = true
+        onChange()
     }
 
     func comeBack() {
@@ -98,6 +106,7 @@ final class WelcomeCourse {
         spot = .page
         wait = moves ? 1.0 : 0
         glow.go(to: .page(flow.page), over: 2.2)
+        change()
     }
 
     func close() {
@@ -106,6 +115,7 @@ final class WelcomeCourse {
         spot = .gone
         ended = time
         glow.go(to: .gone, over: 3.0)
+        change()
     }
 
     /// Nothing of it is to be seen any more.

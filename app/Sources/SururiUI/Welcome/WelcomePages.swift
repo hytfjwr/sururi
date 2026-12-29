@@ -145,7 +145,7 @@ final class TypeSheet: PageSheet {
 
     init(_ look: WelcomeLook, moves: Bool, _ method: InputMethod, _ wish: @escaping (WelcomeWish) -> Void) {
         field = OwnField(method, hasLines: false, font: WelcomeType.font(26, 5))
-        ghost = WelcomeType.label(Self.example, 26, 5, look.label.withAlphaComponent(0.24))
+        ghost = WelcomeType.label(Self.example, 26, 5, look.label.withAlphaComponent(look.isDark ? 0.42 : 0.52))
         super.init(look, moves: moves, wish)
     }
 

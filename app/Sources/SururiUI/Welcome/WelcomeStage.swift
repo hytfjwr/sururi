@@ -4,7 +4,7 @@ import SururiCore
 /// The words of the welcome, page by page, and the thread that belongs to them. What they stand on is not
 /// theirs: it is the light over the screen.
 final class WelcomeStage: NSView {
-    static let size = NSSize(width: 820, height: 520)
+    nonisolated static let size = NSSize(width: 820, height: 520)
 
     let loom: Loom?
     let flow: WelcomeFlow

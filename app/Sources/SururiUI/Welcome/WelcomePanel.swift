@@ -1,0 +1,61 @@
+import AppKit
+
+/// A window of the welcome without anything of a window: no edge, no title, no shadow. Its app stays in the
+/// background, and it takes no key before it is clicked.
+final class WelcomePanel: NSPanel {
+    private let takesKeys: Bool
+    var onEscape: () -> Void = {}
+    /// Says whether a click or a key was only to hurry.
+    var onTouch: () -> Bool = { false }
+    /// Called with every key before it goes where it belongs.
+    var onKey: (NSEvent) -> Void = { _ in }
+    var onGoBack: () -> Void = {}
+    var onGoOn: () -> Void = {}
+
+    init(_ view: NSView, _ look: WelcomeLook, takesKeys: Bool) {
+        self.takesKeys = takesKeys
+        super.init(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        title = "するりへようこそ"
+        appearance = NSAppearance(named: look.isDark ? .darkAqua : .aqua)
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = false
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        // Over the Dock and under the menu bar.
+        level = NSWindow.Level(Int(CGWindowLevelForKey(.dockWindow)) + 1)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        contentView = view
+    }
+
+    override var canBecomeKey: Bool { takesKeys }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    override func sendEvent(_ event: NSEvent) {
+        let isKey = event.type == .keyDown && event.keyCode != 53 && !event.modifierFlags.contains(.command)
+        if event.type == .leftMouseDown || isKey, onTouch() { return }
+        if event.type == .keyDown { onKey(event) }
+        super.sendEvent(event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: onGoBack()
+        case 124: onGoOn()
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "w" {
+            onEscape()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) { onEscape() }
+    override func performClose(_ sender: Any?) { onEscape() }
+}
