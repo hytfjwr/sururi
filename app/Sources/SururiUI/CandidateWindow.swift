@@ -107,7 +107,7 @@ public final class CandidateWindow {
     }
 
     private static func tag(_ choice: Choice) -> CandidateView.Tag? {
-        choice.isCorrection ? .correction : choice.isUsed ? .used : nil
+        choice.isCorrection ? .correction : choice.isRegistered ? .registered : choice.isUsed ? .used : nil
     }
 
     /// Draws at once. Only for measuring.
@@ -140,8 +140,8 @@ public final class CandidateWindow {
         let first = (selected ?? 0) / page * page
         for i in first..<min(first + (selected == nil ? glance : page), list.count) {
             let choice = list[i]
-            // A line break in a text from the history would leave the row.
-            let text = choice.text.replacingOccurrences(of: "\n", with: " ")
+            // A line break in a text from the history or the user dictionary would leave the row.
+            let text = choice.text.split(whereSeparator: \.isNewline).joined(separator: " ")
             // Until one is selected, a digit belongs to the text.
             content.rows.append(.init(number: selected == nil ? nil : i - first + 1, text: text, tag: tag(choice)))
         }

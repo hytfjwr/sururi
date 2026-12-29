@@ -1,17 +1,31 @@
 import CSururi
 
-/// What the person has written before: all but the newest records, and the newest.
+/// What is known of the person: what they have written before, all but the newest records and the
+/// newest, and what they have registered.
 public struct Past: Sendable {
     public var main: HistoryIndex
     public var recent: HistoryIndex
+    public var user: UserTable
     /// How often records have been taken away so far. What was found before may be gone since.
     public var removals: Int
     public static let none = Past(main: .empty, recent: .empty)
 
-    public init(main: HistoryIndex, recent: HistoryIndex, removals: Int = 0) {
+    public init(main: HistoryIndex, recent: HistoryIndex, user: UserTable = .empty, removals: Int = 0) {
         self.main = main
         self.recent = recent
+        self.user = user
         self.removals = removals
+    }
+
+    /// The addresses and lengths of all three, as the engine takes them.
+    func pass<R>(
+        _ body: (UnsafePointer<UInt8>?, Int, UnsafePointer<UInt8>?, Int, UnsafePointer<UInt8>?, Int) -> R
+    ) -> R {
+        user.pass { user, userCount in
+            main.pass { main, mainCount in
+                recent.pass { recent, recentCount in body(user, userCount, main, mainCount, recent, recentCount) }
+            }
+        }
     }
 }
 
@@ -52,6 +66,10 @@ public struct Candidate: Equatable, Sendable {
     public var isCorrection: Bool
     /// The person has used it before.
     public var isUsed: Bool
+    /// It is in the user dictionary, or has a word of it.
+    public var isRegistered: Bool
+    /// It is no part of a sentence. See `UserWord.Kind.text`.
+    public var standsAlone: Bool
     public var rightID: UInt16
     public var parts: [Part]
     public var reading: [UInt8]
@@ -59,9 +77,14 @@ public struct Candidate: Equatable, Sendable {
 
     public var string: String { String(decoding: text, as: UTF8.self) }
 
-    public init(isCorrection: Bool, isUsed: Bool, rightID: UInt16, parts: [Part], reading: [UInt8], text: [UInt8]) {
+    public init(
+        isCorrection: Bool = false, isUsed: Bool = false, isRegistered: Bool = false, standsAlone: Bool = false,
+        rightID: UInt16, parts: [Part], reading: [UInt8], text: [UInt8]
+    ) {
         self.isCorrection = isCorrection
         self.isUsed = isUsed
+        self.isRegistered = isRegistered
+        self.standsAlone = standsAlone
         self.rightID = rightID
         self.parts = parts
         self.reading = reading
@@ -115,9 +138,10 @@ public struct Candidates: RandomAccessCollection, Sendable {
             text += bytes.u16(p + 2)
         }
         let from = at + 8 + count * 6
+        let flags = bytes[at + 2]
         return Candidate(
-            isCorrection: bytes[at + 2] & 1 != 0, isUsed: bytes[at + 2] & 2 != 0, rightID: UInt16(bytes.u16(at + 4)),
-            parts: parts, reading: Array(bytes[from..<from + reading]),
+            isCorrection: flags & 1 != 0, isUsed: flags & 2 != 0, isRegistered: flags & 4 != 0, standsAlone: flags & 8 != 0,
+            rightID: UInt16(bytes.u16(at + 4)), parts: parts, reading: Array(bytes[from..<from + reading]),
             text: Array(bytes[from + reading..<from + reading + text]))
     }
 }
@@ -140,9 +164,10 @@ extension DictionaryFile {
     ) throws(EngineError) -> [Phrase] {
         let request = Self.request(reading, 0, [], [], fixed, front, now, limit)
         let out = try fill(1 << 16) { buffer, size in
-            past.main.pass { main, mainCount in
-                past.recent.pass { recent, recentCount in
-                    request.pass { sururi_convert(start, count, main, mainCount, recent, recentCount, $0, $1, buffer, size) }
+            past.pass { user, userCount, main, mainCount, recent, recentCount in
+                request.pass {
+                    sururi_convert(
+                        start, count, user, userCount, main, mainCount, recent, recentCount, $0, $1, buffer, size)
                 }
             }
         }
@@ -166,9 +191,10 @@ extension DictionaryFile {
     ) throws(EngineError) -> Candidates {
         let request = Self.request(reading, state, typed, spans, [], front, now, limit)
         let out = try fill(1 << 13) { buffer, size in
-            past.main.pass { main, mainCount in
-                past.recent.pass { recent, recentCount in
-                    request.pass { sururi_predict(start, count, main, mainCount, recent, recentCount, $0, $1, buffer, size) }
+            past.pass { user, userCount, main, mainCount, recent, recentCount in
+                request.pass {
+                    sururi_predict(
+                        start, count, user, userCount, main, mainCount, recent, recentCount, $0, $1, buffer, size)
                 }
             }
         }

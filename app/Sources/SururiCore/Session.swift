@@ -17,9 +17,9 @@ public final class Session {
     public var past = Past.none {
         didSet {
             composition.context.past = past
-            // Something that can still be chosen may have been deleted. What is new comes with the next
-            // key: until then the choices are those that the person sees.
-            if past.removals != oldValue.removals { renewChoices() }
+            // Something that can still be chosen may have been deleted. What is new in the history comes with
+            // the next key: until then the choices are those that the person sees.
+            if past.removals != oldValue.removals || past.user !== oldValue.user { renewChoices() }
         }
     }
     public var settings = Settings()
@@ -164,7 +164,7 @@ public final class Session {
             if !suggestions.isEmpty { reply.panel = .suggestions(suggestions, selected: nil, next: firstToChoose) }
         case .choosing(let selected):
             let candidate = suggestions.candidate(selected)
-            let text = composition.lead(candidate.text) + candidate.string
+            let text = composition.lead(candidate.text) + candidate.preview
             reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
             if !isPrivate { reply.panel = .suggestions(suggestions, selected: selected, next: nil) }
         case .converting(let conversion):

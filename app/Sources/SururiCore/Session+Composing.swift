@@ -203,6 +203,7 @@ extension Session {
                 if suggestsTyped { list = [typed] + list.prefix(8) }
             }
             suggestions = ChoiceList(list)
+            suggestions.add(registeredInKana(input), at: suggestsTyped ? 1 : 0)
         } else {
             suggestions = ChoiceList(found)
         }

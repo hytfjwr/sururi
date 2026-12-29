@@ -1,10 +1,10 @@
 /// Gives the ASCII characters of candidates the width that they have in the reading. What the person
-/// has used before stays as it was.
+/// has used before or registered stays as it was.
 enum Restyle {
     /// A candidate with its characters mapped. Heads and tails are mapped one by one, so that the
     /// lengths of the parts stay right.
     static func map(_ candidate: Candidate, _ table: [Unicode.Scalar: Unicode.Scalar]) -> Candidate {
-        if table.isEmpty || candidate.isUsed { return candidate }
+        if table.isEmpty || candidate.isUsed || candidate.isRegistered { return candidate }
         func mapped(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
             var out = String.UnicodeScalarView()
             for s in String(decoding: bytes, as: UTF8.self).unicodeScalars { out.append(table[s] ?? s) }
@@ -37,13 +37,14 @@ enum Restyle {
         return table
     }
 
-    /// Only the first one of each text. It counts as used if one of them does.
+    /// Only the first one of each text. It counts as used or registered if one of them does.
     private static func unique(_ candidates: some Sequence<Candidate>) -> [Candidate] {
         var list: [Candidate] = []
         var places: [[UInt8]: Int] = [:]
         for candidate in candidates {
             if let place = places[candidate.text] {
                 list[place].isUsed = list[place].isUsed || candidate.isUsed
+                list[place].isRegistered = list[place].isRegistered || candidate.isRegistered
             } else {
                 places[candidate.text] = list.count
                 list.append(candidate)
@@ -75,6 +76,7 @@ enum Restyle {
         func plain(_ candidate: Candidate) -> Candidate {
             var candidate = candidate
             candidate.isUsed = false
+            candidate.isRegistered = false
             return candidate
         }
         // The other width of a number is often wanted, and that of a word hardly ever.
