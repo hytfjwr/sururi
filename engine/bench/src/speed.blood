@@ -79,13 +79,13 @@ fn Desk.press(e: Desk, keys: [u8]) -> u64 {
     conv.mix.run(e.x, e.d, e.main, e.recent, e.past, t, 0, conv.mix.WEIGHTS, mut out)
     let r = conv.mix.read(out)
     out.clear()
-    pred.predict.run(e.x, e.d, e.main, e.recent, e.past, r.key, r.state, keys, r.spans, 0, 9, mut out)
+    pred.predict.run(e.x, e.d, [], e.main, e.recent, e.past, r.key, r.state, keys, r.spans, 0, 9, mut out)
     out.len()
 }
 
 fn Desk.convert(e: Desk, key: [u8]) -> u64 {
     let out: Vec<u8> = []
-    conv.convert.run(e.x, e.d, e.main, e.recent, e.past, key, [], 0, 200, mut out)
+    conv.convert.run(e.x, e.d, [], e.main, e.recent, e.past, key, [], 0, 200, mut out)
     out.len()
 }
 

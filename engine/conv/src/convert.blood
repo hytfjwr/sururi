@@ -18,23 +18,39 @@ pub struct Cut {
 /// Cuts `key`, which has 1 to `conv.lattice.MAX_KEY` codes, into phrases. Its capitals are kept in
 /// the text, and make no difference to what is looked up.
 ///
-/// `fixed` holds the lengths of the first phrases if the person has set them. `before` is the right
-/// id of the word that was committed just before, or 0, and `p.front` has that word itself.
+/// `user` is the user dictionary (see `conv.user`). `fixed` holds the lengths of the first phrases if the
+/// person has set them. `before` is the right id of the word that was committed just before, or 0, and
+/// `p.front` has that word itself.
 pub fn cut(
-    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], fixed: [u8], before: u16,
+    x: base.dic.Dic, d: [u8], user: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], fixed: [u8], before: u16,
 ) -> Cut {
-    let lens = fixed.to_vec()
     let same = if fixed.is_empty() { recall(main, recent, p, base.spell.folded(key)) } else { Option<conv.past.Old>.None }
-    if same is .Some(o) {
-        let e = o.entry(main, recent)
-        let home = o.home(main, recent)
-        for i in 0..e.segment_count { lens.push(home[e.segments + i * 4]) }
+    let .Some(o) = same else { return cut_at(x, d, user, p, key, fixed, before) }
+    let last = o.last(main, recent)
+    if conv.user.holds_newer(user, key, last) {
+        // A word in it has been registered since then. If that finds its place, the old way is out of date.
+        let c = cut_at(x, d, user, p, key, [], before)
+        for id in c.path {
+            let v = c.lattice.nodes[id.to_u64()]
+            if conv.user.exact(user, key[v.start.to_u64()..v.end.to_u64()]).is_newer(user, last) { return c }
+        }
     }
-    let l = conv.lattice.build(x, d, key, conv.phrase.walls(key.len(), lens), before)
+    let lens: Vec<u8> = []
+    let e = o.entry(main, recent)
+    let home = o.home(main, recent)
+    for i in 0..e.segment_count { lens.push(home[e.segments + i * 4]) }
+    let c = cut_at(x, d, user, p, key, lens, before)
+    c.same = same
+    c
+}
+
+/// Cuts `key` into phrases, of which the first have the lengths `lens`.
+fn cut_at(x: base.dic.Dic, d: [u8], user: [u8], p: conv.past.Past, key: [u8], lens: [u8], before: u16) -> Cut {
+    let l = conv.lattice.build(x, d, user, key, conv.phrase.walls(key.len(), lens), before)
     let path = l.best_path()
     conv.collocation.apply(x, d, l, key, p.front, mut path)
     let phrases = conv.phrase.split(x, d, l, path, lens)
-    Cut { lattice: l, path, phrases, same }
+    Cut { lattice: l, path, phrases, same: .None }
 }
 
 /// The strongest entry for the whole key whose phrases were chosen. Kana that were committed as
@@ -58,7 +74,7 @@ fn recall(main: [u8], recent: [u8], p: conv.past.Past, key: [u8]) -> Option<conv
 ///
 /// `p` must know the phrase in front of the input, if there is one.
 pub fn write(
-    c: Cut, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], limit: u64,
+    c: Cut, x: base.dic.Dic, d: [u8], user: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], limit: u64,
 ) -> Vec<conv.nbest.Cands> {
     let out: Vec<conv.nbest.Cands> = []
     let past = p
@@ -66,7 +82,7 @@ pub fn write(
     for f in c.phrases {
         let folded = base.spell.folded(key[f.start..f.end])
         let cands = every(c, x, d, key, f, limit)
-        conv.learn.apply(main, recent, past, folded, chosen(c, main, recent, out.len(), mut at), mut cands)
+        conv.learn.apply(user, main, recent, past, folded, chosen(c, main, recent, out.len(), mut at), mut cands)
         past.follow(main, recent, folded, cands.text_of(0))
         out.push(cands)
     }
@@ -76,7 +92,7 @@ pub fn write(
 /// The best way to write each phrase, which is the first of those that `write` has up to `BEST` of.
 /// Most phrases need no others to choose from, and those take the most time.
 pub fn best(
-    c: Cut, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8],
+    c: Cut, x: base.dic.Dic, d: [u8], user: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8],
 ) -> Vec<conv.nbest.Cands> {
     let out: Vec<conv.nbest.Cands> = []
     let past = p
@@ -87,9 +103,9 @@ pub fn best(
         let cands = conv.nbest.Cands.new()
         conv.nbest.list(x, d, c.lattice, key, c.path, f, 1, mut cands)
         let stays = !cands.list.is_empty() && cands.list[0].flags & base.dic.CORRECTED == 0
-            && conv.learn.stays_first(main, recent, past, folded, same, cands)
+            && conv.learn.stays_first(user, main, recent, past, folded, same, cands)
         if !stays { cands = every(c, x, d, key, f, BEST) }
-        conv.learn.apply(main, recent, past, folded, same, mut cands)
+        conv.learn.apply(user, main, recent, past, folded, same, mut cands)
         past.follow(main, recent, folded, cands.text_of(0))
         out.push(cands)
     }
@@ -118,15 +134,15 @@ fn chosen(c: Cut, main: [u8], recent: [u8], i: u64, mut at: u64) -> [u8] from { 
 /// (`u16` each), the number of its candidates and their size in bytes (`u32` each), and the
 /// candidates as in `conv.wire`.
 pub fn run(
-    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past,
+    x: base.dic.Dic, d: [u8], user: [u8], main: [u8], recent: [u8], p: conv.past.Past,
     key: [u8], fixed: [u8], before: u16, limit: u64, mut out: Vec<u8>,
 ) {
     if key.is_empty() || key.len() > conv.lattice.MAX_KEY || limit == 0 {
         out.push_u32_le(0)
         return
     }
-    let c = cut(x, d, main, recent, p, key, fixed, before)
-    let lists = write(c, x, d, main, recent, p, key, limit)
+    let c = cut(x, d, user, main, recent, p, key, fixed, before)
+    let lists = write(c, x, d, user, main, recent, p, key, limit)
     out.push_u32_le(lists.len().to_u32())
     for i in 0..lists.len() {
         let f = c.phrases[i]
@@ -145,8 +161,11 @@ pub fn run(
 
 /// The flags of a candidate as in `conv.wire`.
 pub fn flags_of(c: conv.nbest.Cand) -> u8 {
-    let corrected = if c.flags & base.dic.CORRECTED != 0 { conv.wire.CORRECTED } else { 0 }
-    corrected | if c.flags & conv.nbest.USED != 0 { conv.wire.USED } else { 0 }
+    let flags: u8 = 0
+    if c.flags & base.dic.CORRECTED != 0 { flags |= conv.wire.CORRECTED }
+    if c.flags & conv.nbest.USED != 0 { flags |= conv.wire.USED }
+    if c.flags & conv.lattice.USER != 0 { flags |= conv.wire.USER }
+    flags
 }
 
 /// The lengths of a candidate for a phrase of `len` codes.

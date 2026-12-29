@@ -17,8 +17,15 @@ const STRETCHED_COST: i32 = 3000
 const STRETCHED_WORDS: u64 = 6
 pub const FAR: i32 = 0x3FFFFFFF
 
-/// A flag of a node besides those in `base.dic`: a run of ー that belongs to what is in front.
+/// Flags of a node besides those in `base.dic`: a run of ー that belongs to what is in front, and a word
+/// of the user dictionary.
 pub const TAIL: u16 = 0x200
+pub const USER: u16 = 0x400
+/// What a word of the user dictionary costs. It takes its place among nouns, and no more: which way to
+/// write a phrase comes first is up to `conv.learn`.
+const USER_COST: i32 = 4000
+/// Surface numbers from here on are those of `Lattice.texts`. The dictionary has none above.
+const USER_VALUE: u32 = 0x100000
 
 /// A word at a place in the reading.
 @derive(Copy)
@@ -27,7 +34,7 @@ pub struct Node {
     end: u16
     lid: u16
     rid: u16
-    /// The surface number, as in `base.dic`.
+    /// The surface number, as in `base.dic`; see `Lattice.push_surface`.
     value: u32
     /// The flags of the word's pair, as in `base.dic`.
     flags: u16
@@ -48,6 +55,9 @@ pub struct Lattice {
     first: Vec<u32>
     /// One of the words that end at `p`, or `NONE`.
     ends: Vec<u32>
+    /// The texts of the words that are from the user dictionary, and where each of them ends.
+    texts: Vec<u8>
+    text_ends: Vec<u32>
 }
 
 /// The cheapest word so far among those that end here with one right id.
@@ -96,14 +106,16 @@ pub fn start_cost(x: base.dic.Dic, d: [u8], before: u16, lid: u16) -> i32 {
     if before == 0 { cost } else { cost / 2 }
 }
 
-/// Cuts `key`. No word crosses a place in `walls`, which holds one flag per position.
-/// `before` is the right id of the word in front of the input, or 0.
-pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) -> Lattice {
+/// Cuts `key`. `user` is the user dictionary (see `conv.user`). No word crosses a place in `walls`, which
+/// holds one flag per position. `before` is the right id of the word in front of the input, or 0.
+pub fn build(x: base.dic.Dic, d: [u8], user: [u8], key: [u8], walls: [bool], before: u16) -> Lattice {
     let n = key.len()
     let l = Lattice {
         nodes: Vec.with_capacity(64 + n * 96),
         first: Vec.with_capacity(n + 2),
         ends: Vec.filled(n + 1, NONE),
+        texts: [],
+        text_ends: [],
     }
     l.nodes.push(Node {
         start: 0, end: 0, lid: before, rid: before, value: 0, flags: 0,
@@ -129,6 +141,7 @@ pub fn build(x: base.dic.Dic, d: [u8], key: [u8], walls: [bool], before: u16) ->
             continue
         }
         l.add_words(x, d, key, p, limit, mut k)
+        if !user.is_empty() { l.add_user(x, d, user, key, p, limit, mut k) }
         ascii = ascii_end(key, p, limit)
         if ascii > p {
             l.add_ascii(x, d, key, p, ascii, mut k)
@@ -241,6 +254,43 @@ fn Lattice.add_words(
             l.add(d, p, i, pair.lid, pair.rid, word.value, pair.flags, cost, mut k)
         }
     }
+}
+
+/// Adds the words of the user dictionary that start at `p` and end by `limit`. They are nouns that する can
+/// follow, as words are that nobody knows.
+fn Lattice.add_user(
+    mut l: Lattice, x: base.dic.Dic, d: [u8], user: [u8], key: [u8], p: u64, limit: u64, mut k: Links,
+) {
+    let id = x.unknown_id
+    let r = conv.user.all(user)
+    let i = p
+    while i < limit {
+        r.next(user, key[i])
+        if r.is_empty() { return }
+        i += 1
+        for w in r.from..r.whole(user) {
+            let v = conv.user.entry(user, w)
+            if v.alone { continue }
+            // Those with the same reading stay in their order.
+            let cost = USER_COST + (w - r.from).to_i32()
+            if p == 0 { cost += start_cost(x, d, l.nodes[0].rid, id) }
+            if i == key.len() { cost += x.end_cost(d, id) }
+            l.texts.push_bytes(user[v.text..v.end])
+            l.text_ends.push(l.texts.len().to_u32())
+            l.add(d, p, i, id, id, USER_VALUE + (l.text_ends.len() - 1).to_u32(), USER, cost, mut k)
+        }
+    }
+}
+
+/// Appends the surface of the word `v` of the lattice for `key`.
+pub fn Lattice.push_surface(l: Lattice, x: base.dic.Dic, d: [u8], v: Node, key: [u8], mut out: Vec<u8>) {
+    if v.value < USER_VALUE {
+        conv.text.push_surface(x, d, v.value, key[v.start.to_u64()..v.end.to_u64()], mut out)
+        return
+    }
+    let i = (v.value - USER_VALUE).to_u64()
+    let from: u64 = if i == 0 { 0 } else { l.text_ends[i - 1].to_u64() }
+    out.push_bytes(l.texts.view_of()[from..l.text_ends[i].to_u64()])
 }
 
 fn is_tail(key: [u8], p: u64) -> bool {

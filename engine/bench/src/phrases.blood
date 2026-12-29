@@ -27,7 +27,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             continue
         }
         let out: Vec<u8> = []
-        conv.convert.run(x, d, [], [], conv.past.Past.new(0), key, [], 0, 1, mut out)
+        conv.convert.run(x, d, [], [], [], conv.past.Past.new(0), key, [], 0, 1, mut out)
         let heads = bench.eval.heads_of(out)
         let got = bench.eval.top(out, heads, "")
         if got != want {
@@ -45,7 +45,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             let meant = out.view_of()[c.text..c.text + c.text_len]
             if start > 0 {
                 let one: Vec<u8> = []
-                conv.convert.run(x, d, [], [], past, here, [], before, 1, mut one)
+                conv.convert.run(x, d, [], [], [], past, here, [], before, 1, mut one)
                 let got = bench.eval.top(one, bench.eval.heads_of(one), "")
                 singles += 1
                 if std.bytes.of_str(got) == meant { single += 1 } else { shown.push("$front, ${tools.source.owned(meant)}: $got\n") }

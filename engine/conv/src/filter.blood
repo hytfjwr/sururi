@@ -61,7 +61,7 @@ pub fn Filter.offer(
         let v = l.nodes[id.to_u64()]
         f.spans.push(out.text.len())
         let k = key[v.start.to_u64()..v.end.to_u64()]
-        conv.text.push_surface(x, d, v.value, k, mut out.text)
+        l.push_surface(x, d, v, key, mut out.text)
         flags |= v.flags
         content = content && x.pos(d, v.lid) & base.dic.POS_FUNCTIONAL == 0
         if content {

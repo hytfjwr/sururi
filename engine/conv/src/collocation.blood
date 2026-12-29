@@ -111,11 +111,13 @@ fn left_of(l: conv.lattice.Lattice, key: [u8], id: u32, end: u64) -> u64 {
 }
 
 /// Whether the surface of `long` ends with that of `short`, which ends at the same place.
-fn ends_with(x: base.dic.Dic, d: [u8], key: [u8], long: conv.lattice.Node, short: conv.lattice.Node) -> bool {
+fn ends_with(
+    x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], long: conv.lattice.Node, short: conv.lattice.Node,
+) -> bool {
     let a: Vec<u8> = []
     let b: Vec<u8> = []
-    conv.text.push_surface(x, d, long.value, key[long.start.to_u64()..long.end.to_u64()], mut a)
-    conv.text.push_surface(x, d, short.value, key[short.start.to_u64()..short.end.to_u64()], mut b)
+    l.push_surface(x, d, long, key, mut a)
+    l.push_surface(x, d, short, key, mut b)
     a.view_of().ends_with(b)
 }
 
@@ -193,7 +195,7 @@ pub fn apply(x: base.dic.Dic, d: [u8], l: conv.lattice.Lattice, key: [u8], front
                 let left = left_of(l, key, id, start)
                 if !x.lefts.has(d, left) { continue }
                 // 心肺機能 goes with what 機能 goes with.
-                if v.end == a.end && v.start > a.start && ends_with(x, d, key, a, v) { id = path[j] }
+                if v.end == a.end && v.start > a.start && ends_with(x, d, l, key, a, v) { id = path[j] }
                 let cost = l.nodes[id.to_u64()].cost
                 if rights.is_empty() { others(x, d, l, key, r, after, mut rights) }
                 for w in rights {

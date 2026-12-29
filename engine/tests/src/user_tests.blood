@@ -1,0 +1,178 @@
+namespace tests.user
+
+const NOW: u32 = 1_800_000_000
+const DAY: u32 = 86400
+
+fn convert(d: [u8], user: [u8], recent: [u8], reading: str) -> Vec<str> {
+    let x = base.dic.open(d)
+    let out: Vec<u8> = []
+    conv.convert.run(x, d, user, [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), [], 0, 20, mut out)
+    tests.small.conversion(out)
+}
+
+fn suggest(d: [u8], user: [u8], recent: [u8], keys: str) -> str {
+    let x = base.dic.open(d)
+    let t = tests.small.typed(x, d, keys)
+    let out: Vec<u8> = []
+    pred.predict.run(x, d, user, [], recent, conv.past.Past.new(NOW), t.key, t.state, keys, t.spans, 0, 9, mut out)
+    tests.small.suggestions(out)
+}
+
+/// The history of one phrase that was written `count` times, the last time `ago` seconds ago.
+fn written(reading: str, text: str, count: u32, ago: u32) -> Vec<u8> {
+    let w = hist.record.Writer.new()
+    for i in 0..count {
+        tests.small.seg(mut w, reading, text, reading, text)
+        w.end(NOW - ago - count + 1 + i, 0)
+    }
+    tests.small.index(w)
+}
+
+fn first(lines: Vec<str>) -> str {
+    let out = ""
+    for line in lines {
+        let end = line.find(" ") ?? line.len()
+        out.push("${tools.source.owned(std.bytes.of_str(line)[0..end])}|")
+    }
+    out
+}
+
+test "a registered word is used alone and in a sentence" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("するり", "Sururi")], NOW)
+    assert conv.user.check(user)
+    assert first(convert(d, [], [], "するり")) != "+Sururi|"
+    assert first(convert(d, user, [], "するり")) == "+Sururi|"
+    assert first(convert(d, user, [], "わたしのするりはいい")) == "私の|+Sururiは|いい|"
+    assert first(convert(d, user, [], "きょうはするり")) == "今日は|+Sururi|"
+    // The other ways to write it are still there.
+    assert convert(d, user, [], "するり")[0].contains(" スルリ ")
+}
+
+test "a sentence that only seems to have the word in it stays as it was" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("んき", "NK"), ("うは", "UH"), ("とう", "塔"), ("きょ", "KYO"), ("い", "I")], NOW)
+    for reading in ["きょうはいいてんき", "とうきょうえきでもはし", "ありがとう", "こんにちは", "ふんいき"] {
+        assert first(convert(d, user, [], reading)) == first(convert(d, [], [], reading))
+    }
+}
+
+test "a registered word comes before the others with its reading" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("はし", "HASHI"), ("はし", "波志")], NOW - 400 * DAY)
+    assert convert(d, user, [], "はし")[0].starts_with("+HASHI +波志 橋 箸 端 ")
+    assert convert(d, user, [], "はしを")[0].starts_with("+HASHIを +波志を 橋を ")
+    assert suggest(d, user, [], "hasi") == "+HASHI +波志 橋 箸 端 "
+}
+
+test "what is written more often than a registered word comes before it" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("はし", "HASHI")], NOW - 400 * DAY)
+    assert convert(d, user, written("はし", "箸", 1, 40 * DAY), "はしを")[0].starts_with("+HASHIを 箸を 橋を ")
+    assert convert(d, user, written("はし", "箸", 20, 2 * DAY), "はしを")[0].starts_with("箸を +HASHIを 橋を ")
+    // On the day it is registered it counts as just used.
+    let new = tests.small.user([("はし", "HASHI")], NOW - 60)
+    assert convert(d, new, written("はし", "箸", 5, 3600), "はしを")[0].starts_with("+HASHIを 箸を 橋を ")
+    // For all of an input, the way it was written since then goes first.
+    assert convert(d, user, written("はし", "箸", 1, 40 * DAY), "はし")[0].starts_with("*箸 +HASHI 橋 ")
+    assert convert(d, new, written("はし", "箸", 1, 3600), "はし")[0].starts_with("+HASHI *箸 橋 ")
+    // Once it has been used, it says both.
+    assert convert(d, new, written("はし", "HASHI", 1, 30), "はし")[0].starts_with("*+HASHI 橋 ")
+}
+
+test "what was written before the word was registered is cut anew" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "する", "刷る", "する", "刷る")
+    tests.small.seg(mut w, "りは", "里は", "りは", "里は")
+    w.end(NOW - 1000, 0)
+    let past = tests.small.index(w)
+    assert first(convert(d, [], past, "するりは")) == "*刷る|*里は|"
+    assert first(convert(d, tests.small.user([("するり", "Sururi")], NOW - 10), past, "するりは")) == "+Sururiは|"
+    // What has been written since then is what the person wants, and a word that finds no place in it changes
+    // nothing.
+    assert first(convert(d, tests.small.user([("するり", "Sururi")], NOW - 2000), past, "するりは")) == "*刷る|*里は|"
+    assert first(convert(d, tests.small.user([("うきょうは", "右京派")], NOW), written("きょうは", "京は", 1, 100), "きょうは")) == "*京は|"
+}
+
+test "a text that stands alone is offered for its reading, and in no sentence" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("てんき", "=https://example.com/tenki")], NOW)
+    assert suggest(d, user, [], "tenki").starts_with("+https://example.com/tenki 天気 ")
+    assert !convert(d, user, [], "てんき")[0].contains("https")
+    assert !convert(d, user, [], "きょうはてんき")[1].contains("https")
+    assert !suggest(d, user, [], "kyouhatenki").contains("https")
+    let x = base.dic.open(d)
+    let t = tests.small.typed(x, d, "tenki")
+    let out: Vec<u8> = []
+    pred.predict.run(x, d, user, [], [], conv.past.Past.new(NOW), t.key, t.state, "tenki", t.spans, 0, 9, mut out)
+    let c = conv.wire.read(out, 4)
+    assert c.flags == conv.wire.USER | conv.wire.ALONE && c.rid == 0 && c.parts == 1
+}
+
+test "a reading that has been begun is suggested behind the first lines" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("とうきょうほんしゃ", "=東京都港区"), ("とうろく", "登録"), ("とうろくしゃ", "登録者"), ("とうばん", "当番")], NOW)
+    // The two with the shortest readings, and none of those in front moves.
+    let s = suggest(d, user, [], "tou")
+    assert s == "東京 東京駅 +当番 +登録 東大 "
+    assert !s.contains("登録者") && !s.contains("港区")
+    // One code says too little, and pending keys leave only what can follow them.
+    assert !suggest(d, user, [], "to").contains("+")
+    assert suggest(d, user, [], "tour").contains("+登録 ") && !suggest(d, user, [], "tour").contains("当番")
+    assert !suggest(d, user, [], "touk").contains("登録") && suggest(d, user, [], "touk").contains("+東京都港区 ")
+}
+
+test "a reading in letters is compared with the keys" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("addr", "=東京都港区1-2-3"), ("ty", "=Thank you"), ("@@", "=hanako@example.com"), ("mail", "=taro@example.com")], NOW)
+    assert suggest(d, user, [], "addr").starts_with("+東京都港区1-2-3 ")
+    assert suggest(d, user, [], "ADDR").starts_with("+東京都港区1-2-3 ")
+    assert suggest(d, user, [], "ad").contains("+東京都港区1-2-3 ")
+    // These make no kana at all yet.
+    assert suggest(d, user, [], "ty") == "+Thank you "
+    assert suggest(d, user, [], "@@").starts_with("+hanako@example.com ")
+    assert suggest(d, user, [], "mai").contains("+taro@example.com ")
+}
+
+test "a word that the history suggests too is there once, with its mark" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("はしご", "梯子")], NOW)
+    let past = written("はしご", "梯子", 3, 100)
+    assert suggest(d, user, past, "hasigo") == "+梯子 "
+    assert suggest(d, user, past, "hasi") == "*+梯子 橋 箸 端 "
+}
+
+test "a damaged user dictionary is refused" {
+    let good = tests.small.user([("するり", "Sururi"), ("あい", "藍"), ("あい", "愛"), ("rust", "Rust言語")], NOW)
+    assert conv.user.check(good) && conv.user.check([]) && conv.user.check(tests.small.user([], NOW))
+    for len in 1..good.len() { assert !conv.user.check(good.view_of()[..len]) }
+    // Out of order, a capital, a code that is no character, no reading and no text.
+    let bad: Vec<Vec<u8>> = []
+    for (at, value) in [(4u64, 200u8), (12, 0), (14, 0), (0, 5), (0, 200)] {
+        let t = good.clone()
+        t[at] = value
+        bad.push(t)
+    }
+    let first = 4 + 4 * 12
+    for value in [b"R"[0], 0u8, 0xFFu8] {
+        let t = good.clone()
+        // rust is the first reading, since letters come before kana.
+        t[first] = value
+        bad.push(t)
+    }
+    for t in bad { assert !conv.user.check(t) }
+}
+
+test "the table is searched code by code" {
+    let t = tests.small.user([("あ", "亜"), ("あい", "愛"), ("あい", "藍"), ("あいす", "氷"), ("い", "胃"), ("う", "鵜")], NOW)
+    let r = conv.user.exact(t, tests.small.codes("あい"))
+    assert r.from == 1 && r.to == 3
+    assert conv.user.exact(t, tests.small.codes("あう")).is_empty()
+    assert conv.user.exact(t, tests.small.codes("え")).is_empty()
+    assert conv.user.time_of(t, tests.small.codes("あい"), "藍") is .Some(_)
+    assert conv.user.time_of(t, tests.small.codes("あい"), "哀") is .None
+    let key = tests.small.codes("きょうはあいす")
+    assert conv.user.holds_newer(t, key, NOW - 1) && !conv.user.holds_newer(t, key, NOW)
+    assert !conv.user.holds_newer(t, tests.small.codes("てんき"), 0)
+}

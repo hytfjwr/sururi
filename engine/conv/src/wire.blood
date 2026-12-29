@@ -19,6 +19,10 @@ namespace conv.wire
 pub const CORRECTED: u8 = 1
 /// The person has used it before.
 pub const USED: u8 = 2
+/// There is something of the user dictionary in it.
+pub const USER: u8 = 4
+/// It is a text of the user dictionary that stands alone.
+pub const ALONE: u8 = 8
 
 @derive(Copy)
 pub struct Part {

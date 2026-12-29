@@ -38,9 +38,11 @@ export class Engine {
     return this.view
   }
 
-  call(name, request) {
+  /// `tables` is the number of tables behind the dictionary: the user dictionary and the history, all empty here.
+  call(name, tables, request) {
     this.bytes().set(request, this.in)
-    const n = Number(this.x[name](this.dic, this.size, 0, 0, 0, 0, this.in, request.length, this.out, this.room))
+    const none = Array(tables * 2).fill(0)
+    const n = Number(this.x[name](this.dic, this.size, ...none, this.in, request.length, this.out, this.room))
     if (n <= 0 || n > this.room) return null
     return this.bytes().slice(this.out, this.out + n)
   }
@@ -78,7 +80,7 @@ export class Engine {
     r[10] = (ended ? ENDED : 0) | (english ? ENGLISH : 0) | (other ? OTHER : 0)
     r.set(keys, 12)
     r.set(uses, 12 + n)
-    const d = this.call('sururi_split', r)
+    const d = this.call('sururi_split', 2, r)
     if (!d) return null
     const units = []
     let at = 4
@@ -130,12 +132,12 @@ export class Engine {
   }
 
   predict(reading, options) {
-    const d = this.call('sururi_predict', this.request(reading, options))
+    const d = this.call('sururi_predict', 3, this.request(reading, options))
     return d ? this.candidates(d, 4, new DataView(d.buffer).getUint32(0, true)) : []
   }
 
   convert(reading, options = {}) {
-    const d = this.call('sururi_convert', this.request(reading, { limit: 60, ...options }))
+    const d = this.call('sururi_convert', 3, this.request(reading, { limit: 60, ...options }))
     if (!d) return null
     const v = new DataView(d.buffer)
     const phrases = []

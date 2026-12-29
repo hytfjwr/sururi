@@ -12,7 +12,7 @@ fn suggest_after(d: [u8], recent: [u8], p: conv.past.Past, keys: str) -> str {
     let x = base.dic.open(d)
     let t = tests.small.typed(x, d, keys)
     let out: Vec<u8> = []
-    pred.predict.run(x, d, [], recent, p, t.key, t.state, keys, t.spans, 0, 9, mut out)
+    pred.predict.run(x, d, [], [], recent, p, t.key, t.state, keys, t.spans, 0, 9, mut out)
     tests.small.suggestions(out)
 }
 
@@ -68,7 +68,7 @@ test "no suggestion is longer than an input can be" {
             let t = tests.small.typed(x, d, keys)
             let out: Vec<u8> = []
             let past: [u8] = if old { recent } else { [] }
-            pred.predict.run(x, d, [], past, conv.past.Past.new(NOW), t.key, t.state, [], t.spans, 0, 9, mut out)
+            pred.predict.run(x, d, [], [], past, conv.past.Past.new(NOW), t.key, t.state, [], t.spans, 0, 9, mut out)
             let at: u64 = 4
             for _ in 0..std.bytes.load_u32_le(out, 0) {
                 let c = conv.wire.read(out, at)
@@ -94,7 +94,7 @@ test "what the past makes of a mistake is not longer than an input either" {
         keys.push("touadi")
         let t = tests.small.typed(x, d, keys)
         let out: Vec<u8> = []
-        pred.predict.run(x, d, [], recent, conv.past.Past.new(NOW), t.key, t.state, keys, t.spans, 0, 9, mut out)
+        pred.predict.run(x, d, [], [], recent, conv.past.Past.new(NOW), t.key, t.state, keys, t.spans, 0, 9, mut out)
         let found = false
         let at: u64 = 4
         for _ in 0..std.bytes.load_u32_le(out, 0) {
