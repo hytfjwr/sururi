@@ -19,6 +19,8 @@ public final class Typing {
     private let method: InputMethod
     private let client: any TextClient
     private let session: Session
+    /// False for a field of Sururi's own windows: what is typed there is no text of the person's.
+    private let isRecorded: Bool
     /// The app of the field, once it has said which one it is.
     private var app: String?
     /// What the field shows inline.
@@ -44,9 +46,14 @@ public final class Typing {
         var level: Int
     }
 
-    public init(_ method: InputMethod, _ client: any TextClient) {
+    public convenience init(_ method: InputMethod, _ client: any TextClient) {
+        self.init(method, client, isRecorded: true)
+    }
+
+    init(_ method: InputMethod, _ client: any TextClient, isRecorded: Bool) {
         self.method = method
         self.client = client
+        self.isRecorded = isRecorded
         session = Session(dictionary: method.dictionary) { InputMethod.now }
     }
 
@@ -158,7 +165,7 @@ public final class Typing {
         if session.records { session.records = mayRecord }
     }
 
-    private var mayRecord: Bool { method.preferences.recordsHistory && obstacle == nil }
+    private var mayRecord: Bool { isRecorded && method.preferences.recordsHistory && obstacle == nil }
 
     private func take(_ reply: Reply) {
         turns += 1
