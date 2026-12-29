@@ -71,7 +71,7 @@ final class QueryLineView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let middle = Self.height / 2
         let baseline = TextLine.baseline(middle, Self.font)
-        let palette = Palette.current
+        let palette = self.palette
         var right = bounds.width - HistoryView.margin
         palette.drawSymbol("magnifyingglass", 17, palette.second, left: HistoryView.margin - Self.bearing, middle: middle)
 

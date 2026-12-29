@@ -27,7 +27,7 @@ final class DetailView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let content else { return }
-        let palette = Palette.current
+        let palette = self.palette
         func baseline(_ line: Int) -> CGFloat { TextLine.baseline(Self.first + Self.leading * CGFloat(line), RowText.font) }
         SentenceCell.draw(content.date, day: content.date.date, palette, baseline(0))
         if let year = content.date.year {

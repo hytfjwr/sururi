@@ -36,7 +36,7 @@ final class SentenceCell: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let content else { return }
-        let palette = Palette.current
+        let palette = self.palette
         if content.hasLine { palette.drawLine(HistoryView.margin, bounds.width - HistoryView.margin, y: 0) }
         if content.isSelected { palette.drawBand(NSRect(x: 0, y: 0, width: bounds.width - Self.band, height: bounds.height)) }
         let baseline = TextLine.baseline(bounds.midY, RowText.font)

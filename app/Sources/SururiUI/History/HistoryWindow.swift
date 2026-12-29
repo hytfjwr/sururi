@@ -18,6 +18,7 @@ public final class HistoryWindow {
     let model: HistoryModel
     let view = HistoryView()
     let panel: HistoryPanel
+    private let ground: WindowGround
     private let pasteboard: NSPasteboard
     private let speaker: Speaker
     /// What VoiceOver was told last: the note at the bottom, and the row or why there is none.
@@ -33,6 +34,7 @@ public final class HistoryWindow {
         model = HistoryModel(store, dictionary)
         self.pasteboard = pasteboard
         self.speaker = speaker
+        ground = WindowGround(view, radius: HistoryView.radius)
         panel = HistoryPanel(
             contentRect: NSRect(origin: .zero, size: HistoryView.size), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
@@ -46,8 +48,7 @@ public final class HistoryWindow {
         panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
 
-        panel.contentView = NSView(frame: view.frame)
-        panel.contentView?.addSubview(view)
+        panel.contentView = ground
 
         panel.onKey = { [weak self] in self?.key($0) }
         panel.onShortcut = { [weak self] in self?.shortcut($0) ?? false }
@@ -64,7 +65,7 @@ public final class HistoryWindow {
         open()
         if let visible = NSScreen.main?.visibleFrame {
             panel.setFrame(Self.frame(visible, scale: TextSize.scale()), display: false)
-            TextSize.fit(view, HistoryView.size)
+            ground.fit(HistoryView.size)
         }
         view.queryLine.startBlinking()
         panel.displayIfNeeded()

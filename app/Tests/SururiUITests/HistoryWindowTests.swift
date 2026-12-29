@@ -725,6 +725,43 @@ private final class Search {
         }
     }
 
+    /// Every opening makes a new window, so that this is also how it follows the settings.
+    @Test(arguments: [Material.paper, .glass]) func theHistoryIsAsThePersonWantsIt(_ material: Material) async throws {
+        guard material == .paper || Material.hasGlass else { return }
+        let search = await Search()
+        // Nothing may wait from here on: other tests would see this wish.
+        let system = Material.ask
+        defer { Material.ask = system }
+        Material.ask = { material }
+        let window = HistoryWindow(
+            search.store, dictionary, pasteboard: search.pasteboard, speaker: Speaker(isOn: { false }, say: { _ in }))
+        window.open()
+        defer { window.hide() }
+        let panel = window.panel
+        let view = window.view
+        #expect(!panel.isVisible && !panel.isKeyWindow && panel.hasShadow && !panel.isOpaque)
+        #expect(panel.backgroundColor == NSColor.clear && panel.animationBehavior == .none)
+        #expect(view.frame.size == HistoryView.size && panel.contentView?.frame.size == HistoryView.size)
+        if #available(macOS 26.0, *) {
+            let glass = glasses(panel)
+            #expect(glass.count == (material == .glass ? 1 : 0))
+            #expect(glass.allSatisfy { $0.cornerRadius == HistoryView.radius })
+        }
+        let below = view.detail.frame.maxY - 4
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            let image = try drawn(view, look: look)
+            #expect(image.alpha(0, 0) == 0 && image.alpha(1, HistoryView.size.height - 1.5) == 0)
+            let ground = image.alpha(8, QueryLineView.height - 4)
+            let quiet = image.alpha(8, below)
+            if material == .paper {
+                #expect(ground == 1 && quiet == 1)
+            } else {
+                // Where something is only shown, more paper lies on the glass.
+                #expect(ground == 0 && abs(quiet - Glass.quiet) < 0.02, "\(quiet)")
+            }
+        }
+    }
+
     @Test func theWindowIsHighInTheMiddle() {
         let frame = HistoryWindow.frame(NSRect(x: 0, y: 0, width: 1000, height: 800))
         #expect(frame == NSRect(x: 190, y: 176, width: 620, height: 448))

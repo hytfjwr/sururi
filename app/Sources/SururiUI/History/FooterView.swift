@@ -64,7 +64,7 @@ final class FooterView: NSView {
     override func accessibilityValue() -> Any? { content.spoken }
 
     override func draw(_ dirtyRect: NSRect) {
-        let palette = Palette.current
+        let palette = self.palette
         drawHints(palette)
         let middle = bounds.midY
         switch content {

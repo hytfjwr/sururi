@@ -39,12 +39,12 @@ final class HistoryView: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func draw(_ dirtyRect: NSRect) {
-        let palette = Palette.current
+        let palette = self.palette
         palette.drawWindow(bounds, radius: Self.radius) {
             guard message == nil else { return }
             let top = detail.frame.minY
             palette.quiet.setFill()
-            NSRect(x: 0, y: top, width: bounds.width, height: bounds.height - top).fill()
+            NSRect(x: 0, y: top, width: bounds.width, height: bounds.height - top).fill(using: .sourceOver)
             palette.drawLine(0, bounds.width, y: top)
         }
         if let message {
