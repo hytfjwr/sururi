@@ -15,7 +15,7 @@ func wait(until isDone: () -> Bool) async throws {
     @Test func theMenuSaysWhyNothingIsRecorded() {
         let desk = Desk()
         func titles() -> [String] { desk.typing.menu().items.filter { !$0.isSeparatorItem }.map(\.title) }
-        let plain = ["履歴を探す…", "単語を登録…", "確定した文を記録する", "設定…", "するりについて"]
+        let plain = ["履歴を探す…", "単語を登録…", "確定した文を記録する", "設定…", "使い方…", "するりについて"]
         #expect(titles() == plain && desk.typing.menu().items[2].state == .on)
 
         desk.preferences.excludedApps = ["com.example.editor"]

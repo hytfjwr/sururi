@@ -8,7 +8,11 @@ import SururiUI
 @MainActor
 enum Sururi {
     private(set) static var method: InputMethod!
+    private static var id = ""
     private static var server: IMKServer?
+    private static var welcome: WelcomeWindow?
+    /// The system has asked for a field, so somebody types with Sururi.
+    static var isInUse = false
     private static var signals: (any DispatchSourceSignal)?
 
     /// The system starts the process for the first text field, and it stays until the person logs out.
@@ -30,6 +34,7 @@ enum Sururi {
         words.start()
         method = InputMethod(try DictionaryFile(dictionary), store, words, preferences)
         server = IMKServer(name: name, bundleIdentifier: id)
+        self.id = id
 
         // An update ends the process with this signal. It is to end as it does when the person logs out.
         signal(SIGTERM, SIG_IGN)
@@ -41,11 +46,43 @@ enum Sururi {
         source.resume()
         signals = source
     }
+
+    /// Whether the person has yet to add Sururi. The first question to the system takes about 50 ms.
+    static var isMissing: Bool { InputSources(.main, id: id).source == .absent }
+
+    /// Shows how to add Sururi, and what it can do.
+    static func openWelcome() {
+        if welcome == nil {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            let window = WelcomeWindow(host: InputSources(.main, id: id), method: method, version: version)
+            window.onClose = {
+                welcome = nil
+                // Nobody can type with it yet. The system starts it again when somebody can.
+                if isMissing { NSApp.terminate(nil) }
+            }
+            welcome = window
+        }
+        welcome?.show()
+    }
 }
 
-/// Lets the process end only when nothing would be lost.
+/// Knows whether a person or the system has started the process, and lets it end only when nothing would be lost.
 @MainActor
-final class Ending: NSObject, NSApplicationDelegate {
+final class Life: NSObject, NSApplicationDelegate {
+    /// The system starts it for a text field, and only once Sururi has been added. Otherwise somebody has
+    /// opened the app to see what comes next.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if !Sururi.isInUse, Sururi.isMissing { Sururi.openWelcome() }
+        }
+    }
+
+    /// Somebody has opened the app while it was running.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        Sururi.openWelcome()
+        return false
+    }
+
     /// Seconds after which a field, a disk or a keychain that does not answer is given up. Deleting from
     /// a large history takes a few, and what has been typed since is written only then. It is less than
     /// `input-method.sh` waits.
@@ -62,8 +99,8 @@ final class Ending: NSObject, NSApplicationDelegate {
 }
 
 let application = NSApplication.shared
-let ending = Ending()
-application.delegate = ending
+let life = Life()
+application.delegate = life
 do {
     try Sururi.start()
 } catch {

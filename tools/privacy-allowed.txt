@@ -3,3 +3,6 @@
 
 # Says why the app cannot start: the dictionary or a folder is missing. Nothing has been typed by then.
 app/Sources/Sururi/main.swift: NSLog("Sururi cannot start: %@", error.localizedDescription)
+
+# Opens the list of input sources in System Settings, when the person asks for it. The address never changes.
+app/Sources/Sururi/InputSources.swift: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")!)

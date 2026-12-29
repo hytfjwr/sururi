@@ -13,7 +13,10 @@ final class InputController: IMKInputController {
         super.init(server: server, delegate: delegate, client: client)
         guard let client = client as? (any IMKTextInput & NSObjectProtocol) else { return }
         nonisolated(unsafe) let field = client
-        typing = MainActor.assumeIsolated { Typing(Sururi.method, InputClient(field)) }
+        typing = MainActor.assumeIsolated {
+            Sururi.isInUse = true
+            return Typing(Sururi.method, InputClient(field))
+        }
     }
 
     /// InputMethodKit makes all its calls on the main thread, but does not declare it.
@@ -73,5 +76,6 @@ final class InputController: IMKInputController {
     @objc func registerWord(_ sender: Any?) { main { $0.registerWord() } }
     @objc func toggleRecording(_ sender: Any?) { main { _ in Sururi.method.toggleRecording() } }
     @objc func openSettings(_ sender: Any?) { main { _ in Sururi.method.openSettings() } }
+    @objc func openWelcome(_ sender: Any?) { main { _ in Sururi.openWelcome() } }
     @objc func openAbout(_ sender: Any?) { main { _ in Sururi.method.openAbout() } }
 }
