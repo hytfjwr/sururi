@@ -144,6 +144,12 @@ final class WordsPane: SettingsPane, NSTableViewDataSource, NSTableViewDelegate 
         return [stage, scroll, line, bar]
     }
 
+    /// What kept the file from being read may have passed.
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        if words.state == .unreadable { words.start() }
+    }
+
     override func refresh() {
         // The history asks for this too, each time that something is recorded.
         if shown?.table !== words.table || shown?.isLoaded != words.isLoaded {

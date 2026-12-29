@@ -634,6 +634,27 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(words.state == .ready && pane.startAnew.isHidden && !pane.add.isHidden && pane.table.numberOfRows == 3)
     }
 
+    @Test func aDictionaryThatCouldNotBeReadIsTriedAgain() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try await wait { fixture.words.isLoaded }
+        fixture.words.add(registered)
+        await fixture.words.close()
+        let file = try Data(contentsOf: fixture.file)
+        try Data("これは辞書ではありません".utf8).write(to: fixture.file)
+        let words = WordStore(file: fixture.file, sealer: OpenSealer())
+        fixture.words = words
+        words.start()
+        try await wait { words.state != .loading }
+        let pane = open(\.words, of: fixture.makeWindow())
+        #expect(words.state == .unreadable && pane.rows.isEmpty)
+        try file.write(to: fixture.file)
+        pane.viewWillAppear()
+        try await wait { words.state != .loading }
+        pane.refresh()
+        #expect(words.state == .ready && pane.rows.count == registered.count && pane.startAnew.isHidden && !pane.add.isHidden)
+    }
+
     @Test func namesOfAppsThatAreNotInstalled() {
         let apps = AppList(running: { [] }, installed: { _ in nil })
         let names = [
