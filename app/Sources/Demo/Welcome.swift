@@ -59,7 +59,9 @@ final class Still {
 @MainActor
 final class MadeUpHost: WelcomeHost {
     var source = InputSourceState.absent { didSet { onSourceChange?() } }
+    var other: String?
     var onSourceChange: (() -> Void)?
+    let words = SettingsWords("ja-JP", source: "ひらがな (するり)")
     func openSystemSettings() {}
     func selectSource() { source = .selected }
     func openSettings(_ part: WelcomeSettingsPart) {}
@@ -206,7 +208,7 @@ private struct Settings {
         }
         box(516, 236, 328, 236, 8, field)
         if isChosen { box(Self.row.minX, Self.row.minY, Self.row.width, Self.row.height, 6, Self.accent) }
-        for (i, name) in ["ひらがな (するり)", "カタカナ (するり)", "日本語 – かな入力"].enumerated() {
+        for (i, name) in ["ひらがな (するり)", "日本語 – かな入力"].enumerated() {
             text(name, i == 0 && isChosen ? .white : ink, 532, Self.row.midY + CGFloat(i) * 30)
         }
         box(658, 488, 90, 26, 13, grey)
@@ -242,7 +244,7 @@ private final class Desk {
         course = WelcomeCourse(host, try makeMethod(choices), version: "0.3.0", look, place, moves: moves, painter: painter)
         light = try Still(light: painter, MadeUpDesk.size)
         figure = try Still(figure: painter, WelcomeSky.figureSize(place), margin: WelcomeSky.margin, letters: Loom.word)
-        smallFigure = try Still(figure: painter, Point(340, 256), margin: .zero)
+        smallFigure = try Still(figure: painter, Point(Float(WelcomeAside.size.width), Float(WelcomeAside.size.height)), margin: .zero)
         window = NSWindow(contentRect: course.stage.frame, styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: look.isDark ? .darkAqua : .aqua)

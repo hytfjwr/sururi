@@ -94,7 +94,7 @@ final class Glow {
     private func shape(_ spot: Spot) -> Shape {
         // Under the edge, where nothing of them is seen.
         func sunk(_ body: Frame.Color) -> Frame.Color { Frame.Color(body.x, body.y, -330, body.w) }
-        let corner = Frame.Color(Float(place.corner.x + 175), 185, 262, 1)
+        let corner = Frame.Color(Float(place.corner.x + 175), 185, Float(WelcomeAside.size.height) + 6, 1)
         var shape = Shape()
         shape.corner = sunk(corner)
         shape.veil = Self.veil

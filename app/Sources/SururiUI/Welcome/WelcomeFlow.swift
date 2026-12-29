@@ -38,6 +38,8 @@ final class WelcomeFlow {
 
     var onTurn: (WelcomePage) -> Void = { _ in }
     var onWait: (Bool) -> Void = { _ in }
+    /// Something else has been added, or that no longer matters.
+    var onOther: (String?) -> Void = { _ in }
     var onEnd: () -> Void = {}
 
     init(_ host: any WelcomeHost) {
@@ -67,13 +69,14 @@ final class WelcomeFlow {
     }
 
     func openSystemSettings() { host.openSystemSettings() }
+    var words: SettingsWords { host.words }
 
     func select() { host.selectSource() }
 
     /// The page turns by itself once what it asks for is done.
     private func sourceChanged() {
         if page == .add, host.source != .absent { hasAdded = true }
-        if !page.isNeeded(host.source) { goOn() }
+        if !page.isNeeded(host.source) { goOn() } else if isWaiting { onOther(host.other) }
     }
 
     private func turn(to page: WelcomePage) {

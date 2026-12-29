@@ -7,7 +7,9 @@ import Testing
 @MainActor
 final class FakeWelcomeHost: WelcomeHost {
     var source: InputSourceState { didSet { onSourceChange?() } }
+    var other: String? { didSet { onSourceChange?() } }
     var onSourceChange: (() -> Void)?
+    var words = SettingsWords("ja-JP", source: "ひらがな (するり)")
     var calls: [String] = []
 
     init(_ source: InputSourceState = .absent) { self.source = source }
@@ -146,6 +148,22 @@ private final class Showing {
         #expect(flow.page == .select)
     }
 
+    /// The list in the system settings begins with another one chosen, and "Add" takes that.
+    @Test func somethingElseIsAdded() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
+        var others: [String?] = []
+        flow.onOther = { others.append($0) }
+        flow.goOn()
+        host.other = "ABC"
+        #expect(others == [])
+        flow.add()
+        host.other = "かな (ほか)"
+        host.other = nil
+        #expect(others == ["かな (ほか)", nil] && flow.isWaiting && flow.page == .add && !flow.hasAdded)
+        host.source = .added
+        #expect(others.count == 2 && !flow.isWaiting && flow.page == .select)
+    }
+
     @Test func nothingIsAddedOnAnotherPage() {
         let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
         flow.add()
@@ -190,6 +208,29 @@ private final class Showing {
         #expect(it.host.calls == ["system", "system"] && it.course?.spot == .corner)
         try it.press("もどる")
         #expect(it.page == .add && it.course?.spot == .page && it.showing?.small == nil)
+    }
+
+    /// It names what is to be seen in the settings of this Mac, and what went wrong there.
+    @Test func theWayThroughTheSystemSettings() async throws {
+        let it = try await Showing()
+        it.host.words = SettingsWords("en-JP", source: "Hiragana (Sururi)")
+        it.course?.flow.goOn()
+        it.course?.flow.add()
+        it.pass()
+        func says(_ text: String) -> Bool {
+            guard let small = it.course?.small else { return false }
+            return all(in: small).contains { ($0 as? NSTextField)?.stringValue.contains(text) ?? ($0 as? KeyName)?.accessibilityLabel()?.contains(text) ?? false }
+        }
+        #expect(["「Japanese」", "Hiragana (Sururi)", "「Add」", "「Edit…」"].allSatisfy(says))
+        it.host.other = "Katakana (Other)"
+        it.pass()
+        #expect(says("「Katakana (Other)」が追加されました。") && says("Hiragana (Sururi)") && !says("「Edit…」"))
+        it.host.other = nil
+        it.pass()
+        #expect(!says("Katakana") && says("「Edit…」"))
+        it.host.source = .added
+        it.pass()
+        #expect(it.page == .select && it.course?.spot == .page)
     }
 
     @Test func addingIsSkipped() async throws {
@@ -333,7 +374,7 @@ private final class Showing {
         it.course?.pause()
         it.pass()
         let small = try #require(it.showing?.small)
-        #expect(small.frame == NSRect(x: -720, y: 140, width: 680, height: 512))
+        #expect(small.frame == NSRect(x: -720, y: 140, width: 680, height: 584))
         // The person asks for it again, at the other screen.
         it.screen = .usual
         it.window.show()
@@ -400,6 +441,31 @@ private final class Showing {
         #expect(Double(screen.zoom) == zoom)
         // All of the page is on the screen, over the Dock and under the menu bar.
         #expect(screen.place.left >= 0 && screen.place.top * zoom >= 30 && screen.place.lift * zoom == 70)
+    }
+
+    @Test func theSettingsSpeakTheLanguageOfTheMac() {
+        let words = ["ja-JP", "en-JP", "fr-FR"].map { SettingsWords($0, source: "") }
+        #expect(words.map(\.language) == ["日本語", "Japanese", "japonais"])
+        #expect(words.map(\.add) == ["追加", "Add", "Add"] && words.map(\.edit) == ["編集…", "Edit…", "Edit…"])
+    }
+
+    @Test(arguments: ["ja-JP", "en-JP", "de-DE"], [nil, "ABC", "Full-width Alphanumeric (Another Input Method)"]) func theSmallPageHasRoom(language: String, other: String?) {
+        for side in [WelcomeAside.Side.adding, .later] {
+            let small = WelcomeAside(
+                side, SettingsWords(language, source: "Hiragana (Sururi)"), .light, moves: false, painter: nil, onBack: {}, onOpen: {}, onClose: {})
+            small.tell(of: other)
+            for _ in 0..<30 { small.advance(by: 0.1) }
+            let parts = all(in: small).filter { $0 is NSTextField || $0 is KeyName || $0 is WelcomeButton }
+            #expect(parts.count >= 3)
+            for (i, part) in parts.enumerated() {
+                let rect = part.convert(part.bounds, to: small)
+                #expect(small.bounds.insetBy(dx: 8, dy: 8).contains(rect), "\(part) at \(rect)")
+                for next in parts[(i + 1)...] {
+                    let shared = rect.intersection(next.convert(next.bounds, to: small))
+                    #expect(shared.isEmpty || min(shared.width, shared.height) < 3, "\(part) and \(next) share \(shared)")
+                }
+            }
+        }
     }
 
     /// The course of the welcome at one page or in the corner, with everything where it ends up.
