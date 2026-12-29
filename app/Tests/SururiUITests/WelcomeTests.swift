@@ -189,6 +189,29 @@ private final class Showing {
         #expect(it.page == .add && it.course?.spot == .page && it.showing?.small == nil)
     }
 
+    /// The thread has a window of its own, under the one with the words. AppKit has its own mind about where the
+    /// layer of a view begins.
+    @Test(arguments: [false, true], [WelcomeSurroundings.Screen.usual, .large]) func theThreadLiesUnderItsWords(draws: Bool, screen: WelcomeSurroundings.Screen) async throws {
+        let it = try await Showing(moves: draws, draws: draws, on: screen, first: 15)
+        func lies(_ size: CGSize) throws -> NSRect {
+            let light = try #require(it.showing?.light), sky = try #require(light.contentView?.subviews.first), root = try #require(sky.layer)
+            light.displayIfNeeded()
+            func all(in layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap { all(in: $0) } }
+            let layer = try #require(all(in: root).first { $0.bounds.size == size && ($0 is CAMetalLayer || $0 is CAShapeLayer) })
+            return light.convertToScreen(sky.convert(layer.convert(layer.bounds, to: root), to: nil))
+        }
+        guard !draws || it.course?.stage.loom != nil else { return }
+        let page = try #require(it.showing?.page), zoom = screen.zoom, lift = screen.place.lift
+        let around = draws ? WelcomeSky.margin : Point(0, 0)
+        let size = draws ? CGSize(width: 940, height: 560 + lift) : WelcomeStage.size
+        let thread = try lies(size)
+        #expect(thread.minX == page.frame.minX - CGFloat(around.x) * zoom && thread.maxY == page.frame.maxY + CGFloat(around.y) * zoom)
+        #expect(thread.size == CGSize(width: size.width * zoom, height: size.height * zoom))
+        it.course?.pause()
+        it.pass()
+        #expect(try lies(WelcomeAside.size) == it.showing?.small?.frame)
+    }
+
     @Test func itClosesOnEveryPage() async throws {
         for page in WelcomePage.allCases {
             let it = try await Showing()
