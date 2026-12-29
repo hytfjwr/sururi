@@ -240,8 +240,10 @@ final class WordsPane: SettingsPane, NSTableViewDataSource, NSTableViewDelegate 
         guard words.isLoaded, let text = environment.pasteboard.string(forType: .string) else { return }
         let new = WordLines.read(text, time: InputMethod.now)
         let count = words.add(new)
-        guard count == 0 else { return done(new, "\(count) 件を登録しました。") }
-        say(new.isEmpty ? "よみとことばをタブで区切った一覧を、コピーしてください。" : "どれも登録してあります。")
+        // The rest of a long list may have been left out, or be there already.
+        let limit = words.words.count == WordStore.maxCount && count < new.count ? "\(WordStore.maxCount) 件が上限です。" : ""
+        guard count == 0 else { return done(new, "\(count) 件を登録しました。" + limit) }
+        say(new.isEmpty ? "よみとことばをタブで区切った一覧を、コピーしてください。" : limit.isEmpty ? "どれも登録してあります。" : limit)
     }
 
     private func askToStartAnew() {
