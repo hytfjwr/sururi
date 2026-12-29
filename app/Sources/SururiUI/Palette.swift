@@ -1,12 +1,14 @@
 import AppKit
 
 /// The colours of the windows. They follow light and dark, the accent colour and the wish for more
-/// contrast. Every text can be read on every ground that it stands on. The grounds let nothing through,
-/// so that this does not depend on what is behind the window.
+/// contrast. Every text can be read on every ground that it stands on. Grounds of paper let nothing
+/// through. On glass, what is behind the window shows, so there the texts are measured against the darkest
+/// and the lightest that the glass can become.
 @MainActor
 struct Palette {
     let isDark: Bool
     let increases: Bool
+    let material: Material
     private let accentParts: Contrast.Parts
 
     /// The ground of a window, and that of the parts that only show something.
@@ -41,23 +43,31 @@ struct Palette {
     }
 
     /// Those of the appearance in which is drawn now.
-    static var current: Palette {
+    static var current: Palette { on(.paper) }
+
+    static func on(_ material: Material) -> Palette {
         let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let (accentColor, increases) = ask()
         let accent = parts(accentColor)
-        if let last, last.isDark == isDark, last.increases == increases, last.accentParts == accent { return last }
-        let new = Palette(isDark: isDark, increases: increases, accent: accent, correction: parts(.systemOrange))
-        last = new
+        if let last = last[material], last.isDark == isDark, last.increases == increases, last.accentParts == accent {
+            return last
+        }
+        let new = Palette(
+            isDark: isDark, increases: increases, accent: accent, correction: parts(.systemOrange), material: material)
+        last[material] = new
         return new
     }
-    private static var last: Palette?
+    private static var last: [Material: Palette] = [:]
 
     /// The accent colour, and whether the person has asked for more contrast. Pictures put their own in.
     static var ask: () -> (accent: NSColor, increases: Bool) = {
         (.controlAccentColor, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
     }
 
-    init(isDark: Bool, increases: Bool, accent: Contrast.Parts, correction: Contrast.Parts) {
+    init(
+        isDark: Bool, increases: Bool, accent: Contrast.Parts, correction: Contrast.Parts, material: Material = .paper
+    ) {
+        self.material = material
         self.isDark = isDark
         self.increases = increases
         accentParts = accent
@@ -66,25 +76,37 @@ struct Palette {
         let back = isDark ? Contrast.Parts(0x1F, 0x1F, 0x21) / 255 : Contrast.Parts(repeating: 1)
         let quiet = Contrast.mix(back, ink, isDark ? 0.05 : 0.035)
         let goal = increases ? Contrast.increased : Contrast.enough
-        // A light accent colour in a dark window leaves less room for the texts on it.
-        let strength = stride(from: isDark ? 0.32 : 0.14, to: 0.04, by: -0.02).first { share in
-            Contrast.worst(ink, [Contrast.mix(back, accent, share)]) >= goal * 1.3
-        }
-        let tint = Contrast.mix(back, accent, strength ?? 0.04)
         let capShare = isDark ? 0.10 : 0.055
-        let grounds = [back, quiet, tint, Contrast.mix(quiet, ink, capShare)]
+        let isGlass = material == .glass
+        let veil = isGlass ? Glass.veil(isDark: isDark) : 1
+        // The ground of the window as it can be seen.
+        let backs = isGlass ? Glass.ends(isDark: isDark).map { Contrast.mix(.init(repeating: $0), back, veil) } : [back]
+        // On dark glass the band is of a deep colour, so that light things behind it take less from the texts.
+        let isDeep = isGlass && isDark
+        let band = isDeep ? Contrast.mix(accent, .zero, 0.35) : accent
+        // A light accent colour in a dark window leaves less room for the texts on it.
+        let strength = stride(from: isDeep ? 0.5 : isDark ? 0.32 : 0.14, to: 0.04, by: -0.02).first { share in
+            Contrast.worst(ink, backs.map { Contrast.mix($0, band, share) }) >= goal * (isGlass ? 1.6 : 1.3)
+        } ?? 0.04
+        let tints = backs.map { Contrast.mix($0, band, strength) }
+        let quiets = isGlass ? backs.map { Contrast.mix($0, back, Glass.quiet) } : [quiet]
+        let caps = quiets.map { Contrast.mix($0, ink, capShare) }
+        let grounds = backs + quiets + tints + caps
         cap = Self.color(ink, capShare)
 
-        self.back = Self.color(back)
-        self.quiet = Self.color(quiet)
-        self.tint = Self.color(tint)
+        self.back = Self.color(back, veil)
+        self.quiet = isGlass ? Self.color(back, Glass.quiet) : Self.color(quiet)
+        tint = isGlass ? Self.color(band, strength) : Self.color(tints[0])
         label = increases ? Self.color(ink) : Self.color(ink, isDark ? 0.92 : 0.87)
+        // Small and grey is harder to read where something shows through.
+        let secondGoal = isGlass ? goal * 1.2 : goal
         let share = stride(from: isDark ? 0.64 : 0.60, to: 1, by: 0.02).first { share in
-            grounds.allSatisfy { Contrast.worst(Contrast.mix($0, ink, share), [$0]) >= goal }
+            grounds.allSatisfy { Contrast.worst(Contrast.mix($0, ink, share), [$0]) >= secondGoal }
         }
         second = Self.color(ink, share ?? 1)
-        line = Self.color(ink, increases ? 0.5 : isDark ? 0.13 : 0.10)
-        head = Self.color(Contrast.reach(increases ? Contrast.enough : Contrast.shape, accent, toward: end, on: [back]))
+        let lineShare = isDark ? 0.13 : 0.10
+        line = Self.color(ink, increases ? 0.5 : isGlass ? lineShare * 1.4 : lineShare)
+        head = Self.color(Contrast.reach(increases ? Contrast.enough : Contrast.shape, accent, toward: end, on: backs))
         // Graphite would make the finds fainter than the text around them.
         let isGrey = accent.max() - accent.min() < 0.1
         self.accent = isGrey ? label : Self.color(Contrast.reach(goal, accent, toward: end, on: grounds))
@@ -115,11 +137,13 @@ struct Palette {
     // MARK: Shapes
 
     /// The ground of a window with round corners, and on it what `body` draws and could reach over them.
-    /// Texts come after it: a round clip costs time for each of them.
+    /// Texts come after it: a round clip costs time for each of them. On glass the ground is there already.
     func drawWindow(_ bounds: NSRect, radius: CGFloat, _ body: () -> Void = {}) {
         let shape = NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
-        back.setFill()
-        shape.fill()
+        if material == .paper {
+            back.setFill()
+            shape.fill()
+        }
         NSGraphicsContext.saveGraphicsState()
         shape.addClip()
         body()

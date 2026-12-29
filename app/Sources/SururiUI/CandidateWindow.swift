@@ -14,6 +14,7 @@ public final class CandidateWindow {
 
     private let panel: NSPanel
     let view = CandidateView()
+    private let ground: WindowGround
     private let speaker: Speaker
     /// What VoiceOver was told last.
     private var said: String?
@@ -37,6 +38,7 @@ public final class CandidateWindow {
 
     init(speaker: Speaker) {
         self.speaker = speaker
+        ground = WindowGround(view, radius: CandidateView.Metrics.glassRadius)
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 150, height: 100), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
@@ -50,8 +52,7 @@ public final class CandidateWindow {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
 
         // AppKit takes the bounds of the content view for its own.
-        panel.contentView = NSView()
-        panel.contentView?.addSubview(view)
+        panel.contentView = ground
         view.onPick = { [weak self] row in
             guard let self else { return }
             onPick(first + row)
@@ -64,7 +65,10 @@ public final class CandidateWindow {
         guard let (content, first) = Self.content(choices) else { return hide() }
         let anchor = place.rect
         self.first = first
-        if side == nil { scale = askScale() }
+        if side == nil {
+            scale = askScale()
+            ground.follow()
+        }
         let plain = view.show(content)
         let size = NSSize(width: (plain.width * scale).rounded(.up), height: (plain.height * scale).rounded(.up))
         let screen = Self.index(of: anchor, among: NSScreen.screens.map(\.frame)).map { NSScreen.screens[$0] }
@@ -78,7 +82,7 @@ public final class CandidateWindow {
             panel.setFrame(frame, display: false)
             panel.invalidateShadow()
         }
-        TextSize.fit(view, plain)
+        ground.fit(plain)
         panel.level = NSWindow.Level(max(level + 1, NSWindow.Level.popUpMenu.rawValue))
         panel.orderFrontRegardless()
         if speaker.isOn() { announce(choices) }

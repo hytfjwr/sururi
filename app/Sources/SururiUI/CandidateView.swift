@@ -59,6 +59,7 @@ final class CandidateView: NSView {
         static let minWidth: CGFloat = 150
         static let maxWidth: CGFloat = 520
         static let radius: CGFloat = 10
+        static let glassRadius: CGFloat = 13
         /// The height of a full page.
         static let page = margin * 2 + row * 9 + footer
     }
@@ -159,10 +160,11 @@ final class CandidateView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let palette = Palette.current
+        let palette = self.palette
+        let radius = palette.material == .glass ? Metrics.glassRadius : Metrics.radius
         context.saveGState()
         let selected = pressed ?? content.selected
-        palette.drawWindow(bounds, radius: Metrics.radius) {
+        palette.drawWindow(bounds, radius: radius) {
             if let selected, content.rows.indices.contains(selected) {
                 let end = content.rows[selected].tag == nil ? Metrics.band : Metrics.bracketedBand
                 let frame = frame(ofRow: selected)
@@ -187,7 +189,7 @@ final class CandidateView: NSView {
             let y = middle + Self.digitDrop * Self.numberFont.pointSize
             draw(footer, palette.second, at: NSPoint(x: textStart, y: y), context)
         }
-        palette.drawRim(bounds, radius: Metrics.radius)
+        palette.drawRim(bounds, radius: radius)
         context.restoreGState()
     }
 
