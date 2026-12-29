@@ -165,10 +165,23 @@ struct Palette {
 
     /// A symbol of the system, in the middle of a line. It ends at `right`.
     func drawSymbol(_ name: String, _ size: CGFloat, _ color: NSColor, right: CGFloat, middle: CGFloat, weight: NSFont.Weight = .medium) {
+        guard let image = Self.symbol(name, size, color, weight) else { return }
+        draw(image, x: right - image.size.width, middle: middle)
+    }
+
+    /// The same, but it starts at `left`.
+    func drawSymbol(_ name: String, _ size: CGFloat, _ color: NSColor, left: CGFloat, middle: CGFloat) {
+        guard let image = Self.symbol(name, size, color, .medium) else { return }
+        draw(image, x: left, middle: middle)
+    }
+
+    private static func symbol(_ name: String, _ size: CGFloat, _ color: NSColor, _ weight: NSFont.Weight) -> NSImage? {
         let look = NSImage.SymbolConfiguration(pointSize: size, weight: weight).applying(.init(paletteColors: [color]))
-        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
-        let rect = NSRect(
-            x: right - image.size.width, y: middle - image.size.height / 2, width: image.size.width, height: image.size.height)
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look)
+    }
+
+    private func draw(_ image: NSImage, x: CGFloat, middle: CGFloat) {
+        let rect = NSRect(origin: NSPoint(x: x, y: middle - image.size.height / 2), size: image.size)
         image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 

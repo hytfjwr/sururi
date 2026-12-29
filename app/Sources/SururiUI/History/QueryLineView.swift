@@ -25,7 +25,10 @@ final class QueryLineView: NSView {
     private static let font = NSFont.systemFont(ofSize: 22, weight: .medium)
     private static let keysFont = NSFont.systemFont(ofSize: 12)
     private static let titleFont = NSFont.systemFont(ofSize: 22)
-    private static let textStart = HistoryView.axis
+    /// Right after the magnifier.
+    static let textStart = HistoryView.margin + 32
+    /// What the picture of the magnifier leaves free on its left.
+    private static let bearing: CGFloat = 2
     private static let keysGap: CGFloat = 12
     private static let keysWidth: CGFloat = 200
     private static let caret = NSSize(width: 2, height: 24)
@@ -70,7 +73,7 @@ final class QueryLineView: NSView {
         let baseline = TextLine.baseline(middle, Self.font)
         let palette = Palette.current
         var right = bounds.width - HistoryView.margin
-        palette.drawSymbol("magnifyingglass", 17, palette.second, right: HistoryView.columnEnd, middle: middle)
+        palette.drawSymbol("magnifyingglass", 17, palette.second, left: HistoryView.margin - Self.bearing, middle: middle)
 
         if let keys = content.keys {
             let line = TextLine(keys, Self.keysFont, palette.second)

@@ -1,8 +1,9 @@
 import AppKit
 
 /// What the history search window shows: the query, the list, the selected sentence as a whole and the
-/// footer. Everything stands on two lines from top to bottom: the times end at the first, and what was
-/// typed and the sentences start at the second. The size never changes.
+/// footer. Below the query everything stands on two lines from top to bottom: the times end at the first,
+/// and the sentences start at the second. The query starts at the left edge with its magnifier, over the
+/// days. The size never changes.
 final class HistoryView: NSView {
     static let margin: CGFloat = 22
     static let columnEnd: CGFloat = 136
