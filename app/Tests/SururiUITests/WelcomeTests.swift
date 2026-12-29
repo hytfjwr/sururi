@@ -449,6 +449,22 @@ private final class Showing {
         #expect(words.map(\.add) == ["追加", "Add", "Add"] && words.map(\.edit) == ["編集…", "Edit…", "Edit…"])
     }
 
+    /// Of several, the list in the settings would have another one chosen from the start.
+    @Test func onlyOneModeIsInTheList() throws {
+        let support = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Support")
+        func read(_ path: String) throws -> [String: Any] {
+            try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: support.appending(path: path)), format: nil) as? [String: Any])
+        }
+        let modes = try #require(read("Info.plist")["ComponentInputModeDict"] as? [String: Any]), all = try #require(modes["tsInputModeListKey"] as? [String: [String: Any]])
+        #expect(Set(all.keys) == Set([InputMode.hiragana, .katakana, .roman].map(\.id)))
+        for key in ["tsInputModeIsVisibleKey", "tsInputModeDefaultStateKey"] {
+            #expect(all.filter { $0.value[key] as? Bool == true }.map(\.key) == [InputMode.hiragana.id], "\(key)")
+        }
+        #expect(modes["tsVisibleInputModeOrderedArrayKey"] as? [String] == [InputMode.hiragana.id])
+        // The welcome looks for the name there.
+        for language in ["ja", "en"] { #expect(try read("\(language).lproj/InfoPlist.strings")[InputMode.hiragana.id] is String) }
+    }
+
     @Test(arguments: ["ja-JP", "en-JP", "de-DE"], [nil, "ABC", "Full-width Alphanumeric (Another Input Method)"]) func theSmallPageHasRoom(language: String, other: String?) {
         for side in [WelcomeAside.Side.adding, .later] {
             let small = WelcomeAside(
