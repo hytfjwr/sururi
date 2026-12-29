@@ -1,10 +1,10 @@
 import AppKit
 
-/// What is said in the corner of the screen while the system settings are open: which button to press, or
-/// how to do it by hand.
+/// What is said in the corner of the screen while something else is in front: which button of macOS to press,
+/// how to do it by hand, or how to go on later.
 final class WelcomeAside: NSView {
     static let size = NSSize(width: 340, height: 256)
-    enum Side { case question, byHand }
+    enum Side { case question, byHand, later }
 
     let loom: Loom?
     private let look: WelcomeLook
@@ -37,6 +37,7 @@ final class WelcomeAside: NSView {
         switch side {
         case .question: build(question: sheet)
         case .byHand: build(byHand: sheet)
+        case .later: build(later: sheet)
         }
         sheets.append(sheet)
         addSubview(sheet)
@@ -44,7 +45,7 @@ final class WelcomeAside: NSView {
     }
 
     private func build(question sheet: WelcomeSheet) {
-        sheet.add(WelcomeType.label("「許可」を押してください", 17, 6, look.label), 16, 26, after: 0.3)
+        sheet.add(WelcomeType.label("「許可」を押してください", 17, 6, look.label, isHeading: true), 16, 26, after: 0.3)
         let question = DrawnQuestion(look)
         self.question = question
         time = 0
@@ -57,7 +58,7 @@ final class WelcomeAside: NSView {
     }
 
     private func build(byHand sheet: WelcomeSheet) {
-        sheet.add(WelcomeType.label("自分で追加する", 17, 6, look.label), 24, 26, after: 0.3)
+        sheet.add(WelcomeType.label("自分で追加する", 17, 6, look.label, isHeading: true), 24, 26, after: 0.3)
         let steps = ["「入力ソース」の「編集…」を押す", "左下の「＋」を押す", "「日本語」の「するり」を選び、追加する"]
         for (i, step) in steps.enumerated() {
             sheet.add(WelcomeType.label("\(i + 1)", 13, 6, look.accent), 24, 64 + CGFloat(i) * 27, after: 0.4 + Double(i) * 0.1)
@@ -71,6 +72,13 @@ final class WelcomeAside: NSView {
         addClose(sheet, open)
     }
 
+    private func build(later sheet: WelcomeSheet) {
+        sheet.add(WelcomeType.label("つづきは、ここから", 17, 6, look.label, isHeading: true), 24, 122, after: 0.3)
+        let button = WelcomeButton("つづける", .plate, look) { [weak self] in self?.onBack() }
+        sheet.add(button, 24, 158, after: 0.45)
+        sheet.add(WelcomeButton("とじる", .small, look) { [weak self] in self?.onClose() }, 14, 214, after: 0.6)
+    }
+
     private func addClose(_ sheet: WelcomeSheet, _ before: NSView) {
         sheet.add(WelcomeButton("とじる", .small, look) { [weak self] in self?.onClose() }, before.frame.maxX, 214, after: 0.8)
     }
@@ -82,7 +90,7 @@ final class WelcomeAside: NSView {
         loom?.advance(by: seconds)
         sheets.filter(\.isGone).forEach { $0.removeFromSuperview() }
         sheets.removeAll(where: \.isGone)
-        let isBusy = !(loom?.isStill ?? true) || sheets.contains { !$0.isSettled }
+        let isBusy = !(loom?.isCalm ?? true) || time < 2.2 || sheets.contains { !$0.isSettled }
         sheets.forEach { $0.advance(by: seconds) }
         return isBusy
     }

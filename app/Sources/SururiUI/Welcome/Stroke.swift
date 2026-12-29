@@ -4,7 +4,7 @@ import simd
 typealias Point = SIMD2<Float>
 
 /// One line that a brush follows without being lifted, as points close to each other. The thread of the
-/// welcome window runs along it.
+/// welcome runs along it.
 struct Stroke {
     var points: [Point]
     /// Half of the width of the brush.

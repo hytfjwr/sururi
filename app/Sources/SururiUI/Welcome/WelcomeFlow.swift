@@ -1,4 +1,4 @@
-/// The pages of the welcome window, in their order.
+/// The pages of the welcome, in their order.
 enum WelcomePage: Int, CaseIterable {
     case title, add, select, type, short, settings
 
@@ -28,7 +28,7 @@ enum WelcomePage: Int, CaseIterable {
 final class WelcomeFlow {
     private let host: any WelcomeHost
     private(set) var page = WelcomePage.title
-    /// Those that were needed when the window was opened. The marks at the top stand for them.
+    /// Those that were needed when the window was opened. The dots stand for them.
     let pages: [WelcomePage]
     /// macOS has been asked to add Sururi, or the person is doing it by hand. The window makes room then.
     private(set) var isWaiting = false { didSet { if isWaiting != oldValue { onWait(isWaiting) } } }
@@ -61,10 +61,14 @@ final class WelcomeFlow {
     }
 
     func add(byHand: Bool = false) {
-        isByHand = byHand
+        isByHand = byHand || !host.addSource()
+        // It may have been there at once, and the page has turned.
+        guard page == .add else { return }
+        if isByHand { host.openSystemSettings() }
         isWaiting = true
-        if byHand { host.openSystemSettings() } else { host.addSource() }
     }
+
+    func openSystemSettings() { host.openSystemSettings() }
 
     func select() { host.selectSource() }
 

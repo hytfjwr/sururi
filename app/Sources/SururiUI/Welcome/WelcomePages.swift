@@ -26,7 +26,10 @@ class PageSheet: WelcomeSheet {
         let y = bottom - body.frame.height
         let lines = title.split(separator: "\n")
         for (i, line) in lines.enumerated() {
-            let label = WelcomeType.label(String(line), 44, 7, look.label, kern: -0.5)
+            let label = WelcomeType.label(String(line), 44, 7, look.label, kern: -0.5, isHeading: i == 0)
+            // VoiceOver gets the whole heading at once.
+            label.setAccessibilityElement(i == 0)
+            if i == 0 { label.setAccessibilityValue(title.replacingOccurrences(of: "\n", with: "")) }
             // A bracket has half of its square empty in front of it.
             let hang: CGFloat = line.hasPrefix("「") ? 22 : 0
             add(label, Self.left - 4 - hang, y - 22 - CGFloat(lines.count - i) * 58, after: delay + Double(i) * 0.14)
@@ -71,9 +74,9 @@ final class TitleSheet: PageSheet {
         // Each letter comes by itself. VoiceOver gets the whole word.
         var x: CGFloat = 40
         for (i, letter) in "するり".enumerated() {
-            let label = WelcomeType.label(String(letter), 92, 7, look.label)
+            let label = WelcomeType.label(String(letter), 92, 7, look.label, isHeading: i == 0)
             label.setAccessibilityElement(i == 0)
-            if i == 0 { label.setAccessibilityLabel("するり") }
+            if i == 0 { label.setAccessibilityValue("するり") }
             add(label, x, 334 - label.firstBaselineOffsetFromTop, after: Double(i) * 0.22)
             x += 92 * [0.90, 0.88, 1][i]
         }
@@ -141,7 +144,7 @@ final class TypeSheet: PageSheet {
     private let ghost: NSTextField
 
     init(_ look: WelcomeLook, moves: Bool, _ method: InputMethod, _ wish: @escaping (WelcomeWish) -> Void) {
-        field = OwnField(method, font: WelcomeType.font(26, 5))
+        field = OwnField(method, hasLines: false, font: WelcomeType.font(26, 5))
         ghost = WelcomeType.label(Self.example, 26, 5, look.label.withAlphaComponent(0.24))
         super.init(look, moves: moves, wish)
     }
@@ -149,7 +152,7 @@ final class TypeSheet: PageSheet {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func build() {
-        add(WelcomeType.label("打ってみる", 44, 7, look.label, kern: -0.5), PageSheet.left - 4, 78, after: 0.7)
+        add(WelcomeType.label("打ってみる", 44, 7, look.label, kern: -0.5, isHeading: true), PageSheet.left - 4, 78, after: 0.7)
         add(WelcomeType.label("英字も日本語も、切り替えずに。", 15, 4, look.second), PageSheet.left, 146, after: 1.1)
         // They stand over the text, since the window of choices opens below it.
         var x: CGFloat = 0
@@ -175,7 +178,6 @@ final class TypeSheet: PageSheet {
 
         field.frame = NSRect(origin: .zero, size: Self.paper.size)
         field.minSize = Self.paper.size
-        field.hasLines = false
         field.drawsBackground = false
         field.textContainerInset = .zero
         field.textContainer?.lineFragmentPadding = 0
@@ -186,7 +188,16 @@ final class TypeSheet: PageSheet {
             guard let self else { return }
             ghost.isHidden = !field.string.isEmpty
         }
-        add(field, Self.paper.minX, Self.paper.minY, after: 1.6)
+        // A long text goes on to the right, and the line under it stays.
+        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: Self.paper.size))
+        scroll.documentView = field
+        scroll.drawsBackground = false
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.horizontalScrollElasticity = .none
+        scroll.verticalScrollElasticity = .none
+        let paper = TouchView(look, size: Self.paper.size)
+        paper.addSubview(scroll)
+        add(paper, Self.paper.minX, Self.paper.minY, after: 1.6)
         addButtons("次へ", .goOn, after: 1.9)
     }
 
@@ -236,7 +247,8 @@ final class SettingsSheet: PageSheet {
     override func build() {
         addWords("設定は、\nこの印から", "メニューバーの印を押すと、\n履歴、辞書、設定があります。")
         addButtons("使いはじめる", .goOn, ("設定を開く", .openSettings))
-        add(DrawnMenu(look), 452, 84, after: 0.9)
+        // The mark is on its way into it.
+        add(DrawnMenu(look), 452, 84, after: 4.1)
     }
 }
 

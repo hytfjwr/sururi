@@ -137,10 +137,16 @@ enum Shader {
             }
             float cover = 1.0 - open;
             // It does not fade out, it comes apart.
-            float solid = cover, tint = 4.0 * cover * (1.0 - cover) * (f.dark > 0.5 ? 0.15 : 0.24) * (1.0 - 1.4 * f.veil);
+            float solid = cover, between = 4.0 * cover * (1.0 - cover), tint;
+            if (f.dark > 0.5) {
+                tint = max(0.13 * (1.0 - solid) * (1.0 - f.veil), between * 0.15 * (1.0 - 1.4 * f.veil));
+            } else {
+                // Pink before it is cream. Cream over something dark would be grey.
+                tint = mix(0.25, 0.135, min(1.0, f.veil / 0.46)) * (1.0 - smoothstep(0.40, 0.95, solid)) + 0.045 * between;
+            }
             cover = clamp(cover + g * 1.2 * cover * (1.0 - cover), 0.0, 1.0);
             float lit = smoothstep(0.03, 0.12, v);
-            float3 c = pick(f.ramp, 8, max(v, max(0.13 * (1.0 - solid) * (1.0 - f.veil), tint)));
+            float3 c = pick(f.ramp, 8, max(v, tint));
             if (f.dark > 0.5) {
                 // The light of the threads on what is around them.
                 float near = exp(-7.0 * distance_squared(p + float2(0.0, f.place.y / 520.0), f.light / 520.0));
@@ -210,7 +216,9 @@ enum Shader {
                 float wide = s.span.y * (0.66 + 0.34 * cos(e * 0.0085 - time * 0.45));
                 float wave = noise(float2(e * 0.0050 - time * 0.12, time * 0.09)) * s.sway;
                 float ripple = noise(float2(e * 0.0110 - time * 0.16, o * 1.1 + time * 0.06)) * 9.0;
-                drift = mix(own * 5.0, o * wide + wave + ripple, smoothstep(0.0, 150.0, d));
+                // A loose bundle as wide as the key at first, which goes over into its part of the sheet.
+                float loose = own * (15.0 + 5.0 * sin(d * 0.030 - time * 0.9 + s.from * 3.0)) + sin(d * 0.045 + id * 2.3 - time * 1.1) * 1.6;
+                drift = mix(loose, o * wide + wave + ripple, smoothstep(10.0, 190.0, d));
             }
             float away = mix(drift, tight, smoothstep(0.0, 1.0, hold));
             float room = away > 0.0 ? float(here.left) : float(here.right), part = abs(away) / room;
