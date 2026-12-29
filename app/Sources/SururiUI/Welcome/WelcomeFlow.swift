@@ -2,11 +2,12 @@
 enum WelcomePage: Int, CaseIterable {
     case title, add, select, type, short, settings
 
-    /// Whether there is anything left to do on it.
+    /// Whether there is anything to do on it now.
     func isNeeded(_ source: InputSourceState) -> Bool {
         switch self {
         case .add: source == .absent
-        case .select: source != .selected
+        // What has not been added cannot be selected.
+        case .select: source == .added
         default: true
         }
     }
@@ -28,11 +29,10 @@ enum WelcomePage: Int, CaseIterable {
 final class WelcomeFlow {
     private let host: any WelcomeHost
     private(set) var page = WelcomePage.title
-    /// Those that were needed when the window was opened. The dots stand for them.
+    /// Those that there was a reason for when the window was opened. The dots stand for them.
     let pages: [WelcomePage]
-    /// macOS has been asked to add Sururi, or the person is doing it by hand. The window makes room then.
+    /// The person is adding Sururi in the system settings. The window makes room then.
     private(set) var isWaiting = false { didSet { if isWaiting != oldValue { onWait(isWaiting) } } }
-    private(set) var isByHand = false
     /// Whether it has been added while the window was open.
     private(set) var hasAdded = false
 
@@ -43,7 +43,7 @@ final class WelcomeFlow {
     init(_ host: any WelcomeHost) {
         self.host = host
         let source = host.source
-        pages = WelcomePage.allCases.filter { $0.isNeeded(source) }
+        pages = WelcomePage.allCases.filter { $0.isNeeded(source) || $0 == .select && source == .absent }
         host.onSourceChange = { [weak self] in self?.sourceChanged() }
     }
 
@@ -60,11 +60,9 @@ final class WelcomeFlow {
         if let previous { turn(to: previous) }
     }
 
-    func add(byHand: Bool = false) {
-        isByHand = byHand || !host.addSource()
-        // It may have been there at once, and the page has turned.
+    func add() {
         guard page == .add else { return }
-        if isByHand { host.openSystemSettings() }
+        host.openSystemSettings()
         isWaiting = true
     }
 

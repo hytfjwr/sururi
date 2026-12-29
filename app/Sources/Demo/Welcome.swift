@@ -60,7 +60,6 @@ final class Still {
 final class MadeUpHost: WelcomeHost {
     var source = InputSourceState.absent { didSet { onSourceChange?() } }
     var onSourceChange: (() -> Void)?
-    func addSource() -> Bool { true }
     func openSystemSettings() {}
     func selectSource() { source = .selected }
     func openSettings(_ part: WelcomeSettingsPart) {}
@@ -131,6 +130,93 @@ func canvas(_ width: Int, _ height: Int) throws -> CGContext {
     return context
 }
 
+/// The list of the input sources in the system settings, and the sheet behind its plus sign, as plain pictures.
+@MainActor
+private struct Settings {
+    let isDark: Bool, isPressed: Bool
+
+    /// Where the pointer goes, from the top left of the screen.
+    static let plus = CGPoint(x: 327, y: 523), row = CGRect(x: 520, y: 244, width: 320, height: 26), add = CGRect(x: 756, y: 488, width: 86, height: 26)
+    private static let accent = NSColor(srgbRed: 0.04, green: 0.48, blue: 1, alpha: 1)
+
+    private var ink: NSColor { NSColor(white: isDark ? 0.94 : 0.14, alpha: 1) }
+    private var ground: NSColor { NSColor(white: isDark ? 0.17 : 0.955, alpha: 1) }
+    private var field: NSColor { NSColor(white: isDark ? 0.12 : 1, alpha: 1) }
+    private var grey: NSColor { NSColor(white: isDark ? 0.36 : 0.86, alpha: 1) }
+
+    private func box(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ radius: CGFloat, _ color: NSColor) {
+        color.setFill()
+        NSBezierPath(roundedRect: NSRect(x: x, y: MadeUpDesk.size.height - y - height, width: width, height: height), xRadius: radius, yRadius: radius).fill()
+    }
+
+    private func text(_ string: String, _ color: NSColor, _ x: CGFloat, _ y: CGFloat, size: CGFloat = 13, weight: NSFont.Weight = .regular, isCentred: Bool = false) {
+        let text = NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color])
+        text.draw(at: NSPoint(x: isCentred ? x - text.size().width / 2 : x, y: MadeUpDesk.size.height - y - text.size().height / 2))
+    }
+
+    func draw(_ c: CGContext, alpha: Double, sheet: Double, isChosen: Bool) {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+        layer(c, alpha) { drawList(c) }
+        layer(c, alpha * sheet) { drawSheet(c, isChosen: isChosen) }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func layer(_ c: CGContext, _ alpha: Double, _ body: () -> Void) {
+        guard alpha > 0.002 else { return }
+        c.saveGState()
+        c.setAlpha(alpha)
+        c.beginTransparencyLayer(auxiliaryInfo: nil)
+        body()
+        c.endTransparencyLayer()
+        c.restoreGState()
+    }
+
+    private func drawList(_ c: CGContext) {
+        c.setShadow(offset: CGSize(width: 0, height: -40), blur: 100, color: CGColor(gray: 0, alpha: 0.4))
+        box(290, 150, 620, 440, 14, ground)
+        c.setShadow(offset: .zero, blur: 0, color: nil)
+        text("入力ソース", ink, 312, 178, weight: .semibold)
+        box(312, 200, 196, 336, 8, field)
+        for (i, name) in ["すべての入力ソース", "ABC", "日本語 – ローマ字入力"].enumerated() {
+            if i == 0 { box(316, 204, 188, 28, 6, Self.accent) }
+            text(name, i == 0 ? .white : ink, 326, 218 + CGFloat(i) * 30)
+        }
+        box(312, 510, 196, 1, 0, grey)
+        text("＋", ink, Self.plus.x, Self.plus.y, size: 14, weight: .medium, isCentred: true)
+        text("−", ink.withAlphaComponent(0.35), 353, 523, size: 15, weight: .medium, isCentred: true)
+        for i in 0..<5 {
+            box(532, 206 + CGFloat(i) * 46, 356, 38, 8, field)
+            box(546, 221 + CGFloat(i) * 46, [210, 170, 236, 150, 196][i], 8, 4, grey)
+            box(844, 216 + CGFloat(i) * 46, 32, 18, 9, i % 2 == 0 ? Self.accent : grey)
+        }
+        box(808, 552, 80, 26, 13, Self.accent)
+        text("完了", .white, 848, 565, weight: .medium, isCentred: true)
+    }
+
+    private func drawSheet(_ c: CGContext, isChosen: Bool) {
+        c.setShadow(offset: CGSize(width: 0, height: -20), blur: 60, color: CGColor(gray: 0, alpha: 0.45))
+        box(340, 186, 520, 344, 14, ground)
+        c.setShadow(offset: .zero, blur: 0, color: nil)
+        text("言語を選択してから、その言語で使用する入力ソースを選択します", ink, 358, 212, size: 12)
+        box(358, 236, 148, 236, 8, field)
+        for (i, name) in ["日本語", "英語", "フランス語", "ドイツ語"].enumerated() {
+            if i == 0 { box(362, 244, 140, 26, 6, isChosen ? grey : Self.accent) }
+            text(name, i == 0 && !isChosen ? .white : ink, 372, 257 + CGFloat(i) * 30)
+        }
+        box(516, 236, 328, 236, 8, field)
+        if isChosen { box(Self.row.minX, Self.row.minY, Self.row.width, Self.row.height, 6, Self.accent) }
+        for (i, name) in ["ひらがな (するり)", "カタカナ (するり)", "日本語 – かな入力"].enumerated() {
+            text(name, i == 0 && isChosen ? .white : ink, 532, Self.row.midY + CGFloat(i) * 30)
+        }
+        box(658, 488, 90, 26, 13, grey)
+        text("キャンセル", ink, 703, 501, weight: .medium, isCentred: true)
+        let blue = isPressed ? Self.accent.blended(withFraction: 0.25, of: .black) ?? Self.accent : Self.accent
+        box(Self.add.minX, Self.add.minY, Self.add.width, Self.add.height, 13, isChosen ? blue : Self.accent.withAlphaComponent(0.4))
+        text("追加", .white, Self.add.midX, Self.add.midY, weight: .medium, isCentred: true)
+    }
+}
+
 /// The course of the welcome on a made-up screen.
 @MainActor
 private final class Desk {
@@ -146,8 +232,9 @@ private final class Desk {
     private let light, figure, smallFigure: Still
     private var time: Double { course.time }
     private var pointer = CGPoint(x: 1500, y: 700), goal = CGPoint(x: 1500, y: 700), from = CGPoint(x: 1500, y: 700), moved = -10.0
-    private var pressedAt = -10.0, allowed: Double?, asked = 0.0
-    private static let question = CGPoint(x: 640, y: 372)
+    private var pressedAt = -10.0
+    /// When the system settings opened, the sheet in them, and the row in the sheet; and when Sururi was added.
+    private var opened = 0.0, sheet: Double?, chosen: Double?, added: Double?
 
     init(_ painter: Painter, _ look: WelcomeLook, moves: Bool = true) throws {
         (self.painter, self.look) = (painter, look)
@@ -187,7 +274,7 @@ private final class Desk {
         moved = time
     }
 
-    /// The whole way: over the question of macOS, through all pages, and out.
+    /// The whole way: over the system settings, through all pages, and out.
     func play(only moments: [Double]? = nil, _ each: (CGImage) throws -> Void) async throws {
         var wanted = moments ?? []
         let button = CGPoint(x: place.left + 118, y: place.top + 438), flow = course.flow
@@ -202,10 +289,14 @@ private final class Desk {
             at(1.0) { self.pressedAt = self.time; what() }
         }
         click(after: 0) { flow.goOn() }
-        click(after: 2.6) { self.asked = self.time; flow.add() }
-        at(2.6) { self.point(Self.question.x + 110, Self.question.y + 48) }
-        at(1.3) { self.pressedAt = self.time }
-        at(0.35) { self.allowed = self.time; self.host.source = .added }
+        click(after: 2.6) { self.opened = self.time; flow.add() }
+        at(2.8) { self.point(Settings.plus.x + 3, Settings.plus.y + 3) }
+        at(1.2) { self.pressedAt = self.time; self.sheet = self.time }
+        at(1.0) { self.point(Settings.row.minX + 96, Settings.row.midY + 3) }
+        at(1.1) { self.pressedAt = self.time; self.chosen = self.time }
+        at(0.6) { self.point(Settings.add.midX + 6, Settings.add.midY + 3) }
+        at(1.1) { self.pressedAt = self.time }
+        at(0.35) { self.added = self.time; self.host.source = .added }
         click(after: 3.6) { flow.select() }
         at(0.4) { self.point(button.x + 40, button.y + 60) }
         at(2.0) {}
@@ -248,6 +339,7 @@ private final class Desk {
     // MARK: One page
 
     func turn(to page: WelcomePage) async throws {
+        if page == .select { host.source = .added }
         while course.flow.page != page { course.flow.goOn() }
         for _ in 0..<3 { pass(2) }
         guard page == .type else { return }
@@ -273,8 +365,10 @@ private final class Desk {
         let all = CGRect(origin: .zero, size: size)
         c.scaleBy(x: scale, y: scale)
         c.draw(desk.back, in: all)
-        if course.flow.isWaiting || allowed != nil {
-            drawQuestion(c, alpha: Ease.both((time - asked - 0.6) / 0.4) * (allowed.map { 1 - Ease.both((time - $0) / 0.4) } ?? 1))
+        if course.flow.isWaiting || added != nil {
+            Settings(isDark: look.isDark, isPressed: time - pressedAt < 0.3).draw(
+                c, alpha: Ease.both((time - opened - 0.6) / 0.4) * (added.map { 1 - Ease.both((time - $0) / 0.4) } ?? 1),
+                sheet: sheet.map { Ease.both((time - $0 - 0.15) / 0.35) } ?? 0, isChosen: chosen != nil)
         }
         func put(_ image: @autoclosure () throws -> CGImage, _ rect: CGRect, _ standing: WelcomeCourse.Standing) rethrows {
             guard standing.alpha > 0.002 else { return }
@@ -302,41 +396,6 @@ private final class Desk {
         drawPointer(c)
         guard let image = c.makeImage() else { throw Movie.Failure(what: "no picture") }
         return image
-    }
-
-    /// The question that macOS asks, as a plain picture of it.
-    private func drawQuestion(_ c: CGContext, alpha: Double) {
-        let size = MadeUpDesk.size, middle = Self.question
-        guard alpha > 0 else { return }
-        NSGraphicsContext.saveGraphicsState()
-        c.saveGState()
-        c.setAlpha(alpha)
-        c.beginTransparencyLayer(auxiliaryInfo: nil)
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
-        let isDark = look.isDark
-        func box(_ rect: NSRect, _ radius: CGFloat, _ color: NSColor) {
-            color.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-        }
-        func text(_ string: String, _ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor, _ x: CGFloat, _ y: CGFloat) {
-            let text = NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color])
-            text.draw(at: NSPoint(x: x - text.size().width / 2, y: MadeUpDesk.size.height - y - text.size().height / 2))
-        }
-        let ink = isDark ? NSColor(white: 0.95, alpha: 1) : NSColor(white: 0.12, alpha: 1)
-        c.setShadow(offset: CGSize(width: 0, height: -40), blur: 100, color: CGColor(gray: 0, alpha: 0.4))
-        box(NSRect(x: middle.x - 330, y: size.height - middle.y - 250, width: 660, height: 480), 14, isDark ? NSColor(white: 0.17, alpha: 1) : NSColor(white: 0.965, alpha: 1))
-        box(NSRect(x: middle.x - 205, y: size.height - middle.y - 84, width: 410, height: 168), 20, isDark ? NSColor(white: 0.24, alpha: 1) : .white)
-        c.setShadow(offset: .zero, blur: 0, color: nil)
-        text("システム設定", 13, .semibold, ink, middle.x, middle.y - 208)
-        text("“Sururi”が“するり”を有効にすることを許可しますか？", 13, .semibold, ink, middle.x, middle.y - 22)
-        let grey = isDark ? NSColor(white: 0.38, alpha: 1) : NSColor(white: 0.90, alpha: 1)
-        box(NSRect(x: middle.x - 187, y: size.height - middle.y - 64, width: 180, height: 32), 16, grey)
-        box(NSRect(x: middle.x + 7, y: size.height - middle.y - 64, width: 180, height: 32), 16, time - pressedAt < 0.3 ? grey.blended(withFraction: 0.3, of: ink) ?? grey : grey)
-        text("許可しない", 13, .medium, ink, middle.x - 97, middle.y + 48)
-        text("許可", 13, .medium, ink, middle.x + 97, middle.y + 48)
-        c.endTransparencyLayer()
-        c.restoreGState()
-        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func drawPointer(_ c: CGContext) {

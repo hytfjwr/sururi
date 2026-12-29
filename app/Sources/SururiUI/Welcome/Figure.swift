@@ -4,7 +4,7 @@ import simd
 enum Figure: CaseIterable {
     /// The mark, from the icon of the app.
     case mark
-    /// What macOS asks is allowed.
+    /// Added.
     case check
     /// The key that switches the input source.
     case globe
@@ -14,8 +14,8 @@ enum Figure: CaseIterable {
     case short
     /// Around the icon in the menu bar, and on to the settings.
     case menu
-    /// In the small page: from below its edge, and around the button that has to be pressed.
-    case under, allow
+    /// In the small page: from below its edge, and around the button that has to be pressed first.
+    case under, plus
 
     /// The path of the mark in art/mark/strokes.svg, on a square of 1000. Its brush is 88 wide.
     static let markPath = "M634 719 C619 649 604 579 588 509 C569 428 549 348 520 259 C506 215 490 169 472 169 C456 169 438 209 424 249 C397 326 385 399 368 469 C354 527 335 583 310 639 C291 680 269 722 234 731 C208 737 176 726 160 705 C141 680 144 641 158 609 C175 570 209 541 248 519 C297 491 355 474 414 463 C476 452 539 447 602 453 C661 458 719 473 768 503 C809 528 844 565 856 607 C866 642 861 680 848 713 C837 741 820 766 798 783 C779 798 757 806 734 815"
@@ -33,7 +33,7 @@ enum Figure: CaseIterable {
         case .short: Self.shortPath
         case .menu: Self.menuPath
         case .under: Stroke("M150 330 L160 310 L170 290", brush: 3)
-        case .allow: Self.allowPath
+        case .plus: Self.plusPath
         }
     }
 
@@ -87,14 +87,14 @@ enum Figure: CaseIterable {
         return stroke
     }()
 
-    /// The button in the picture of the question, in the small page.
-    static let button = Point(242, 150)
-    private static let allowPath: Stroke = {
+    /// Where the button is in the text of the small page.
+    static let plusButton = Point(113, 78)
+    private static let plusPath: Stroke = {
         let points = (0...90).map { k in
-            let turn = 0.70 - Float(k) / 90 * 0.955, grows = 1 + 0.03 * Float(k) / 90
-            return button + Point(cos(turn * 2 * .pi) * 70 * grows, -sin(turn * 2 * .pi) * 22 * grows)
+            let turn = 0.70 - Float(k) / 90 * 0.955, grows = 1 + 0.05 * Float(k) / 90
+            return plusButton + Point(cos(turn * 2 * .pi) * 23 * grows, -sin(turn * 2 * .pi) * 20 * grows)
         }
-        var stroke = Stroke("M0 0", brush: 2.6)
+        var stroke = Stroke("M0 0", brush: 2.2)
         stroke.points = points
         return stroke
     }()

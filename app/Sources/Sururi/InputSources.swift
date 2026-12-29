@@ -4,14 +4,12 @@ import SururiUI
 
 /// Sururi among the input sources of the system.
 ///
-/// To the system an input method is a parent with its modes. Only the parent can be added at first, only a mode
-/// can be selected, and a mode counts for nothing without its parent.
+/// To the system an input method is a parent with its modes. The person adds one of the modes, which brings the
+/// parent along. Only a mode can be selected, and it counts for nothing without its parent.
 @MainActor
 final class InputSources: WelcomeHost {
     private let bundle: Bundle
     private let id: String
-    /// The person wants it, so the mode is to follow once the parent is there.
-    private var isWanted = false
     private var last = InputSourceState.absent
     private var clock: Timer?
 
@@ -42,11 +40,6 @@ final class InputSources: WelcomeHost {
     }
 
     private func look() {
-        // Once only, since the system may ask the person about it.
-        if isWanted, let mode, isSet(parent, kTISPropertyInputSourceIsEnabled) {
-            isWanted = false
-            if !isSet(mode, kTISPropertyInputSourceIsEnabled) { TISEnableInputSource(mode) }
-        }
         let now = source
         guard now != last else { return }
         last = now
@@ -58,17 +51,11 @@ final class InputSources: WelcomeHost {
         return all.contains { isSet($0, kTISPropertyInputSourceIsSelected) } ? .selected : .added
     }
 
-    func addSource() -> Bool {
+    /// An app can also ask macOS to add it, and macOS asks the person then. But its settings refuse what they have
+    /// not read yet, and they read only what has been added, so the question never comes.
+    func openSystemSettings() {
         // The system finds out by itself what is in the folder of the input methods, but takes its time.
         if parent == nil { TISRegisterInputSource(bundle.bundleURL as CFURL) }
-        guard let parent else { return false }
-        if !isSet(parent, kTISPropertyInputSourceIsEnabled), TISEnableInputSource(parent) != noErr { return false }
-        isWanted = true
-        look()
-        return true
-    }
-
-    func openSystemSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")!)
     }
 

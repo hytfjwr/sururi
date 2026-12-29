@@ -56,7 +56,6 @@ final class WelcomeCourse {
         switch wish {
         case .goOn: flow.goOn()
         case .add: flow.add()
-        case .addByHand: flow.add(byHand: true)
         case .select: flow.select()
         case .openWords: host.openSettings(.words)
         case .openSettings: host.openSettings(.first)
@@ -71,7 +70,7 @@ final class WelcomeCourse {
     }
 
     private func waits(_ isWaiting: Bool) {
-        if isWaiting { stepAside(flow.isByHand ? .byHand : .question) } else { comeBack() }
+        if isWaiting { stepAside(.adding) } else { comeBack() }
     }
 
     /// The person has turned to something else. What is left of the welcome waits in the corner.

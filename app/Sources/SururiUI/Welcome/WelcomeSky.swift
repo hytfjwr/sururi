@@ -136,9 +136,9 @@ final class WelcomeSky: NSView {
             }
             if spot != course.glow.spot {
                 draw(course.flow.page.figure, line)
-                draw(.allow, ring)
+                draw(.plus, ring)
             }
-            ring.isHidden = course.small?.side != .question
+            ring.isHidden = course.small?.side != .adding
         }
         guard spot != course.glow.spot, let frame = course.glow.frames(with: nil).last else { return }
         spot = course.glow.spot

@@ -8,17 +8,16 @@ import Testing
 final class FakeWelcomeHost: WelcomeHost {
     var source: InputSourceState { didSet { onSourceChange?() } }
     var onSourceChange: (() -> Void)?
-    /// Whether macOS knows Sururi, and whether it is there at once.
-    var isKnown = true, isQuick = false
     var calls: [String] = []
 
     init(_ source: InputSourceState = .absent) { self.source = source }
 
-    func addSource() -> Bool {
-        calls.append("add")
-        if isKnown, isQuick { source = .added }
-        return isKnown
+    /// Brings the welcome to a page. That of selecting is only there once Sururi has been added.
+    func turn(_ flow: WelcomeFlow?, to page: WelcomePage) {
+        if page == .select { source = .added }
+        while let flow, flow.next != nil, flow.page.rawValue < page.rawValue { flow.goOn() }
     }
+
     func openSystemSettings() { calls.append("system") }
     func selectSource() {
         calls.append("select")
@@ -101,7 +100,7 @@ private final class Showing {
         #expect(flow.pages == WelcomePage.allCases)
         flow.goOn()
         flow.add()
-        #expect(flow.isWaiting && !flow.isByHand && host.calls == ["add"])
+        #expect(flow.isWaiting && host.calls == ["system"])
         host.source = .added
         #expect(!flow.isWaiting && flow.page == .select && flow.hasAdded)
         flow.select()
@@ -120,32 +119,37 @@ private final class Showing {
         #expect(flow.page == .title && flow.previous == nil)
     }
 
-    @Test func byHand() {
+    @Test func backWhileItIsBeingAdded() {
         let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
         flow.goOn()
-        flow.add(byHand: true)
-        #expect(flow.isWaiting && flow.isByHand && host.calls == ["system"])
+        flow.add()
         flow.goBack()
         #expect(!flow.isWaiting && flow.page == .add)
-    }
-
-    @Test func macOSDoesNotKnowIt() {
-        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
-        host.isKnown = false
-        flow.goOn()
-        flow.add()
-        #expect(flow.isWaiting && flow.isByHand && host.calls == ["add", "system"])
-        // It may be there and selected in one step.
+        // It may be there and selected in one step, and not only while the window makes room.
         host.source = .selected
-        #expect(!flow.isWaiting && flow.page == .type)
+        #expect(flow.page == .type && flow.hasAdded)
     }
 
-    @Test func addedAtOnce() {
+    /// What has not been added cannot be selected.
+    @Test func addingIsPutOff() {
         let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
-        host.isQuick = true
         flow.goOn()
+        flow.goOn()
+        #expect(flow.page == .type && host.calls == [])
+        flow.goBack()
+        #expect(flow.page == .add)
+        // Somebody has opened the system settings without the button.
+        host.source = .added
+        #expect(flow.page == .select)
+        flow.goOn()
+        flow.goBack()
+        #expect(flow.page == .select)
+    }
+
+    @Test func nothingIsAddedOnAnotherPage() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
         flow.add()
-        #expect(!flow.isWaiting && flow.page == .select && host.calls == ["add"])
+        #expect(!flow.isWaiting && host.calls == [])
     }
 
     @Test func nobodyIsAskedAfterTheEnd() {
@@ -162,7 +166,7 @@ private final class Showing {
         it.pass(9)
         try it.press("はじめる")
         #expect(it.page == .add)
-        try it.press("追加する")
+        try it.press("システム設定を開く")
         #expect(it.course?.spot == .corner && it.showing?.small != nil && it.showing?.soft?.ignoresMouseEvents == true)
         it.host.source = .added
         it.pass()
@@ -182,11 +186,17 @@ private final class Showing {
         it.course?.flow.goOn()
         it.course?.flow.add()
         it.pass()
-        try it.press("出てこないときは")
         try it.press("システム設定を開く")
-        #expect(it.host.calls == ["add", "system"])
+        #expect(it.host.calls == ["system", "system"] && it.course?.spot == .corner)
         try it.press("もどる")
         #expect(it.page == .add && it.course?.spot == .page && it.showing?.small == nil)
+    }
+
+    @Test func addingIsSkipped() async throws {
+        let it = try await Showing()
+        try it.press("はじめる")
+        try it.press("とばす")
+        #expect(it.page == .type && it.host.calls == [])
     }
 
     /// The thread has a window of its own, under the one with the words. AppKit has its own mind about where the
@@ -215,8 +225,9 @@ private final class Showing {
     @Test func itClosesOnEveryPage() async throws {
         for page in WelcomePage.allCases {
             let it = try await Showing()
-            while it.page != page { it.course?.flow.goOn() }
+            it.host.turn(it.course?.flow, to: page)
             it.pass()
+            #expect(it.page == page)
             it.showing?.page?.cancelOperation(nil)
             #expect(it.window.isVisible)
             it.pass()
@@ -395,10 +406,9 @@ private final class Showing {
     private func course(_ look: WelcomeLook, _ page: WelcomePage, _ side: WelcomeAside.Side? = nil, painter: Painter?, _ desk: Desk) -> WelcomeCourse {
         let host = FakeWelcomeHost(), place = WelcomePlace(screen: CGSize(width: 1680, height: 1050), lift: 84)
         let course = WelcomeCourse(host, desk.method, version: "1.2.3", look, place, moves: painter != nil, painter: painter)
-        while course.flow.page != page { course.flow.goOn() }
+        host.turn(course.flow, to: page)
         switch side {
-        case .question: course.flow.add()
-        case .byHand: course.flow.add(byHand: true)
+        case .adding: course.flow.add()
         case .later: course.pause()
         case nil: break
         }
@@ -406,7 +416,7 @@ private final class Showing {
         return course
     }
 
-    private static let states: [(WelcomePage, WelcomeAside.Side?)] = WelcomePage.allCases.map { ($0, nil) } + [(.add, .question), (.add, .byHand), (.add, .later)]
+    private static let states: [(WelcomePage, WelcomeAside.Side?)] = WelcomePage.allCases.map { ($0, nil) } + [(.add, .adding), (.add, .later)]
 
     /// The light alone, as it lies over whatever is behind it.
     private func light(_ course: WelcomeCourse, _ painter: Painter?) throws -> CGImage {
@@ -452,7 +462,7 @@ private final class Showing {
         let desk = Desk(), look = isDark ? WelcomeLook.dark : .light
         var lowest = 21.0
         // Without the graphics processor it is much slower, and the pages are much the same.
-        for (page, side) in Self.states where draws || page == .title || page == .type || side == .byHand {
+        for (page, side) in Self.states where draws || page == .title || page == .type || side == .adding {
             let course = course(look, page, side, painter: painter, desk)
             // The light drifts, so not only at one moment.
             for _ in 0..<(draws ? 2 : 1) {
@@ -525,7 +535,7 @@ private final class Showing {
                     let place = course.glow.place
                     let part: NSView = side == nil ? course.stage : try #require(course.small)
                     let origin = side == nil ? CGPoint(x: place.left, y: place.top) : place.corner
-                    let figure = side == nil ? page.figure : side == .question ? .allow : nil
+                    let figure = side == nil ? page.figure : side == .adding ? .plus : nil
                     if let figure {
                         let line = StrokeView(figure.stroke, look.accent, part.frame.size)
                         line.setFrameOrigin(NSPoint(x: origin.x, y: size.height - origin.y - part.frame.height))
