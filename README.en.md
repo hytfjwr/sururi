@@ -69,6 +69,12 @@ Choose 履歴を探す… in the input menu to find a sentence and paste it agai
 
 [The design (in Japanese)](docs/design.md#履歴の保護) explains how the history is protected, and where that protection ends.
 
+## Your own words and snippets
+
+Register a name or a term as a word (単語), and it is used inside sentences too.
+A snippet (定型文), such as an address, comes up as soon as you type its short reading.
+Add them under 辞書 in the settings, or with 単語を登録… in the input menu.
+
 ## Measurements
 
 <!-- numbers -->
