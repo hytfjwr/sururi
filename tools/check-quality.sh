@@ -10,7 +10,7 @@ OUT=build/quality
 DATA=engine/bench/data
 [ -f build/sururi.dic ] || tools/build-dictionary.sh
 mkdir -p "$OUT"
-for name in eval phrases typo noise mix readings; do
+for name in eval phrases user typo noise mix readings; do
     (cd engine && "$BLOOD" build "bench.$name.main" -o "../build/$name")
 done
 build/readings "$MOZC" words 40000 > "$OUT/words.txt"
@@ -28,6 +28,7 @@ run() {
 }
 run eval eval "$MOZC/dictionary_oss/evaluation.tsv" -v &
 run everyday phrases $DATA/everyday.tsv &
+run user user $DATA/everyday.tsv &
 run typo typo 1 3000 "$MOZC"/dictionary_oss/dictionary0*.txt &
 run noise noise "$MOZC/dictionary_oss/evaluation.tsv" &
 run tune mix sentences $DATA/mixed-tune.tsv &
@@ -70,6 +71,9 @@ line "  mozc's own examples that mozc converts" eval "mozc gets right: " least 8
 line "  those that mozc misses" eval "mozc gets wrong: "
 line "  everyday phrases with words that sound alike" everyday "right: " least 95
 line "  the same, committed one by one" everyday "one by one: " least 95
+echo "Everyday phrases with a word of the user dictionary:"
+line "  it is a name in the phrase, and is found" user "found: " least 98
+line "  it only seems to be in the phrase, which stays as it was" user "kept: " least 98
 echo "The word among the first three, typed with a mistake:"
 line "  a key beside the right one, swapped, missing or extra keys" typo "all: " least 80
 echo "Typed without a mistake, but a correction is shown:"

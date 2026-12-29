@@ -335,6 +335,7 @@ fn build(
     let g = Net {
         l: conv.lattice.Lattice {
             nodes: Vec.with_capacity(64 + n * 48), first: [], ends: Vec.filled((n + 1) * SLOTS, NONE),
+            texts: [], text_ends: [],
         },
         free: conv.lattice.Links.new(x.ids),
         behind: conv.lattice.Links.new(x.ids),

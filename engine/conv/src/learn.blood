@@ -1,4 +1,4 @@
-/// Puts what the person has chosen before in front of the other candidates.
+/// Puts what the person has chosen before, or registered, in front of the other candidates.
 namespace conv.learn
 
 /// Weaker than this, the past does not count: a single use half a year ago.
@@ -12,9 +12,9 @@ const MOST: u64 = 200
 
 /// Reorders the candidates for `key`. `chosen` goes first if it is not empty.
 pub fn apply(
-    main: [u8], recent: [u8], p: conv.past.Past, key: [u8], chosen: [u8], mut out: conv.nbest.Cands,
+    user: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], chosen: [u8], mut out: conv.nbest.Cands,
 ) {
-    if main.is_empty() && recent.is_empty() { return }
+    if user.is_empty() && main.is_empty() && recent.is_empty() { return }
     let marks: Vec<f32> = Vec.filled(out.list.len(), conv.past.NEVER)
     let olds: Vec<conv.past.Old> = []
     p.exact(main, recent, key, hist.index.SEGMENT | hist.index.CONTENT, mut olds)
@@ -42,6 +42,13 @@ pub fn apply(
         }
         let c = out.list[at]
         out.list[at] = conv.nbest.Cand { flags: c.flags | conv.nbest.USED, ..c }
+    }
+    for i in 0..out.list.len() {
+        let c = out.list[i]
+        if c.flags & conv.lattice.USER == 0 { continue }
+        if conv.user.time_of(user, key[..c.key_head], out.text_of(i)[..c.head]) is .Some(time) {
+            marks[i] = std.f32.max(marks[i], p.registered(time))
+        }
     }
     if !chosen.is_empty() { marks[find(out, chosen)] = SURE }
 
@@ -87,16 +94,28 @@ pub fn apply(
 /// Whether `apply` would leave the first candidate where it is, whatever others there are: the past
 /// knows no other way to write `key`, or the start of it, that is as strong.
 pub fn stays_first(
-    main: [u8], recent: [u8], p: conv.past.Past, key: [u8], chosen: [u8], c: conv.nbest.Cands,
+    user: [u8], main: [u8], recent: [u8], p: conv.past.Past, key: [u8], chosen: [u8], c: conv.nbest.Cands,
 ) -> bool {
-    if main.is_empty() && recent.is_empty() { return true }
+    if user.is_empty() && main.is_empty() && recent.is_empty() { return true }
     let text = c.text_of(0)
     if !chosen.is_empty() { return chosen == text }
     let first = c.list[0]
     let own = conv.past.NEVER
     let other = WEAK
     let olds: Vec<conv.past.Old> = []
+    let words = conv.user.all(user)
     for len in 1..key.len() + 1 {
+        words.next(user, key[len - 1])
+        for i in words.from..words.whole(user) {
+            let v = conv.user.entry(user, i)
+            let strength = p.registered(v.time)
+            if v.alone { continue }
+            if len == first.key_head && user[v.text..v.end] == text[..first.head] {
+                own = std.f32.max(own, strength)
+            } else {
+                other = std.f32.max(other, strength)
+            }
+        }
         olds.clear()
         p.exact(main, recent, key[..len], hist.index.SEGMENT | hist.index.CONTENT, mut olds)
         let whole = len == key.len()

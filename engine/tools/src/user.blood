@@ -1,0 +1,30 @@
+/// Makes a user dictionary as the app does, for tests and benches. `conv.user` says what is in it.
+namespace tools.user
+
+pub struct Word {
+    key: Vec<u8>
+    text: Vec<u8>
+    time: u32
+    alone: bool
+}
+
+/// The table with these words. Those with the same reading stay in their order.
+pub fn table(move words: Vec<Word>) -> Vec<u8> {
+    words.sort_by { a, b => std.bytes.cmp(a.key, b.key) }
+    let out: Vec<u8> = []
+    out.push_u32_le(words.len().to_u32())
+    let at = 4 + words.len() * 12
+    for w in words {
+        out.push_u32_le(at.to_u32())
+        out.push_u32_le(w.time)
+        out.push(w.key.len().to_u8())
+        out.push(if w.alone { 1 } else { 0 })
+        out.push_u16_le(w.text.len().to_u16())
+        at += w.key.len() + w.text.len()
+    }
+    for w in words {
+        out.push_bytes(w.key)
+        out.push_bytes(w.text)
+    }
+    out
+}

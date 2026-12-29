@@ -18,7 +18,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
         let t = type_keys(x, d, keys)
         let out: Vec<u8> = []
         let from = std.perf.now_ns()
-        pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, t.spans, 0, 12, mut out)
+        pred.predict.run(x, d, [], [], [], conv.past.Past.new(0), t.key, t.state, keys, t.spans, 0, 12, mut out)
         let took = std.perf.now_ns() - from
         let line: Vec<u8> = []
         let at: u64 = 4

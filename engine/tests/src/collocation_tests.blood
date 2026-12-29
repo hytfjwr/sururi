@@ -27,7 +27,7 @@ fn dic_and(more: str, table: str) -> Vec<u8> fails { tools.source.Bad } {
 fn lists(d: [u8], recent: [u8], reading: str, fixed: [u8], before: u16) -> Vec<str> {
     let out: Vec<u8> = []
     let x = base.dic.open(d)
-    conv.convert.run(x, d, [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), fixed, before, 20, mut out)
+    conv.convert.run(x, d, [], [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), fixed, before, 20, mut out)
     tests.small.conversion(out)
 }
 
@@ -183,7 +183,7 @@ test "whatever is changed, every kana belongs to exactly one word" (seed: u64) {
             reading.push(PARTS[(state >> 40) % PARTS.len()])
         }
         let key = tests.small.codes(reading)
-        let c = conv.convert.cut(x, d, [], [], conv.past.Past.new(NOW), key, [], 0)
+        let c = conv.convert.cut(x, d, [], [], [], conv.past.Past.new(NOW), key, [], 0)
         let at: u16 = 0
         for id in c.path {
             let v = c.lattice.nodes[id.to_u64()]
@@ -210,7 +210,7 @@ fn behind(d: [u8], front: str, text: str, reading: str) -> str {
     let p = conv.past.Past.new(NOW)
     p.front = conv.collocation.Front.of(x, d, tests.small.codes(front), std.bytes.of_str(text))
     let out: Vec<u8> = []
-    conv.convert.run(x, d, [], [], p, tests.small.codes(reading), [], 1, 20, mut out)
+    conv.convert.run(x, d, [], [], [], p, tests.small.codes(reading), [], 1, 20, mut out)
     top(tests.small.conversion(out))
 }
 

@@ -8,7 +8,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     for i in 1..args.len() {
         let .Some(key) = base.kana.encode(args[i]) else { continue }
         let out: Vec<u8> = []
-        conv.convert.run(x, d, [], [], conv.past.Past.new(0), key, [], 0, 200, mut out)
+        conv.convert.run(x, d, [], [], [], conv.past.Past.new(0), key, [], 0, 200, mut out)
         std.sys.Stdio.write_out("${args[i]}\n")?
         for h in bench.eval.heads_of(out) {
             let count = std.bytes.load_u32_le(out, h + 4)

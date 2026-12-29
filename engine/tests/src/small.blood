@@ -120,7 +120,18 @@ pub fn index(w: hist.record.Writer) -> Vec<u8> {
     hist.build.build([], w.rows) ?? []
 }
 
-/// One line per phrase: its candidates, with `?` for corrected and `*` for used ones.
+/// A user dictionary with the reading and the text of each word. A text behind `=` stands alone.
+pub fn user(words: [(str, str)], time: u32) -> Vec<u8> {
+    let list: Vec<tools.user.Word> = []
+    for (reading, text) in words {
+        let alone = text.starts_with("=")
+        let from: u64 = if alone { 1 } else { 0 }
+        list.push(tools.user.Word { key: codes(reading), text: std.bytes.of_str(text)[from..].to_vec(), time, alone })
+    }
+    tools.user.table(move list)
+}
+
+/// One line per phrase: its candidates, with `?` for corrected, `*` for used and `+` for registered ones.
 pub fn conversion(out: [u8]) -> Vec<str> {
     let lines: Vec<str> = []
     let at: u64 = 4
@@ -146,7 +157,8 @@ fn candidate(out: [u8], mut at: u64) -> str {
     let c = conv.wire.read(out, at)
     at = c.end
     let mark = if c.flags & conv.wire.CORRECTED != 0 { "?" } else if c.flags & conv.wire.USED != 0 { "*" } else { "" }
-    "$mark${tools.source.owned(out[c.text..c.text + c.text_len])}"
+    let registered = if c.flags & conv.wire.USER != 0 { "+" } else { "" }
+    "$mark$registered${tools.source.owned(out[c.text..c.text + c.text_len])}"
 }
 
 /// What typed keys have become.

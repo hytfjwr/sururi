@@ -63,7 +63,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             let t = bench.guess.type_keys(x, d, keys.view_of()[0..n])
             out.clear()
             let start = std.perf.now_ns()
-            pred.predict.run(x, d, main, recent, p, t.key, t.state, keys.view_of()[0..n], t.spans, 0, 9, mut out)
+            pred.predict.run(x, d, [], main, recent, p, t.key, t.state, keys.view_of()[0..n], t.spans, 0, 9, mut out)
             taps.push(std.perf.now_ns() - start)
         }
         joined.push_bytes(key)
@@ -71,7 +71,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             for size in [20u64, 60] {
                 out.clear()
                 let start = std.perf.now_ns()
-                conv.convert.run(x, d, main, recent, p, joined.view_of()[0..size], [], 0, 200, mut out)
+                conv.convert.run(x, d, [], main, recent, p, joined.view_of()[0..size], [], 0, 200, mut out)
                 let took = std.perf.now_ns() - start
                 if size == 20 { short.push(took) } else { long.push(took) }
             }

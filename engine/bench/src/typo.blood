@@ -138,7 +138,7 @@ pub struct Suggested {
 pub fn suggest(x: base.dic.Dic, d: [u8], keys: [u8], limit: u64) -> Suggested {
     let t = bench.guess.type_keys(x, d, keys)
     let out: Vec<u8> = []
-    pred.predict.run(x, d, [], [], conv.past.Past.new(0), t.key, t.state, keys, t.spans, 0, limit, mut out)
+    pred.predict.run(x, d, [], [], [], conv.past.Past.new(0), t.key, t.state, keys, t.spans, 0, limit, mut out)
     let s = Suggested { texts: [], corrected: [] }
     let at: u64 = 4
     for _ in 0..std.bytes.load_u32_le(out, 0) {

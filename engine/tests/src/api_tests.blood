@@ -48,7 +48,7 @@ fn storable(out: [u8], from: u64, count: u32) -> bool {
 
 test "a request is converted" {
     let d = tests.small.dic()?
-    let out = api.convert.convert(d, [], [], request(tests.small.codes("きょうは"), 0, [], [], [], 20)) ?? []
+    let out = api.convert.convert(d, [], [], [], request(tests.small.codes("きょうは"), 0, [], [], [], 20)) ?? []
     let lines = tests.small.conversion(out)
     assert lines.len() == 1 && lines[0].starts_with("今日は ")
 }
@@ -56,15 +56,15 @@ test "a request is converted" {
 test "the phrase in front of a request counts" {
     let d = tests.small.dic_with("あめ\t1\t1\t3000\t雨\nふる\t7\t7\t3000\t振る\nふる\t7\t7\t3800\t降る\n", "雨\tが\t降\n")?
     let r = request(tests.small.codes("ふる"), 0, [], [], [], 20)
-    assert tests.small.conversion(api.convert.convert(d, [], [], r) ?? [])[0].starts_with("振る ")
+    assert tests.small.conversion(api.convert.convert(d, [], [], [], r) ?? [])[0].starts_with("振る ")
     let front = tests.small.codes("あめが")
     let text = "雨が"
     r[14] = front.len().to_u8()
     r[16] = text.len().to_u8()
     r.push_bytes(front)
     r.push_bytes(std.bytes.of_str(text))
-    assert tests.small.conversion(api.convert.convert(d, [], [], r) ?? [])[0].starts_with("降る ")
-    assert tests.small.suggestions(api.convert.predict(d, [], [], r) ?? []).starts_with("降る")
+    assert tests.small.conversion(api.convert.convert(d, [], [], [], r) ?? [])[0].starts_with("降る ")
+    assert tests.small.suggestions(api.convert.predict(d, [], [], [], r) ?? []).starts_with("降る")
 }
 
 test "a result that does not fit is not written, and its size is given" {
@@ -119,8 +119,8 @@ test "malformed requests are refused" {
     id[8] = 200
     bad.push(id)
     for b in bad {
-        assert api.convert.convert(d, [], [], b) is .None
-        assert api.convert.predict(d, [], [], b) is .None
+        assert api.convert.convert(d, [], [], [], b) is .None
+        assert api.convert.predict(d, [], [], [], b) is .None
     }
 }
 
@@ -161,9 +161,9 @@ test "whatever is typed, every candidate can be stored" (seed: u64) {
             fixed.push(n.to_u8())
             left -= n
         }
-        let guesses = api.convert.predict(d, [], past, request(key, t.state, keys, t.spans, [], 9)) ?? []
+        let guesses = api.convert.predict(d, [], [], past, request(key, t.state, keys, t.spans, [], 9)) ?? []
         assert storable(guesses, 4, std.bytes.load_u32_le(guesses, 0))
-        let out = api.convert.convert(d, past, [], request(key, 0, [], [], fixed, 200)) ?? []
+        let out = api.convert.convert(d, [], past, [], request(key, 0, [], [], fixed, 200)) ?? []
         let at: u64 = 4
         let covered: u64 = 0
         for _ in 0..std.bytes.load_u32_le(out, 0) {

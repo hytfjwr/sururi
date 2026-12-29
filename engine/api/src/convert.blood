@@ -1,6 +1,7 @@
 /// Conversion, suggestions and romaji as Swift calls them. Results are given as in `api.history`.
 ///
-/// `dict` is the dictionary file. `main` and `recent` are indexes of the history, or empty.
+/// `dict` is the dictionary file. `user` is the user dictionary (see `conv.user`), or empty. `main` and
+/// `recent` are indexes of the history, or empty.
 ///
 /// A request holds, in little-endian numbers:
 /// ```
@@ -86,24 +87,24 @@ fn past(q: Request, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], r: [u8])
 }
 
 /// The phrases of a request's reading; see `conv.convert.run`. Nothing if the request is malformed.
-pub fn convert(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
+pub fn convert(dict: [u8], user: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
     let x = base.dic.open(dict)
     let .Some(q) = read(x, dict, request) else { return .None }
     let out: Vec<u8> = Vec.with_capacity(16384)
     conv.convert.run(
-        x, dict, main, recent, past(q, x, dict, main, recent, request), request[HEADER..q.typed], request[q.fixed..q.front],
+        x, dict, user, main, recent, past(q, x, dict, main, recent, request), request[HEADER..q.typed], request[q.fixed..q.front],
         q.before, q.limit, mut out,
     )
     .Some(out)
 }
 
 /// The suggestions for a request; see `pred.predict.run`. Nothing if the request is malformed.
-pub fn predict(dict: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
+pub fn predict(dict: [u8], user: [u8], main: [u8], recent: [u8], request: [u8]) -> Option<Vec<u8>> {
     let x = base.dic.open(dict)
     let .Some(q) = read(x, dict, request) else { return .None }
     let out: Vec<u8> = Vec.with_capacity(4096)
     pred.predict.run(
-        x, dict, main, recent, past(q, x, dict, main, recent, request), request[HEADER..q.typed], q.state,
+        x, dict, user, main, recent, past(q, x, dict, main, recent, request), request[HEADER..q.typed], q.state,
         request[q.typed..q.spans], request[q.spans..q.fixed], q.before, q.limit, mut out,
     )
     .Some(out)
@@ -185,16 +186,22 @@ pub fn sururi_dic_check(dict: [u8]) -> i64 {
     if base.dic.check(dict) { 1 } else { MALFORMED }
 }
 
+/// 1 if `user` is a whole user dictionary. Call this once before anything else uses it.
+@export("sururi_user_check")
+pub fn sururi_user_check(user: [u8]) -> i64 {
+    if conv.user.check(user) { 1 } else { MALFORMED }
+}
+
 /// Converts the reading of a request.
 @export("sururi_convert")
-pub fn sururi_convert(dict: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
-    api.history.give_some(convert(dict, main, recent, request), mut out)
+pub fn sururi_convert(dict: [u8], user: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
+    api.history.give_some(convert(dict, user, main, recent, request), mut out)
 }
 
 /// Suggests what may be meant by a request.
 @export("sururi_predict")
-pub fn sururi_predict(dict: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
-    api.history.give_some(predict(dict, main, recent, request), mut out)
+pub fn sururi_predict(dict: [u8], user: [u8], main: [u8], recent: [u8], request: [u8], mut out: [u8]) -> i64 {
+    api.history.give_some(predict(dict, user, main, recent, request), mut out)
 }
 
 /// Splits typed keys into kana and English words.

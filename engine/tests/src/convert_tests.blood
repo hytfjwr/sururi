@@ -14,7 +14,7 @@ fn first(lines: Vec<str>) -> str {
 fn convert(d: [u8], recent: [u8], reading: str, fixed: [u8]) -> Vec<str> {
     let x = base.dic.open(d)
     let out: Vec<u8> = []
-    conv.convert.run(x, d, [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), fixed, 0, 20, mut out)
+    conv.convert.run(x, d, [], [], recent, conv.past.Past.new(NOW), tests.small.codes(reading), fixed, 0, 20, mut out)
     tests.small.conversion(out)
 }
 
@@ -33,7 +33,7 @@ test "the cost of the first candidate is that of its words and joints" {
     let x = base.dic.open(d)
     for reading in ["きょうはいいてんき", "はしをいくので", "ありがとう", "とうきょうえきでもはし", "2026ねんのてんきです"] {
         let key = tests.small.codes(reading)
-        let c = conv.convert.cut(x, d, [], [], conv.past.Past.new(NOW), key, [], 0)
+        let c = conv.convert.cut(x, d, [], [], [], conv.past.Past.new(NOW), key, [], 0)
         for p in c.phrases {
             let out = conv.nbest.Cands.new()
             conv.nbest.list(x, d, c.lattice, key, c.path, p, 1, mut out)
@@ -43,7 +43,7 @@ test "the cost of the first candidate is that of its words and joints" {
         }
     }
     let key = tests.small.codes("はしは")
-    let c = conv.convert.cut(x, d, [], [], conv.past.Past.new(NOW), key, [], 0)
+    let c = conv.convert.cut(x, d, [], [], [], conv.past.Past.new(NOW), key, [], 0)
     let out = conv.nbest.Cands.new()
     conv.nbest.list(x, d, c.lattice, key, c.path, c.phrases[0], 20, mut out)
     // The start, 橋, the joint, は and the end.
@@ -174,7 +174,7 @@ test "nothing and too much give no phrase" {
     assert convert(d, [], "", []).is_empty()
     let long: Vec<u8> = Vec.filled(conv.lattice.MAX_KEY + 1, 0x82)
     let out: Vec<u8> = []
-    conv.convert.run(base.dic.open(d), d, [], [], conv.past.Past.new(NOW), long, [], 0, 20, mut out)
+    conv.convert.run(base.dic.open(d), d, [], [], [], conv.past.Past.new(NOW), long, [], 0, 20, mut out)
     assert out == [0, 0, 0, 0]
 }
 
@@ -215,7 +215,7 @@ test "behind a word that was committed, a particle may well begin the input" {
     let walls = conv.phrase.walls(key.len(), [])
     let costs: Vec<i32> = []
     for before in [0u16, 1] {
-        let l = conv.lattice.build(x, d, key, walls, before)
+        let l = conv.lattice.build(x, d, [], key, walls, before)
         for v in l.nodes {
             if v.end == 1 && v.lid == 3 { costs.push(v.word) }
         }
@@ -240,13 +240,16 @@ test "the best way to write a phrase is the first one of all" {
         pasts.push(tests.small.index(w))
     }
     let changed: u64 = 0
-    for recent in pasts {
+    let words = tests.small.user([("はし", "HASHI"), ("てん", "TEN"), ("てんき", "TENKI")], NOW - 1000000)
+    for i in 0..pasts.len() * 2 {
+        let recent = pasts[i / 2]
+        let user: [u8] = if i % 2 == 0 { [] } else { words }
         for reading in ["はし", "はしを", "はしをいく", "きょうはいいてんき", "ふいんき", "てんきは", "2026ねんのてんきです", "ぬ"] {
             let key = tests.small.codes(reading)
-            let c = conv.convert.cut(x, d, [], recent, p, key, [], 0)
-            let all = conv.convert.write(c, x, d, [], recent, p, key, conv.convert.BEST)
+            let c = conv.convert.cut(x, d, user, [], recent, p, key, [], 0)
+            let all = conv.convert.write(c, x, d, user, [], recent, p, key, conv.convert.BEST)
             let plain = first(convert(d, [], reading, []))
-            let best = conv.convert.best(c, x, d, [], recent, p, key)
+            let best = conv.convert.best(c, x, d, user, [], recent, p, key)
             assert best.len() == all.len()
             for i in 0..all.len() {
                 let a = all[i].list[0]

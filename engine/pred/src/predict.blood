@@ -1,7 +1,7 @@
 /// What the person may be about to write, or meant to write.
 ///
-/// The suggestions come from four places: the past, the conversion of what has been typed, the
-/// words of the dictionary that start with it, and the same again with one key corrected.
+/// The suggestions come from five places: the user dictionary, the past, the conversion of what has been
+/// typed, the words of the dictionary that start with it, and the same again with one key corrected.
 namespace pred.predict
 
 /// How many words and past phrases are looked at for each place.
@@ -24,6 +24,11 @@ const SLACK: i32 = 1000
 /// What a new word costs when only its first key is there.
 const NEW_WORD: i32 = 1500
 const CORRECTIONS: u64 = 2
+/// The most entries of the user dictionary: those whose reading has been typed, and those that start with
+/// it. The latter come behind this many other lines, so that the first ones stay where they are.
+const REGISTERED: u64 = 5
+const LONGER: u64 = 2
+const LONGER_PLACE: u64 = 2
 /// Where a correction may start: at one of the last words, not too far back.
 const STARTS: u64 = 5
 const START_KEYS: u64 = 24
@@ -59,6 +64,24 @@ fn Sheet.add(mut s: Sheet, move v: Line) -> bool {
     if s.seen.contains(h) { return false }
     s.seen.push(h)
     s.lines.push(move v)
+    true
+}
+
+/// Puts an entry of the user dictionary at `place`, or marks the line that has its text already. Whether
+/// it is a new line.
+fn Sheet.add_user(mut s: Sheet, move v: Line, place: u64) -> bool {
+    for i in 0..s.lines.len() {
+        if s.lines[i].text == v.text {
+            s.lines[i].flags |= conv.wire.USER
+            return false
+        }
+    }
+    if !s.add(move v) { return false }
+    let i = s.lines.len() - 1
+    while i > place {
+        s.lines.swap(i, i - 1)
+        i -= 1
+    }
     true
 }
 
@@ -128,7 +151,7 @@ fn Input.front(v: Input, x: base.dic.Dic, d: [u8], key: [u8], end: u64) -> Line 
         for id in v.cut.path {
             let w = v.cut.lattice.nodes[id.to_u64()]
             if w.start.to_u64() < f.start || w.end.to_u64() > end || id == f.to { continue }
-            conv.text.push_surface(x, d, w.value, key[w.start.to_u64()..w.end.to_u64()], mut line.text)
+            v.cut.lattice.push_surface(x, d, w, key, mut line.text)
             line.rid = w.rid
             content = content && x.pos(d, w.lid) & base.dic.POS_FUNCTIONAL == 0
             if content || part.key_head == 0 {
@@ -180,19 +203,92 @@ fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]
     true
 }
 
+/// Entries of the user dictionary, by their numbers.
+struct Registered {
+    /// Their reading has been typed.
+    whole: Vec<u64>
+    /// Their reading starts with what has been typed, the shortest first.
+    longer: Vec<u64>
+}
+
+/// Looks up what has been typed in the user dictionary. `whole` is all of it as kana, or nothing if it
+/// is not complete, and the others are as in `run`. A reading in letters is compared with the keys: addr
+/// is no word, and has become あっdr.
+fn registered(x: base.dic.Dic, d: [u8], user: [u8], key: [u8], state: u8, whole: [u8], typed: [u8]) -> Registered {
+    let out = Registered { whole: [], longer: [] }
+    if user.is_empty() { return out }
+    if !whole.is_empty() {
+        let r = conv.user.exact(user, whole)
+        for i in r.from..r.to { out.whole.push(i) }
+    }
+    let r = conv.user.all(user)
+    for k in key { r.next(user, k) }
+    if key.len() + if state == 0 { 0 } else { 1 } >= MIN_CODES && !key.is_empty() {
+        for i in r.whole(user)..r.to {
+            let next = user[conv.user.entry(user, i).key + key.len()]
+            if state == 0 || base.romaji.may_start(d, x.romaji, state, next) { out.note(user, i) }
+        }
+    }
+    if !typed.is_empty() {
+        let q = conv.user.all(user)
+        for k in typed { q.next(user, k) }
+        for i in q.from..q.whole(user) {
+            if !out.whole.contains(i) { out.whole.push(i) }
+        }
+        if typed.len() >= MIN_CODES {
+            for i in q.whole(user)..q.to {
+                let v = conv.user.entry(user, i)
+                let letters = user[v.key..v.text].all { k => k < 0x80 }
+                if letters { out.note(user, i) }
+            }
+        }
+    }
+    out
+}
+
+/// Keeps `i` if it is among the shortest so far.
+fn Registered.note(mut r: Registered, user: [u8], i: u64) {
+    if r.whole.contains(i) || r.longer.contains(i) { return }
+    r.longer.push(i)
+    let at = r.longer.len() - 1
+    while at > 0 && length(user, r.longer[at]) < length(user, r.longer[at - 1]) {
+        r.longer.swap(at, at - 1)
+        at -= 1
+    }
+    r.longer.truncate(LONGER)
+}
+
+fn length(user: [u8], i: u64) -> u64 {
+    let v = conv.user.entry(user, i)
+    v.text - v.key
+}
+
+/// A line with an entry of the user dictionary.
+fn user_line(x: base.dic.Dic, user: [u8], i: u64) -> Line {
+    let v = conv.user.entry(user, i)
+    let key = user[v.key..v.text].to_vec()
+    let text = user[v.text..v.end].to_vec()
+    let part = conv.wire.Part { key: key.len().to_u8(), key_head: key.len().to_u8(), text: text.len().to_u16(), head: text.len().to_u16() }
+    Line {
+        flags: conv.wire.USER | if v.alone { conv.wire.ALONE } else { 0 }, rid: if v.alone { 0 } else { x.unknown_id },
+        parts: [part], key, text,
+    }
+}
+
 /// Appends up to `limit` suggestions to `out`: their number as `u32`, then each as in `conv.wire`.
 ///
-/// `key` is what has become kana and English words, and `state` the romaji state of the keys behind
-/// it. `typed` holds all the keys, or nothing if they are not known, and `spans` how many of them made
+/// `user` is the user dictionary (see `conv.user`). `key` is what has become kana and English words, and
+/// `state` the romaji state of the keys behind it. `typed` holds all the keys, or nothing if they are not known, and `spans` how many of them made
 /// each code, where codes that came out together count as the first one. `p` knows the phrase in front
 /// of the input, and `before` is the right id of its last word.
 pub fn run(
-    x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], p: conv.past.Past,
+    x: base.dic.Dic, d: [u8], user: [u8], main: [u8], recent: [u8], p: conv.past.Past,
     key: [u8], state: u8, typed: [u8], spans: [u8], before: u16, limit: u64, mut out: Vec<u8>,
 ) {
     let at = out.len()
     out.push_u32_le(0)
-    if key.is_empty() || key.len() > conv.lattice.MAX_KEY || limit == 0 { return }
+    if key.len() > conv.lattice.MAX_KEY || limit == 0 { return }
+    let sheet = Sheet { lines: [], seen: [] }
 
     // What the input would be if it ended here. Keys such as "k" have no kana yet.
     let whole = key.to_vec()
@@ -207,15 +303,27 @@ pub fn run(
         if !complete { whole.truncate(key.len()) }
     }
     if whole.len() > conv.lattice.MAX_KEY { return }
-    let cut = conv.convert.cut(x, d, main, recent, p, whole, [], before)
-    let lists = conv.convert.best(cut, x, d, main, recent, p, whole)
+    let kana: [u8] = if complete { whole } else { [] }
+    let mine = registered(x, d, user, key, state, kana, typed)
+    if key.is_empty() {
+        // The keys can still be a reading of the user dictionary, such as ty.
+        for i in mine.whole { let _ = sheet.add(user_line(x, user, i)) }
+        for i in mine.longer { let _ = sheet.add(user_line(x, user, i)) }
+        write(sheet, 0, 0, limit, at, mut out)
+        return
+    }
+    let cut = conv.convert.cut(x, d, user, main, recent, p, whole, [], before)
+    let lists = conv.convert.best(cut, x, d, user, main, recent, p, whole)
     let v = Input { cut: move cut, lists: move lists }
 
-    let sheet = Sheet { lines: [], seen: [] }
     let plain: Vec<u8> = []
     let _ = plain.write_zeroed_u8(whole.len() * 3, { b => base.kana.put_hiragana(mut b, 0, whole) })
     sheet.seen.push(conv.text.hash(plain))
 
+    for i in mine.whole {
+        if sheet.lines.len() == REGISTERED { break }
+        let _ = sheet.add(user_line(x, user, i))
+    }
     let w = walk(x, d, main, recent, key, state)
     let olds: Vec<conv.past.Old> = []
     pred.recall.list(x, d, main, recent, p, w, OLDS, mut olds)
@@ -275,10 +383,17 @@ pub fn run(
         if line.add_word(x, d, h.word.to_u64(), reading) { let _ = sheet.add(move line) }
     }
 
+    let place = LONGER_PLACE
+    for i in mine.longer {
+        if sheet.add_user(user_line(x, user, i), place) { place += 1 }
+    }
+
     sheet.as_typed_first()
     let fixed = correct(x, d, main, recent, p, v, starts, whole, typed, places(spans, typed), cheapest + SLACK, mut sheet)
-    // With a letter stuck behind a kana, as in ありがtぷ, the input makes no sense as it is.
-    let skip = if fixed > 0 && has_stray_letters(x, d, main, recent, p, key) { sheet.lines.len() - fixed } else { 0 }
+    // With a letter stuck behind a kana, as in ありがtぷ, the input makes no sense as it is. But it may be
+    // on the way to a reading in letters.
+    let odd = fixed > 0 && mine.whole.is_empty() && mine.longer.is_empty() && has_stray_letters(x, d, main, recent, p, key)
+    let skip = if odd { sheet.lines.len() - fixed } else { 0 }
     write(sheet, skip, fixed, limit, at, mut out)
 }
 
