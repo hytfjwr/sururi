@@ -22,10 +22,15 @@ struct MadeUpDesk {
         bar = try Self.make { paint.bar($0) }
         dock = try Self.make { paint.dock($0) }
         let whole = try Self.make { paint.wall($0); paint.windows($0); paint.dock($0) }
-        let image = CIImage(cgImage: whole)
-        let blurred = image.clampedToExtent().applyingGaussianBlur(sigma: 44).cropped(to: image.extent)
-            .applyingFilter("CIColorControls", parameters: ["inputSaturation": 1.25])
-        guard let soft = CIContext().createCGImage(blurred, from: image.extent, format: .BGRA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
+        // What macOS does behind a window with this material: a wide blur, stronger colours, and a grey over it.
+        let image = CIImage(cgImage: whole), grey = isDark ? 0.157 : 0.965, share = isDark ? 0.40 : 0.48, end = isDark ? 0.08 : 0.96
+        func plain(_ white: Double, _ alpha: Double = 1) -> CIImage { CIImage(color: CIColor(red: white, green: white, blue: white, alpha: alpha)) }
+        let blurred = plain(end).cropped(to: image.extent).applyingFilter(
+            isDark ? "CILightenBlendMode" : "CIDarkenBlendMode",
+            parameters: [kCIInputBackgroundImageKey: plain(grey, share).cropped(to: image.extent).composited(
+                over: image.clampedToExtent().applyingGaussianBlur(sigma: 30 * Self.scale).cropped(to: image.extent)
+                    .applyingFilter("CIColorControls", parameters: ["inputSaturation": isDark ? 1.6 : 1.9]))])
+        guard let soft = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(blurred, from: image.extent, format: .BGRA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
             throw Movie.Failure(what: "no desk")
         }
         self.soft = soft
