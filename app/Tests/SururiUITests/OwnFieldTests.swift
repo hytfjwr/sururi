@@ -1,5 +1,6 @@
 import AppKit
 import SururiCore
+import SururiEngine
 import Testing
 @testable import SururiUI
 
@@ -11,10 +12,12 @@ import Testing
         let desk = Desk()
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
-        private(set) lazy var field = OwnField(desk.method)
-        private(set) lazy var other = OwnField(desk.method)
+        let field: OwnField
+        let other: OwnField
 
-        init() {
+        init(_ use: Typing.Use = .own, hasLines: Bool = true) {
+            field = OwnField(desk.method, use, hasLines: hasLines)
+            other = OwnField(desk.method)
             window.isReleasedWhenClosed = false
             for (i, view) in [field, other].enumerated() {
                 view.frame = NSRect(x: 0, y: 100 * CGFloat(i), width: 400, height: 100)
@@ -81,15 +84,51 @@ import Testing
     }
 
     @Test func oneLine() throws {
-        let form = Form()
+        let form = Form(hasLines: false)
         var entered = 0
-        form.field.hasLines = false
         form.field.onEnter = { entered += 1 }
         try form.type("ka")
         try form.enter()
         #expect(form.field.text == "か" && entered == 0)
         try form.enter()
         #expect(form.field.text == "か" && entered == 1)
+        try form.press(36, "\r", .option)
+        #expect(form.field.text == "か" && entered == 1)
+        form.field.take("き\nく\r\nけ")
+        #expect(form.field.text == "かき く け")
+    }
+
+    /// Return may be the end of a text with lines too. Then it takes option to begin one.
+    @Test func returnAsTheEnd() throws {
+        let form = Form()
+        var entered = 0
+        form.field.endsWithReturn = true
+        form.field.onEnter = { entered += 1 }
+        form.field.take("一行目\n二行目")
+        try form.enter()
+        #expect(form.field.text == "一行目\n二行目" && entered == 1)
+        try form.press(36, "\r", .option)
+        #expect(form.field.text == "一行目\n二行目\n" && entered == 1)
+    }
+
+    /// The kana of a reading stay as they are.
+    @Test func aReading() async throws {
+        let form = Form(.reading, hasLines: false)
+        try form.type("juusho ")
+        await form.desk.settle()
+        #expect(form.field.string == "じゅうしょ" && !form.desk.choices.isOpen)
+        try form.press(48, "\t")
+        #expect(form.window.firstResponder === form.other && form.field.text == "じゅうしょ")
+    }
+
+    @Test func keysAreAReadingToo() throws {
+        let form = Form(.reading, hasLines: false)
+        for (keys, reading) in [("addr", "addr"), ("sig", "sig"), ("tel", "tel"), ("mail1", "mail1"), ("kk", "kk"), ("hon", "ほん")] {
+            form.field.text = ""
+            try form.type(keys)
+            try form.enter()
+            #expect(UserWord.normalized(form.field.text) == reading)
+        }
     }
 
     @Test func tabGoesToTheNextField() throws {

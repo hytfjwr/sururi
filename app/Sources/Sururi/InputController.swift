@@ -70,6 +70,7 @@ final class InputController: IMKInputController {
 
     // InputMethodKit sends the actions of the menu here.
     @objc func openHistory(_ sender: Any?) { main { $0.openHistory() } }
+    @objc func registerWord(_ sender: Any?) { main { $0.registerWord() } }
     @objc func toggleRecording(_ sender: Any?) { main { _ in Sururi.method.toggleRecording() } }
     @objc func openSettings(_ sender: Any?) { main { _ in Sururi.method.openSettings() } }
     @objc func openAbout(_ sender: Any?) { main { _ in Sururi.method.openAbout() } }

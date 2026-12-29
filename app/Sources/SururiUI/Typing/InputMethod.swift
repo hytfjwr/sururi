@@ -8,6 +8,7 @@ import SururiStore
 public final class InputMethod {
     let dictionary: DictionaryFile
     let store: HistoryStore
+    let words: WordStore
     let preferences: Preferences
     let choices: any ChoiceWindow
     /// Whether some app takes a password now.
@@ -17,7 +18,9 @@ public final class InputMethod {
 
     private var history: HistoryWindow?
     private var settings: SettingsWindow?
-    /// The app that was in front before the settings or the about window.
+    /// The window that registers a word.
+    private var editor: PreferenceWindow?
+    /// The app that was in front before one of the windows with a title.
     private var previous: NSRunningApplication?
     /// Watches for the end of those windows.
     private var closing: (any NSObjectProtocol)?
@@ -28,31 +31,46 @@ public final class InputMethod {
     var pasteDelay = 0.3
     /// Tells the person that a sentence could not go where it was to go.
     var refuse: () -> Void = { NSSound.beep() }
+    /// Puts the window that registers a word on the screen.
+    var present: (PreferenceWindow) -> Void = { window in
+        NSApp.activate(ignoringOtherApps: true)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+    }
     /// Something has been recorded since the disk was last told to save everything.
     private var hasNews = false
 
     static var now: UInt32 { UInt32(clamping: Int(Date().timeIntervalSince1970)) }
 
     public convenience init(
-        _ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences,
+        _ dictionary: DictionaryFile, _ store: HistoryStore, _ words: WordStore, _ preferences: Preferences,
         isSecure: @escaping () -> Bool = { IsSecureEventInputEnabled() },
         front: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
     ) {
-        self.init(dictionary, store, preferences, choices: CandidateWindow(), isSecure: isSecure, front: front)
+        self.init(dictionary, store, words, preferences, choices: CandidateWindow(), isSecure: isSecure, front: front)
     }
 
     init(
-        _ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences, choices: any ChoiceWindow,
-        isSecure: @escaping () -> Bool, front: @escaping () -> String?
+        _ dictionary: DictionaryFile, _ store: HistoryStore, _ words: WordStore, _ preferences: Preferences,
+        choices: any ChoiceWindow, isSecure: @escaping () -> Bool, front: @escaping () -> String?
     ) {
         self.dictionary = dictionary
         self.store = store
+        self.words = words
         self.preferences = preferences
         self.choices = choices
         self.isSecure = isSecure
         self.front = front
         preferences.onChange = { [weak self] in self?.apply() }
         store.onChange = { [weak self] in MainActor.assumeIsolated { self?.settings?.refresh() } }
+        words.onChange = { [weak self] in self?.settings?.refresh() }
+    }
+
+    /// What the person has typed and registered, as the sessions use it.
+    var past: Past {
+        var past = store.past
+        past.user = words.table
+        return past
     }
 
     private func apply() {
@@ -68,6 +86,7 @@ public final class InputMethod {
     func menu(_ obstacle: Typing.Obstacle?) -> NSMenu {
         let menu = NSMenu()
         menu.addItem(withTitle: "履歴を探す…", action: Selector(("openHistory:")), keyEquivalent: "")
+        menu.addItem(withTitle: "単語を登録…", action: Selector(("registerWord:")), keyEquivalent: "")
         let records = menu.addItem(withTitle: "確定した文を記録する", action: Selector(("toggleRecording:")), keyEquivalent: "")
         records.state = preferences.recordsHistory ? .on : .off
         if let note = note(obstacle) {
@@ -95,14 +114,27 @@ public final class InputMethod {
 
     // MARK: Windows
 
-    public func openSettings() {
+    /// `part` is the tab to show, or nil for the one that is open.
+    public func openSettings(_ part: SettingsPart? = nil) {
         noteFront()
         if settings == nil {
-            let window = SettingsWindow(preferences, store, dictionary)
+            let window = SettingsWindow(self)
             window.onClose = { [weak self] in self?.settings = nil }
             settings = window
         }
+        if let part { settings?.select(part) }
         settings?.show()
+    }
+
+    /// Opens the window that registers `text`. If the dictionary cannot take it, the settings say why.
+    func registerWord(_ text: String?) {
+        guard words.isLoaded else { return openSettings(.words) }
+        noteFront()
+        editor?.close()
+        let window = WordEditor.window(self, text ?? "")
+        window.onClose = { [weak self, weak window] in if self?.editor === window { self?.editor = nil } }
+        editor = window
+        present(window)
     }
 
     /// Notes which app gets the focus back. The process has no window of its own to go on with.
@@ -208,5 +240,6 @@ public final class InputMethod {
             hasNews = false
             await store.close()
         } while hasNews || active?.isTyping == true
+        await words.close()
     }
 }

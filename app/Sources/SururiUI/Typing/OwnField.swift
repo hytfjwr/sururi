@@ -5,34 +5,42 @@ import SururiCore
 /// the keys go to a `Typing` first and only then to the field. It writes Japanese whichever input source is
 /// selected.
 final class OwnField: NSTextView {
-    /// Whether return begins a new line. Otherwise it is for `onEnter`.
-    var hasLines = true
-    /// Called after a return that commits nothing, if the field has only one line.
+    /// Whether return is for `onEnter` once there is nothing to commit. Otherwise it begins a line.
+    var endsWithReturn = false
     var onEnter: () -> Void = {}
     /// Called when the text has changed, or what is shown inline.
     var onEdit: () -> Void = {}
+    /// Called when keys begin or cease to come here.
+    var onFocus: () -> Void = {}
+    private var use = Typing.Use.own
+    private var hasLines = true
     private var typing: Typing?
     private var watching: [any NSObjectProtocol] = []
     /// It owns the layout and the container. A view that is made with a container owns none of them.
     private var storage: NSTextStorage?
 
-    convenience init(_ method: InputMethod, font: NSFont = .systemFont(ofSize: 14)) {
+    convenience init(_ method: InputMethod, _ use: Typing.Use = .own, hasLines: Bool = true, font: NSFont = .systemFont(ofSize: 14)) {
         let endless = CGFloat.greatestFiniteMagnitude
-        let container = NSTextContainer(size: NSSize(width: 0, height: endless))
+        let container = NSTextContainer(size: NSSize(width: hasLines ? 0 : endless, height: endless))
         let layout = NSLayoutManager()
         let storage = NSTextStorage()
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
-        container.widthTracksTextView = true
+        // A single line goes on to the right, and the view with it.
+        container.widthTracksTextView = hasLines
         self.init(frame: .zero, textContainer: container)
         self.storage = storage
-        typing = Typing(method, Client(self), isRecorded: false)
+        self.use = use
+        self.hasLines = hasLines
+        endsWithReturn = !hasLines
+        typing = Typing(method, Client(self), use)
         self.font = font
         maxSize = NSSize(width: endless, height: endless)
         isRichText = false
         importsGraphics = false
         allowsUndo = true
         isVerticallyResizable = true
+        isHorizontallyResizable = !hasLines
         autoresizingMask = [.width]
         // Nothing but what is typed or pasted.
         isAutomaticDataDetectionEnabled = false
@@ -71,13 +79,24 @@ final class OwnField: NSTextView {
     override var inputContext: NSTextInputContext? { nil }
 
     override func keyDown(with event: NSEvent) {
+        if use == .reading {
+            switch KeyPress(event)?.key {
+            // There is none in a reading, and nothing to convert.
+            case .space: return
+            // Nor is there a choice to go to.
+            case .tab: commit()
+            default: break
+            }
+        }
         if typing?.handle(event) == true { return }
         interpretKeyEvents([event])
     }
 
     override func doCommand(by selector: Selector) {
         switch selector {
-        case #selector(insertNewline) where !hasLines: onEnter()
+        case #selector(insertNewline) where endsWithReturn: onEnter()
+        case #selector(insertNewlineIgnoringFieldEditor), #selector(insertLineBreak), #selector(insertParagraphSeparator):
+            if hasLines { super.doCommand(by: #selector(insertNewline)) }
         // Between fields, as in every other form.
         case #selector(insertTab): window?.selectNextKeyView(nil)
         case #selector(insertBacktab): window?.selectPreviousKeyView(nil)
@@ -122,9 +141,14 @@ final class OwnField: NSTextView {
     }
 
     override func pasteAsPlainText(_ sender: Any?) {
-        guard !hasLines, let text = NSPasteboard.general.string(forType: .string) else { return super.pasteAsPlainText(sender) }
-        let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        insertText(line, replacementRange: Client.here)
+        guard let text = NSPasteboard.general.string(forType: .string) else { return }
+        take(text)
+    }
+
+    /// Puts in what comes from elsewhere.
+    func take(_ text: String) {
+        let line = hasLines ? text : text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        insertText(line, replacementRange: selectedRange())
     }
 
     override func didChangeText() {
@@ -134,14 +158,20 @@ final class OwnField: NSTextView {
 
     // MARK: The focus
 
+    /// Whether the keys come here.
+    var hasFocus: Bool { window?.isKeyWindow == true && window?.firstResponder === self }
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         if window?.isKeyWindow == true { typing?.activate() }
+        // The window says so only after this.
+        DispatchQueue.main.async { [weak self] in self?.onFocus() }
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         leave()
+        DispatchQueue.main.async { [weak self] in self?.onFocus() }
         return super.resignFirstResponder()
     }
 
@@ -160,8 +190,14 @@ final class OwnField: NSTextView {
                 MainActor.assumeIsolated { if let self { body(self) } }
             })
         }
-        watch(NSWindow.didBecomeKeyNotification) { if $0.window?.firstResponder === $0 { $0.typing?.activate() } }
-        watch(NSWindow.didResignKeyNotification) { $0.leave() }
+        watch(NSWindow.didBecomeKeyNotification) {
+            if $0.window?.firstResponder === $0 { $0.typing?.activate() }
+            $0.onFocus()
+        }
+        watch(NSWindow.didResignKeyNotification) {
+            $0.leave()
+            $0.onFocus()
+        }
         // The window of choices would stay where the text was.
         watch(NSWindow.willMoveNotification) { $0.typing?.hide() }
     }
@@ -170,7 +206,7 @@ final class OwnField: NSTextView {
 extension OwnField {
     /// What the `Typing` of a field holds on to, which the field owns.
     private final class Client: TextClient {
-        static let here = NSRange(location: NSNotFound, length: 0)
+        private static let here = NSRange(location: NSNotFound, length: 0)
         private weak var field: OwnField?
 
         init(_ field: OwnField) { self.field = field }

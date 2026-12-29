@@ -1,5 +1,6 @@
 import AppKit
 import SururiCore
+import SururiEngine
 import Synchronization
 import Testing
 @testable import SururiStore
@@ -22,6 +23,7 @@ final class FakeField: TextClient {
     /// The rectangles of the characters. The app says nothing about those that are missing.
     var rects: [Int: NSRect] = [:]
     var isVertical = false
+    var selection: String?
     var asked: [Int] = []
     /// What else the app does while it takes a text or is asked for a place.
     var onInsert: () -> Void = {}
@@ -81,6 +83,12 @@ final class MemoryKeys: KeyKeeper {
     }
 }
 
+/// Hides nothing. What seals for real is tested with the store.
+struct OpenSealer: Sealer {
+    func seal(_ plain: Data) -> Data { plain }
+    func open(_ sealed: Data) -> Data { sealed }
+}
+
 /// An input method without windows, on a history and defaults of its own.
 @MainActor
 final class Desk {
@@ -89,10 +97,11 @@ final class Desk {
     let field = FakeField()
     let preferences: Preferences
     let store: HistoryStore
+    let words: WordStore
     var isSecure = false
     var front: String? = "com.example.editor"
     private(set) lazy var method = InputMethod(
-        dictionary, store, preferences, choices: choices, isSecure: { [unowned self] in isSecure },
+        dictionary, store, words, preferences, choices: choices, isSecure: { [unowned self] in isSecure },
         front: { [unowned self] in front })
     private(set) lazy var typing = Typing(method, field)
 
@@ -102,6 +111,14 @@ final class Desk {
         preferences = Preferences(UserDefaults(suiteName: folder.appending(path: "defaults").path)!)
         store = HistoryStore(directory: folder.appending(path: "history"), keys: MemoryKeys(), seed: [], now: { 1_800_000_000 })
         store.start()
+        words = WordStore(file: folder.appending(path: "words"), sealer: OpenSealer())
+        words.start()
+    }
+
+    /// Registers something once the file, which is not there, has been read.
+    func register(_ reading: String, _ text: String, _ kind: UserWord.Kind = .word) async throws {
+        try await wait { words.isLoaded }
+        #expect(words.put(UserWord(reading: reading, text: text, kind: kind, time: 1_800_000_000)))
     }
 
     isolated deinit {

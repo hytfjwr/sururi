@@ -15,17 +15,20 @@ enum Sururi {
     static func start() throws {
         let bundle = Bundle.main
         guard let id = bundle.bundleIdentifier, let name = bundle.object(forInfoDictionaryKey: "InputMethodConnectionName") as? String,
-              let words = bundle.url(forResource: "sururi", withExtension: "dic"),
+              let dictionary = bundle.url(forResource: "sururi", withExtension: "dic"),
               let seed = bundle.url(forResource: "history", withExtension: "seed")
         else { throw CocoaError(.fileNoSuchFile) }
         let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appending(path: "Sururi/History", directoryHint: .isDirectory)
+            .appending(path: "Sururi", directoryHint: .isDirectory)
         let preferences = Preferences()
         let store = HistoryStore(
-            directory: folder, keys: EnclaveKeyKeeper(service: id), seed: [UInt8](try Data(contentsOf: seed)),
-            limits: preferences.limits, now: { UInt32(clamping: Int(Date().timeIntervalSince1970)) })
+            directory: folder.appending(path: "History", directoryHint: .isDirectory), keys: EnclaveKeyKeeper(service: id),
+            seed: [UInt8](try Data(contentsOf: seed)), limits: preferences.limits,
+            now: { UInt32(clamping: Int(Date().timeIntervalSince1970)) })
         store.start()
-        method = InputMethod(try DictionaryFile(words), store, preferences)
+        let words = WordStore(file: folder.appending(path: "Words"), sealer: EnclaveSealer())
+        words.start()
+        method = InputMethod(try DictionaryFile(dictionary), store, words, preferences)
         server = IMKServer(name: name, bundleIdentifier: id)
 
         // An update ends the process with this signal. It is to end as it does when the person logs out.

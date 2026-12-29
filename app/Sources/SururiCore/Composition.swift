@@ -72,6 +72,9 @@ struct Composition {
     /// There are letters that did not become kana, more than the one that a slip leaves.
     var hasWord: Bool { units.count { $0.isEnglish && $0.codes.allSatisfy(Ascii.isLetter) } > 1 }
 
+    /// Some of it is a word in letters, or taken as one.
+    var hasEnglish: Bool { units.contains(where: \.isEnglish) }
+
     /// The codes without the waiting keys.
     var settledCodes: [UInt8] { units.flatMap { $0.isWaiting ? [] : $0.codes } }
 

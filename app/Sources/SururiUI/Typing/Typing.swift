@@ -19,8 +19,7 @@ public final class Typing {
     private let method: InputMethod
     private let client: any TextClient
     private let session: Session
-    /// False for a field of Sururi's own windows: what is typed there is no text of the person's.
-    private let isRecorded: Bool
+    private let use: Use
     /// The app of the field, once it has said which one it is.
     private var app: String?
     /// What the field shows inline.
@@ -39,6 +38,15 @@ public final class Typing {
     /// and then the next call comes before the one before it is over.
     private var turns = 0
 
+    /// What a field is for.
+    enum Use {
+        case app
+        /// In a window of Sururi's own. What is typed there is for Sururi and does not go into the history.
+        case own
+        /// The same for the reading of a word: nothing is to be made of the kana.
+        case reading
+    }
+
     private struct Place {
         /// The character that the window is at, and where that is.
         var index: Int
@@ -47,13 +55,13 @@ public final class Typing {
     }
 
     public convenience init(_ method: InputMethod, _ client: any TextClient) {
-        self.init(method, client, isRecorded: true)
+        self.init(method, client, .app)
     }
 
-    init(_ method: InputMethod, _ client: any TextClient, isRecorded: Bool) {
+    init(_ method: InputMethod, _ client: any TextClient, _ use: Use) {
         self.method = method
         self.client = client
-        self.isRecorded = isRecorded
+        self.use = use
         session = Session(dictionary: method.dictionary) { InputMethod.now }
     }
 
@@ -69,8 +77,9 @@ public final class Typing {
             return false
         }
         prepare()
+        let keys = strayKeys
         let reply = session.handle(key)
-        take(reply)
+        take(reply, keys)
         return reply.handled
     }
 
@@ -92,8 +101,12 @@ public final class Typing {
     public func commit() {
         guard !marked.isEmpty else { return }
         checkRecording()
-        take(session.commit())
+        let keys = strayKeys
+        take(session.commit(), keys)
     }
+
+    /// The reading of an abbreviation is its keys.
+    private var strayKeys: String? { use == .reading ? session.strayKeys : nil }
 
     /// The system has switched the mode.
     public func select(_ mode: InputMode) {
@@ -114,6 +127,12 @@ public final class Typing {
     public func openHistory() {
         commit()
         method.openHistory(for: self)
+    }
+
+    /// Registers something, which is most often what is selected in the field.
+    public func registerWord() {
+        commit()
+        method.registerWord(method.isSecure() ? nil : client.selection)
     }
 
     /// Why nothing that is typed here is recorded, apart from the switch in the menu.
@@ -153,11 +172,12 @@ public final class Typing {
     private func prepare() {
         if marked.isEmpty {
             session.settings = method.preferences.session
+            if use == .reading { session.settings.suggests = false }
             session.records = true
         }
         checkRecording()
         session.isPrivate = method.isSecure()
-        session.past = session.isPrivate ? .none : method.store.past
+        session.past = session.isPrivate ? .none : method.past
     }
 
     /// A text of which any part was typed where nothing may be recorded is not, whatever comes later.
@@ -165,9 +185,10 @@ public final class Typing {
         if session.records { session.records = mayRecord }
     }
 
-    private var mayRecord: Bool { isRecorded && method.preferences.recordsHistory && obstacle == nil }
+    private var mayRecord: Bool { use == .app && method.preferences.recordsHistory && obstacle == nil }
 
-    private func take(_ reply: Reply) {
+    /// `keys` go to the field in place of what is committed.
+    private func take(_ reply: Reply, _ keys: String? = nil) {
         turns += 1
         let turn = turns
         // The system is told in any case, unless another call has changed the mode again.
@@ -176,7 +197,7 @@ public final class Typing {
         if !reply.commit.isEmpty {
             // The key may have begun the next text. What holds for that is how things were when it came.
             let mayRecord = mayRecord
-            client.insert(reply.commit)
+            client.insert(keys ?? reply.commit)
             guard turn == turns else { return }
             marked = Marked()
             if !reply.isPartial { session.records = mayRecord }
@@ -222,7 +243,8 @@ public final class Typing {
     /// A password that has begun since they were made is no place for what the history suggests, and
     /// what has been deleted must not come back.
     private var choicesAreCurrent: Bool {
-        session.isPrivate || (!method.isSecure() && session.past.removals == method.store.past.removals)
+        session.isPrivate || (!method.isSecure() && session.past.removals == method.store.past.removals
+            && session.past.user === method.words.table)
     }
 
     private func pick(_ index: Int) {

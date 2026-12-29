@@ -9,7 +9,11 @@ struct SettingsEnvironment {
     var prompts = Prompts.alerts
     var now: () -> Date = { Date() }
     var calendar = Calendar.current
+    var pasteboard = NSPasteboard.general
 }
+
+/// The tabs of the settings, in their order.
+public enum SettingsPart: Sendable { case input, words, history, excluded }
 
 /// The window with the settings. Controls write straight into the preferences.
 @MainActor
@@ -21,12 +25,12 @@ public final class SettingsWindow {
     let tabs: SettingsTabs
     private var isPlaced = false
 
-    public convenience init(_ preferences: Preferences, _ store: HistoryStore, _ dictionary: DictionaryFile) {
-        self.init(preferences, store, dictionary, environment: SettingsEnvironment())
+    public convenience init(_ method: InputMethod) {
+        self.init(method, environment: SettingsEnvironment())
     }
 
-    init(_ preferences: Preferences, _ store: HistoryStore, _ dictionary: DictionaryFile, environment: SettingsEnvironment) {
-        tabs = SettingsTabs(preferences, store, dictionary, environment)
+    init(_ method: InputMethod, environment: SettingsEnvironment) {
+        tabs = SettingsTabs(method, environment)
         window = PreferenceWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference
@@ -49,7 +53,9 @@ public final class SettingsWindow {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Shows the values anew. The app calls it after the store or the preferences have changed.
+    func select(_ part: SettingsPart) { tabs.select(part) }
+
+    /// Shows the values anew. The app calls it after a store or the preferences have changed.
     public func refresh() {
         tabs.refresh()
     }
