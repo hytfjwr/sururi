@@ -35,7 +35,9 @@ function watch() {
       if (e.getBoundingClientRect().bottom > boxes['#choices'].bottom + 1) wrong.set('choice', `a choice is below its room while ${window.doing}`)
     }
   }
-  addEventListener('DOMContentLoaded', () => {
+  addEventListener('DOMContentLoaded', async () => {
+    // The browser waits a moment for the typeface of the headings before it shows anything.
+    await document.fonts.ready
     look()
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
   })
