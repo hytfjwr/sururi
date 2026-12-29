@@ -1,6 +1,6 @@
 import simd
 
-/// What the thread draws on each page. All of them are one line, on the 820 by 520 points of the window.
+/// What the thread draws on each page. All of them are one line, on the 820 by 520 points of the page.
 enum Figure: CaseIterable {
     /// The mark, from the icon of the app.
     case mark
@@ -14,9 +14,7 @@ enum Figure: CaseIterable {
     case short
     /// Around the icon in the menu bar, and on to the settings.
     case menu
-    /// Down, back to where the light came from.
-    case away
-    /// In the small window: from below its edge, and around the button that has to be pressed.
+    /// In the small page: from below its edge, and around the button that has to be pressed.
     case under, allow
 
     /// The path of the mark in art/mark/strokes.svg, on a square of 1000. Its brush is 88 wide.
@@ -36,7 +34,6 @@ enum Figure: CaseIterable {
         case .menu: Self.menuPath
         case .under: Stroke("M150 330 L160 310 L170 290", brush: 3)
         case .allow: Self.allowPath
-        case .away: Stroke("M600 590 L596 640 L590 700", brush: 6)
         }
     }
 
@@ -74,8 +71,12 @@ enum Figure: CaseIterable {
 
     /// Where the icon of the input method is in the menu bar that is drawn there.
     static let icon = Point(556, 101)
+    static let iconSide: Float = 1.14 * 16
+    /// How long the thread is up to the ring.
+    static let menuWay = Stroke(menuStart, brush: 1).length
+    private static let menuStart = "M470 408 C500 340 474 270 484 206 C490 166 506 136 528 112"
     private static let menuPath: Stroke = {
-        var stroke = Stroke("M470 408 C500 340 474 270 484 206 C490 166 506 136 528 112", brush: 3.2)
+        var stroke = Stroke(menuStart, brush: 3.2)
         let ring = (0...70).map { k in
             let turn = 0.56 - Float(k) / 70 * 1.06
             return icon + Point(cos(turn * 2 * .pi) * 25, -sin(turn * 2 * .pi) * 22)
@@ -86,7 +87,7 @@ enum Figure: CaseIterable {
         return stroke
     }()
 
-    /// The button in the picture of the question, in the small window.
+    /// The button in the picture of the question, in the small page.
     static let button = Point(242, 150)
     private static let allowPath: Stroke = {
         let points = (0...90).map { k in

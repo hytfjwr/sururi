@@ -25,7 +25,7 @@ struct Frame {
     var bloom: Float = 0
     /// How much the lines of the ground show.
     var lines: Float = 0
-    /// How much of the light at the edge of the screen is there.
+    /// How much of the light is there, while one fades into the next.
     var weight: Float = 1
     var ramp: Eight = .zero
     var silk: Six = .zero
@@ -110,6 +110,8 @@ struct Drawing {
     var strands: [(strand: Strand, track: PaintedTrack)] = []
     var plucks: [Pluck] = []
     var caps: [Cap] = []
+    /// How many of the last strands have a plain stroke of their own. Those of the opening share one.
+    var strokes = 1
 }
 
 /// A track in the memory of the graphics processor.
@@ -127,7 +129,7 @@ final class PaintedTrack {
     }
 }
 
-/// Draws the pictures. There is one for all views of the welcome window, as long as it is open.
+/// Draws the pictures. There is one for all of the welcome, as long as it is open.
 final class Painter: @unchecked Sendable {
     let device: any MTLDevice
     let queue: any MTLCommandQueue
@@ -141,7 +143,7 @@ final class Painter: @unchecked Sendable {
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let library = try? device.makeLibrary(source: Shader.source, options: nil) else { return nil }
-        func pipeline(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat = Painter.format, blends: Bool = true) -> (any MTLRenderPipelineState)? {
+        func pipeline(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat = Painter.format, blends: Bool = true, adds: Bool = false) -> (any MTLRenderPipelineState)? {
             let state = MTLRenderPipelineDescriptor()
             state.vertexFunction = library.makeFunction(name: vertex)
             state.fragmentFunction = library.makeFunction(name: fragment)
@@ -149,12 +151,12 @@ final class Painter: @unchecked Sendable {
             color.pixelFormat = format
             color.isBlendingEnabled = blends
             color.sourceRGBBlendFactor = .one
-            color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            color.destinationRGBBlendFactor = adds ? .one : .oneMinusSourceAlpha
             color.sourceAlphaBlendFactor = .one
-            color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            color.destinationAlphaBlendFactor = adds ? .one : .oneMinusSourceAlpha
             return try? device.makeRenderPipelineState(descriptor: state)
         }
-        guard let ground = pipeline("wholeVertex", "groundFragment", blends: false),
+        guard let ground = pipeline("wholeVertex", "groundFragment", adds: true),
               let thread = pipeline("threadVertex", "threadFragment"),
               let softThread = pipeline("threadVertex", "threadFragment", Self.soft),
               let stroke = pipeline("strokeVertex", "strokeFragment"),
@@ -220,16 +222,18 @@ final class Painter: @unchecked Sendable {
 
     // MARK: Drawing
 
-    /// The light, as large as the screen or a part of it. Its grain is as coarse as points, so it needs only
+    /// The light, as large as the screen. If there are two, their weights add up to one. Its grain is as coarse as points, so it needs only
     /// one pixel for each.
-    func draw(light frame: Frame, size: Point, into target: any MTLTexture, _ commands: any MTLCommandBuffer) {
-        var frame = frame
-        frame.size = size
-        frame.scale = 1
+    func draw(lights: [Frame], size: Point, into target: any MTLTexture, _ commands: any MTLCommandBuffer) {
         pass(commands, target) { encoder in
             encoder.setRenderPipelineState(ground)
-            encoder.setFragmentBytes(&frame, length: MemoryLayout<Frame>.stride, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            for frame in lights {
+                var frame = frame
+                frame.size = size
+                frame.scale = 1
+                encoder.setFragmentBytes(&frame, length: MemoryLayout<Frame>.stride, index: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
         }
     }
 
@@ -320,17 +324,17 @@ final class Painter: @unchecked Sendable {
     }
 
     private func drawStrokes(_ picture: Drawing, _ encoder: any MTLRenderCommandEncoder) {
-        // The strands of the opening lie in one brush, so one of them is enough.
-        guard var (strand, track) = picture.strands.last, strand.flat > 0.001, strand.head > strand.tail else { return }
-        var count = track.count
-        strand.samples = min(1600, (strand.head - strand.tail) / 0.8 + 40)
-        encoder.setRenderPipelineState(stroke)
-        encoder.setVertexBytes(&strand, length: MemoryLayout<Strand>.stride, index: 1)
-        encoder.setVertexBuffer(track.buffer, offset: 0, index: 2)
-        encoder.setVertexBytes(&count, length: 4, index: 3)
-        setPlucks(picture, encoder, at: 4)
-        encoder.setFragmentBytes(&strand, length: MemoryLayout<Strand>.stride, index: 1)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Int(strand.samples) * 2)
+        for (strand, track) in picture.strands.suffix(picture.strokes) where strand.flat > 0.001 && strand.head > strand.tail {
+            var strand = strand, count = track.count
+            strand.samples = min(1600, (strand.head - strand.tail) / 0.8 + 40)
+            encoder.setRenderPipelineState(stroke)
+            encoder.setVertexBytes(&strand, length: MemoryLayout<Strand>.stride, index: 1)
+            encoder.setVertexBuffer(track.buffer, offset: 0, index: 2)
+            encoder.setVertexBytes(&count, length: 4, index: 3)
+            setPlucks(picture, encoder, at: 4)
+            encoder.setFragmentBytes(&strand, length: MemoryLayout<Strand>.stride, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Int(strand.samples) * 2)
+        }
     }
 
     /// The threads again, small and blurred.

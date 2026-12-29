@@ -18,7 +18,7 @@ final class Loom {
     /// How long the thread takes from one figure to the next.
     static let runTime = 3.3
 
-    private enum Act { case opening, run(from: Figure, to: Figure, backwards: Bool), rest }
+    private enum Act { case opening, run(from: Figure, to: Figure, backwards: Bool), shrink, rest }
 
     var look: WelcomeLook
     /// False if the person wants less movement: then everything is where it ends up.
@@ -79,7 +79,7 @@ final class Loom {
     var isOpening: Bool { if case .opening = act { true } else { false } }
     var isResting: Bool { if case .rest = act { next.isEmpty } else { false } }
     /// Nothing changes any more until something happens.
-    var isStill: Bool { isResting && flow <= 0 && plucks.isEmpty && fade >= 1 }
+    var isStill: Bool { isResting && (flow <= 0 || !moves) && plucks.isEmpty && fade >= 1 }
     /// Whether the only movement is a slow one.
     var isCalm: Bool { isResting && plucks.isEmpty && fade >= 1 }
 
@@ -97,8 +97,10 @@ final class Loom {
             self.figure = figure
             return settle(on: figure)
         }
+        // Into the menu bar goes the mark itself, so it is drawn once more.
+        if figure == .menu, (next.last ?? self.figure) != .mark { next.append(.mark) }
         next.append(figure)
-        if isResting || next.count == 1, case .rest = act { start() } else { haste = max(haste, 5) }
+        if case .rest = act { start() } else { haste = max(haste, 5) }
     }
 
     func pluck(at place: Point, force: Float = 1) {
@@ -130,12 +132,18 @@ final class Loom {
                 haste = 1
                 if !next.isEmpty { start() }
             }
+        case .shrink:
+            if time >= Self.shrinkTime {
+                (figure, isAtStart, act, haste) = (.menu, false, .rest, 1)
+                tracks.removeFirst()
+                if !next.isEmpty { start() }
+            }
         case .rest: break
         }
     }
 
     /// From 1 down to 0 while nothing happens.
-    private var flow: Double { 1 - Ease.both((quiet - 14) / 6) }
+    var flow: Double { 1 - Ease.both((quiet - 14) / 6) }
 
     private func rest() {
         time = Opening.end
@@ -147,13 +155,17 @@ final class Loom {
     private func start() {
         let to = next.removeFirst()
         guard to != figure else { return next.isEmpty ? () : start() }
+        if figure == .mark, to == .menu, let mark = PaintedTrack(Self.track(from: 2), painter), let menu = PaintedTrack(Self.menu, painter) {
+            (tracks, act, time, haste) = ([mark, menu], .shrink, 0, next.isEmpty ? 1 : 5)
+            return
+        }
         let backwards = isBefore(to, figure)
         let (from, end) = backwards ? (to, figure) : (figure, to)
         guard let track = PaintedTrack(Track(from: from.stroke, to: end.stroke), painter) else { return settle(on: to) }
         tracks = [track]
         act = .run(from: figure, to: to, backwards: backwards)
         time = 0
-        haste = next.isEmpty ? 1 : 5
+        haste = next.isEmpty ? 1 : next == [.menu] ? 1.35 : 5
     }
 
     private func isBefore(_ a: Figure, _ b: Figure) -> Bool {
@@ -177,6 +189,7 @@ final class Loom {
         switch act {
         case .opening: draw(opening: time, &picture)
         case .run(let from, let to, let backwards): draw(from, to, backwards, &picture)
+        case .shrink: draw(shrink: time, &picture)
         case .rest:
             ground(figure, figure, 1, &picture)
             var strand = Strand()
@@ -205,7 +218,6 @@ final class Loom {
         case .short: (Frame.Color(600, 214, 170, 120), 0.35)
         case .menu: (Frame.Color(540, 230, 150, 130), 0.35)
         case .under, .allow: (Frame.Color(242, 150, 100, 60), 0)
-        case .away: (Frame.Color(600, 420, 170, 100), 0)
         default: (Frame.Color(626, 208, 170, 130), 0.55)
         }
     }
@@ -229,6 +241,38 @@ final class Loom {
         strand.flat = Float(1 - Ease.both((t - 0.1) / 0.7) * (1 - Ease.both((t - 2.4) / 0.9)))
         picture.frame.bloom = (1 - strand.flat) * 0.8
         picture.strands = [(strand, track)]
+    }
+
+    private static let shrinkTime = 3.0
+    private static let menu = Track(from: Figure.under.stroke, to: Figure.menu.stroke)
+
+    /// The mark goes up to the menu bar and becomes as small as it is there. It draws the thread behind it,
+    /// which closes the ring around it.
+    private func draw(shrink t: Double, _ picture: inout Drawing) {
+        ground(.mark, .menu, Float(Ease.both(t / Self.shrinkTime)), &picture)
+        guard tracks.count == 2 else { return }
+        let (mark, menu) = (tracks[0], tracks[1]), start = menu.track.enters, way = Figure.menuWay
+        var thread = Strand()
+        thread.total = menu.track.length
+        thread.tail = start
+        let far = way * Float(Ease.both((t - 0.45) / 1.75))
+        thread.head = start + far + (menu.track.length - start - way) * Float(Ease.both((t - 1.95) / 1.05))
+        (thread.settled, thread.flat, thread.alpha) = (1, 1, Float(Ease.both((t - 0.6) / 0.5)))
+
+        var small = Strand()
+        small.total = mark.track.length
+        (small.head, small.tail) = (mark.track.length, mark.track.enters)
+        (small.settled, small.flat) = (1, 1)
+        small.pivot = Self.markCentre
+        small.zoom = pow(Figure.iconSide / Figure.markSide, Float(Ease.both(t / 2.3)))
+        let spots = menu.track.spots
+        func at(_ far: Float) -> Point { spots[min(spots.count - 1, Int((start + far) / menu.track.length * Float(spots.count - 1)))].at }
+        let lead = (Self.markCentre - at(0)) * Float(1 - Ease.both(t / 1.35)), last = (Figure.icon - at(way)) * Float(Ease.both((t - 1.5) / 0.8))
+        small.shift = at(far) + lead + last - Self.markCentre
+        // The one in the picture of the menu bar takes its place.
+        small.alpha = Float(1 - Ease.both((t - 2.4) / 0.5))
+        picture.strands = [(thread, menu), (small, mark)]
+        picture.strokes = 2
     }
 
     private func draw(opening t: Double, _ picture: inout Drawing) {
@@ -256,8 +300,8 @@ final class Loom {
             let behind = first.length - track.track.length
             var strand = Strand()
             strand.total = track.track.length
-            strand.threads = 14
-            strand.thick = 0.5
+            strand.threads = 30
+            strand.thick = 0.42
             strand.sway = 22
             strand.span = Point(0, 25)
             strand.from = -1 + Float(i) / 3
@@ -265,9 +309,10 @@ final class Loom {
             strand.shift = Self.middle * still
             strand.pivot = Self.markCentre
             strand.zoom = 1 + (Self.small - 1) * still
-            strand.head = max(60 * Float(Ease.out(since / 1.0)), (front - behind) * Float(Ease.both(since / 0.9)))
-            strand.tail = max(0, end - behind)
-            strand.ragged = Point(min(150, strand.head * 0.7), min(130, strand.tail))
+            strand.head = max(170 * Float(Ease.both((since + 0.12) / 1.3)), (front - behind) * Float(Ease.both(since / 0.9)))
+            // It lets go of its key soon, or it would look like a leg.
+            strand.tail = max(110 * Float(Ease.both((since - 0.45) / 1.3)), end - behind)
+            strand.ragged = Point(min(150, strand.head * 0.6), min(130, strand.tail * 1.2))
             strand.settled = Float(Ease.both((t - Opening.weave - 1.9) / 1.2))
             strand.flat = Float(flat)
             picture.strands.append((strand, track))

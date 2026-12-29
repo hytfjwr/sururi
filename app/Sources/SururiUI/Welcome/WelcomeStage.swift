@@ -69,7 +69,7 @@ final class WelcomeStage: NSView {
 
     func skipOpening() { loom?.skipOpening() }
 
-    /// Everything that has to move moves. Returns false if nothing has changed.
+    /// Everything that has to move moves. Returns false if only the threads drift.
     @discardableResult func advance(by seconds: Double) -> Bool {
         loom?.advance(by: seconds)
         if isWaitingForWords, loom.map({ !$0.isOpening || $0.time >= Loom.Opening.words }) ?? true {
@@ -79,7 +79,7 @@ final class WelcomeStage: NSView {
         }
         sheets.filter(\.isGone).forEach { $0.removeFromSuperview() }
         sheets.removeAll(where: \.isGone)
-        let isBusy = !(loom?.isStill ?? true) || sheets.contains { !$0.isSettled } || way?.isSettled == false
+        let isBusy = !(loom?.isCalm ?? true) || sheets.contains { !$0.isSettled } || way?.isSettled == false
         sheets.forEach { $0.advance(by: seconds) }
         way?.advance(by: seconds)
         return isBusy

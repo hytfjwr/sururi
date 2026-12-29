@@ -1,6 +1,6 @@
 import AppKit
 
-/// The letters of the welcome window. The large ones are heavy and close together.
+/// The letters of the welcome. The large ones are heavy and close together.
 enum WelcomeType {
     static func font(_ size: CGFloat, _ weight: Int) -> NSFont {
         NSFont(name: "HiraginoSans-W\(weight)", size: size) ?? .systemFont(ofSize: size, weight: weight > 5 ? .bold : .medium)
@@ -16,11 +16,14 @@ enum WelcomeType {
     }
 
     @MainActor static func label(
-        _ string: String, _ size: CGFloat, _ weight: Int, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0
+        _ string: String, _ size: CGFloat, _ weight: Int, _ color: NSColor, line: CGFloat? = nil, kern: CGFloat = 0,
+        isHeading: Bool = false
     ) -> NSTextField {
         let label = NSTextField(labelWithAttributedString: text(string, font(size, weight), color, line: line, kern: kern))
         label.maximumNumberOfLines = 0
         label.sizeToFit()
+        // AppKit has no name for it, but VoiceOver goes from one to the next.
+        if isHeading { label.setAccessibilityRole(NSAccessibility.Role(rawValue: "AXHeading")) }
         return label
     }
 }
@@ -143,6 +146,8 @@ final class WelcomeButton: NSButton {
             shape.fill()
             color = look.onPlate
         } else {
+            look.touch.setFill()
+            bounds.fill()
             if isOver || isHighlighted {
                 look.label.withAlphaComponent(isHighlighted ? 0.16 : 0.09).setFill()
                 shape.fill()
@@ -160,6 +165,22 @@ final class WelcomeButton: NSButton {
     }
     override func mouseEntered(with event: NSEvent) { isOver = true }
     override func mouseExited(with event: NSEvent) { isOver = false }
+}
+
+/// Takes the clicks between the letters of what stands on it.
+final class TouchView: NSView {
+    private let look: WelcomeLook
+
+    init(_ look: WelcomeLook, size: NSSize) {
+        self.look = look
+        super.init(frame: NSRect(origin: .zero, size: size))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override func draw(_ dirtyRect: NSRect) {
+        look.touch.setFill()
+        bounds.fill()
+    }
 }
 
 /// The name of a key, in the shape of one. It lights up once the person has pressed it.

@@ -1,5 +1,4 @@
-// Draws the welcome window without showing it: pictures of its pages, and a film of the whole on a made-up
-// desk. `Demo <folder> film|pages|scene dark|light …`
+// Draws the welcome without showing it: pictures of its pages, and a film of the whole on a made-up desk.
 import AppKit
 import AVFoundation
 import Metal
@@ -35,8 +34,14 @@ final class Still {
     }
 
     func draw(_ drawing: Drawing) throws -> CGImage {
+        try draw { commands in if let paper { painter.draw(drawing, on: paper, into: target, commands) } }
+    }
+
+    func draw(_ lights: [Frame]) throws -> CGImage { try draw { painter.draw(lights: lights, size: size, into: target, $0) } }
+
+    private func draw(_ body: (any MTLCommandBuffer) -> Void) throws -> CGImage {
         guard let commands = painter.queue.makeCommandBuffer() else { throw Movie.Failure(what: "no commands") }
-        if let paper { painter.draw(drawing, on: paper, into: target, commands) } else { painter.draw(light: drawing.frame, size: size, into: target, commands) }
+        body(commands)
         commands.commit()
         commands.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -55,7 +60,7 @@ final class Still {
 final class MadeUpHost: WelcomeHost {
     var source = InputSourceState.absent { didSet { onSourceChange?() } }
     var onSourceChange: (() -> Void)?
-    func addSource() {}
+    func addSource() -> Bool { true }
     func openSystemSettings() {}
     func selectSource() { source = .selected }
     func openSettings(_ part: WelcomeSettingsPart) {}
@@ -93,46 +98,18 @@ private func makeMethod(_ choices: DrawnChoices) throws -> InputMethod {
     let build = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../build").standardizedFileURL
     let place = FileManager.default.temporaryDirectory.appending(path: "sururi-welcome-\(getpid())", directoryHint: .isDirectory)
     guard let defaults = UserDefaults(suiteName: "sururi-welcome-\(getpid())") else { throw Movie.Failure(what: "no settings") }
-    let store = HistoryStore(directory: place, keys: OneKey(), seed: [], now: { 1_800_000_000 })
+    let store = HistoryStore(directory: place.appending(path: "history"), keys: OneKey(), seed: [], now: { 1_800_000_000 })
     store.start()
+    // Never started, so there is no file of it.
+    let words = WordStore(file: place.appending(path: "words"), sealer: NoSealer())
     return InputMethod(
-        try DictionaryFile(build.appending(path: "sururi.dic")), store, Preferences(defaults), choices: choices, isSecure: { false }, front: { nil })
+        try DictionaryFile(build.appending(path: "sururi.dic")), store, words, Preferences(defaults), choices: choices, isSecure: { false }, front: { nil })
 }
 
-/// The pages without a screen.
-@MainActor
-private final class Rehearsal {
-    let host = MadeUpHost()
-    let choices = DrawnChoices()
-    let flow: WelcomeFlow
-    let stage: WelcomeStage
-    /// The text field wants one.
-    private let window: NSWindow
-
-    init(_ painter: Painter, _ look: WelcomeLook, moves: Bool) throws {
-        flow = WelcomeFlow(host)
-        stage = WelcomeStage(flow, look, try makeMethod(choices), version: "0.3.0", moves: moves, painter: painter)
-        window = NSWindow(contentRect: stage.frame, styleMask: .borderless, backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: look.isDark ? .darkAqua : .aqua)
-        window.backgroundColor = .clear
-        window.contentView = stage
-        choices.window.appearance = window.appearance
-        flow.onTurn = { [stage] _ in stage.turn() }
-    }
-
-    func press(_ text: String, _ code: UInt16) throws {
-        guard let sheet = stage.sheet as? TypeSheet, let event = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: text,
-            charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) else { throw Movie.Failure(what: "no field") }
-        stage.typed(event)
-        sheet.field.keyDown(with: event)
-        // AppKit draws the line under it on a screen only.
-        guard let storage = sheet.field.textStorage else { return }
-        storage.removeAttribute(.underlineStyle, range: NSRange(location: 0, length: storage.length))
-        let marked = sheet.field.markedRange()
-        if marked.location != NSNotFound { storage.addAttribute(.underlineStyle, value: 1, range: marked) }
-    }
+/// Hides nothing, since nothing is kept.
+private struct NoSealer: Sealer {
+    func seal(_ plain: Data) -> Data { plain }
+    func open(_ sealed: Data) -> Data { sealed }
 }
 
 @MainActor
@@ -154,66 +131,53 @@ func canvas(_ width: Int, _ height: Int) throws -> CGContext {
     return context
 }
 
-/// What happens on the made-up screen, from the empty desktop to the end.
+/// The course of the welcome on a made-up screen.
 @MainActor
 private final class Desk {
     private let painter: Painter
     private let look: WelcomeLook
     private let desk: MadeUpDesk
-    private let show: Rehearsal
-    private let glow: Glow
-    let place: WelcomePlace
+    private let host = MadeUpHost()
+    private let choices = DrawnChoices()
+    let course: WelcomeCourse
+    /// The text field wants one. It is never shown.
+    private let window: NSWindow
+    let place = WelcomePlace(screen: MadeUpDesk.size, lift: MadeUpDesk.dock)
     private let light, figure, smallFigure: Still
-    private static let margin = Point(60, 40)
-    private var small: WelcomeAside?
-    private var time = 0.0
-    /// How far the page has gone, and that in the corner.
-    private var away = 0.0, near = 0.0
-    private var isAway = false, isClosing = false
-    /// The words wait until the light is where they stand.
-    private var wait = 0.0, ended = 0.0
+    private var time: Double { course.time }
     private var pointer = CGPoint(x: 1500, y: 700), goal = CGPoint(x: 1500, y: 700), from = CGPoint(x: 1500, y: 700), moved = -10.0
-    private var pressedAt = -10.0, allowed: Double?, pressed = 0.0
+    private var pressedAt = -10.0, allowed: Double?, asked = 0.0
     private static let question = CGPoint(x: 640, y: 372)
 
-    init(_ painter: Painter, _ look: WelcomeLook, _ manner: WelcomeManner, moves: Bool = true) throws {
+    init(_ painter: Painter, _ look: WelcomeLook, moves: Bool = true) throws {
         (self.painter, self.look) = (painter, look)
-        place = WelcomePlace(screen: MadeUpDesk.size, lift: MadeUpDesk.dock)
         desk = try MadeUpDesk(isDark: look.isDark)
-        show = try Rehearsal(painter, look, moves: moves)
-        glow = Glow(look, manner, place, moves: moves)
+        course = WelcomeCourse(host, try makeMethod(choices), version: "0.3.0", look, place, moves: moves, painter: painter)
         light = try Still(light: painter, MadeUpDesk.size)
-        figure = try Still(figure: painter, Point(940, 560 + Float(MadeUpDesk.dock)), margin: Self.margin, letters: Loom.word)
+        figure = try Still(figure: painter, WelcomeSky.figureSize(place), margin: WelcomeSky.margin, letters: Loom.word)
         smallFigure = try Still(figure: painter, Point(340, 256), margin: .zero)
-        let flow = show.flow
-        flow.onTurn = { [weak self] page in
-            self?.show.stage.turn()
-            // On the way back from the corner it is further.
-            self?.glow.go(to: .page(page), over: (self?.wait ?? 0) > 0 ? 2.0 : 2.4)
-        }
-        flow.onWait = { [weak self] in self?.step($0) }
-        flow.onEnd = { [weak self] in self?.end() }
+        window = NSWindow(contentRect: course.stage.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: look.isDark ? .darkAqua : .aqua)
+        window.backgroundColor = .clear
+        window.contentView = course.stage
+        choices.window.appearance = window.appearance
     }
 
-    private func step(_ isAway: Bool) {
-        self.isAway = isAway
-        if isAway {
-            pressed = time
-            small = WelcomeAside(.question, look, moves: true, painter: painter, onBack: {}, onOpen: {}, onClose: {})
-            glow.go(to: .corner, over: 2.4)
-            wait = 1.1
-        } else {
-            wait = 1.0
-            glow.go(to: .page(show.flow.page), over: 2.2)
-        }
+    private func press(_ text: String, _ code: UInt16) throws {
+        guard let sheet = course.stage.sheet as? TypeSheet, let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: text,
+            charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) else { throw Movie.Failure(what: "no field") }
+        course.stage.typed(event)
+        sheet.field.keyDown(with: event)
+        // AppKit draws the line under it on a screen only.
+        guard let storage = sheet.field.textStorage else { return }
+        storage.removeAttribute(.underlineStyle, range: NSRange(location: 0, length: storage.length))
+        let marked = sheet.field.markedRange()
+        if marked.location != NSNotFound { storage.addAttribute(.underlineStyle, value: 1, range: marked) }
     }
 
-    private func end() {
-        isClosing = true
-        isAway = true
-        ended = time
-        glow.go(to: .gone, over: 3.0)
-    }
+    func pass(_ seconds: Double) { course.advance(by: seconds) }
 
     // MARK: The film
 
@@ -223,44 +187,43 @@ private final class Desk {
         moved = time
     }
 
-    func pass(_ seconds: Double) {
-        time += seconds
-        glow.advance(by: seconds)
-        // The words go quickly and come slowly.
-        wait = max(0, wait - seconds)
-        if isAway || wait == 0 { away = min(max(away + (isAway ? seconds / 0.7 : -seconds / 1.0), 0), 1) }
-        if !isAway || wait == 0 { near = min(max(near + (small != nil && isAway ? seconds / 0.8 : -seconds / 0.5), 0), 1) }
-        if near == 0, !isAway { small = nil }
-        if time >= Glow.start, isAway || wait == 0 { show.stage.advance(by: seconds) }
-        if wait == 0 || !isAway { small?.advance(by: seconds) }
-    }
-
-    /// The film: over the question of macOS to the third page, and then out.
+    /// The whole way: over the question of macOS, through all pages, and out.
     func play(only moments: [Double]? = nil, _ each: (CGImage) throws -> Void) async throws {
         var wanted = moments ?? []
-        let button = CGPoint(x: place.left + 160, y: place.top + 446), show = show
+        let button = CGPoint(x: place.left + 118, y: place.top + 438), flow = course.flow
         var beats: [(at: Double, what: () throws -> Void)] = []
-        var now = Glow.start + Loom.Opening.end + 0.6
+        var now = Glow.start + Loom.Opening.end + 0.4
         func at(_ wait: Double, _ what: @escaping () throws -> Void) {
             now += wait
             beats.append((now, what))
         }
         func click(after wait: Double, _ what: @escaping () -> Void) {
-            at(wait) { self.point(button.x, button.y) }
+            at(wait) { self.point(button.x + 14, button.y + 6) }
             at(1.0) { self.pressedAt = self.time; what() }
         }
-        click(after: 0) { show.flow.goOn() }
-        click(after: 3.0) { show.flow.add() }
-        at(2.8) { self.point(Self.question.x + 110, Self.question.y + 48) }
-        at(1.5) { self.pressedAt = self.time }
-        at(0.35) { self.allowed = self.time; show.host.source = .added }
-        at(3.8) { self.point(self.place.left + 160, self.place.top + 490) }
-        at(1.0) { self.pressedAt = self.time; show.flow.close() }
+        click(after: 0) { flow.goOn() }
+        click(after: 2.6) { self.asked = self.time; flow.add() }
+        at(2.6) { self.point(Self.question.x + 110, Self.question.y + 48) }
+        at(1.3) { self.pressedAt = self.time }
+        at(0.35) { self.allowed = self.time; self.host.source = .added }
+        click(after: 3.6) { flow.select() }
+        at(0.4) { self.point(button.x + 40, button.y + 60) }
+        at(2.0) {}
+        for letter in TypeSheet.keys { at(0.085) { try self.press(String(letter), 0) } }
+        at(0.5) { try self.press(" ", 49) }
+        at(0.7) { try self.press("\r", 36) }
+        at(0.4) {}
+        for letter in "arigatou" { at(0.10) { try self.press(String(letter), 0) } }
+        at(0.8) { try self.press("\t", 48) }
+        at(0.7) { try self.press("\r", 36) }
+        click(after: 0.2) { flow.goOn() }
+        click(after: 4.6) { flow.goOn() }
+        click(after: 6.6) { flow.goOn() }
         at(3.4) {}
         print("the film takes \(now) seconds")
         if moments == nil {
             // One telling picture first, for players that show it before they play.
-            let last = try Desk(painter, look, glow.manner, moves: false)
+            let last = try Desk(painter, look, moves: false)
             for _ in 0..<3 { last.pass(2) }
             try each(last.draw())
         }
@@ -285,20 +248,20 @@ private final class Desk {
     // MARK: One page
 
     func turn(to page: WelcomePage) async throws {
-        while show.flow.page != page { show.flow.goOn() }
+        while course.flow.page != page { course.flow.goOn() }
         for _ in 0..<3 { pass(2) }
         guard page == .type else { return }
-        for letter in TypeSheet.keys { try show.press(String(letter), 0) }
-        try show.press(" ", 49)
-        try show.press("\r", 36)
-        for letter in "arigatou" { try show.press(String(letter), 0) }
+        for letter in TypeSheet.keys { try press(String(letter), 0) }
+        try press(" ", 49)
+        try press("\r", 36)
+        for letter in "arigatou" { try press(String(letter), 0) }
         await settle()
         pass(1)
     }
 
-    func turnToCorner() {
-        while show.flow.page != .add { show.flow.goOn() }
-        show.flow.add()
+    func turnToCorner(isPaused: Bool = false) {
+        while course.flow.page != .add { course.flow.goOn() }
+        if isPaused { course.pause() } else { course.flow.add() }
         for _ in 0..<80 { pass(0.1) }
     }
 
@@ -310,84 +273,35 @@ private final class Desk {
         let all = CGRect(origin: .zero, size: size)
         c.scaleBy(x: scale, y: scale)
         c.draw(desk.back, in: all)
-        if small != nil { drawQuestion(c, alpha: Ease.both((time - pressed - 0.6) / 0.4) * (allowed.map { 1 - Ease.both((time - $0) / 0.4) } ?? 1)) }
-        func put(_ image: CGImage, _ x: CGFloat, _ y: CGFloat, _ wide: CGFloat, _ high: CGFloat, _ alpha: Double) {
-            guard alpha > 0.002 else { return }
+        if course.flow.isWaiting || allowed != nil {
+            drawQuestion(c, alpha: Ease.both((time - asked - 0.6) / 0.4) * (allowed.map { 1 - Ease.both((time - $0) / 0.4) } ?? 1))
+        }
+        func put(_ image: @autoclosure () throws -> CGImage, _ rect: CGRect, _ standing: WelcomeCourse.Standing) rethrows {
+            guard standing.alpha > 0.002 else { return }
             c.saveGState()
-            c.setAlpha(alpha)
-            c.draw(image, in: CGRect(x: x, y: size.height - y - high, width: wide, height: high))
+            c.setAlpha(standing.alpha)
+            c.draw(try image(), in: CGRect(x: rect.minX, y: size.height - rect.maxY - standing.below, width: rect.width, height: rect.height))
             c.restoreGState()
         }
-        if glow.manner == .wrapping {
-            c.draw(desk.dock, in: all)
-            put(desk.soft, 0, 0, size.width, size.height, glow.softness)
-        }
-        let threads = show.stage.loom?.picture()
+        c.draw(desk.dock, in: all)
+        put(desk.soft, all, .init(alpha: course.glow.softness))
+        let threads = course.stage.loom?.picture()
         c.interpolationQuality = .none
-        c.draw(try light.draw(Drawing(frame: glow.frame(with: threads?.frame))), in: all)
+        c.draw(try light.draw(course.glow.frames(with: threads?.frame)), in: all)
         c.interpolationQuality = .default
-        // The light is behind the Dock.
-        if glow.manner == .melting { c.draw(desk.dock, in: all) }
         c.draw(desk.bar, in: all)
-        let clear = 1 - Ease.both(away), below = CGFloat(Ease.both(away)) * 16
-        if let threads, time >= Glow.start, clear > 0.002 || isClosing {
-            // At the end all of it goes down with the light.
-            let sink = isClosing ? CGFloat(Ease.both((time - ended) / 2.6)) * 420 : 0
-            let alpha = isClosing ? 1 - Ease.both((time - ended - 0.35) / 1.35) : clear
-            put(try figure.draw(threads), place.left - CGFloat(Self.margin.x), place.top - CGFloat(Self.margin.y) + sink, 940, 560 + MadeUpDesk.dock, alpha)
-            put(try picture(of: show.stage), place.left, place.top + (isClosing ? sink : below), WelcomeStage.size.width, WelcomeStage.size.height, clear)
-            let list = show.choices.window
-            if !list.isHidden { put(try picture(of: list), place.left + list.frame.minX, place.top + list.frame.minY, list.frame.width, list.frame.height, clear) }
-        }
-        if let small, let loom = small.loom {
-            let clear = Ease.both(near), x = place.corner.x, y = place.corner.y + CGFloat(1 - clear) * 12
-            put(try smallFigure.draw(loom.picture()), x, y, 340, 256, clear)
-            put(try picture(of: small), x, y, 340, 256, clear)
+        if let threads { try put(figure.draw(threads), WelcomeSky.figureRect(place), course.figure) }
+        try put(picture(of: course.stage), CGRect(origin: CGPoint(x: place.left, y: place.top), size: WelcomeStage.size), course.page)
+        let list = choices.window
+        if !list.isHidden { try put(picture(of: list), list.frame.offsetBy(dx: place.left, dy: place.top), course.page) }
+        if let small = course.small, let loom = small.loom {
+            let rect = CGRect(origin: place.corner, size: WelcomeAside.size)
+            try put(smallFigure.draw(loom.picture()), rect, course.corner)
+            try put(picture(of: small), rect, course.corner)
         }
         drawPointer(c)
         guard let image = c.makeImage() else { throw Movie.Failure(what: "no picture") }
         return image
-    }
-
-    /// How well each text can be read where the ground under it is worst. A place is as large as a stroke of
-    /// the letters.
-    func contrasts() throws -> [(String, Double)] {
-        let image = try light.draw(Drawing(frame: glow.frame(with: show.stage.loom?.picture().frame)))
-        guard let data = image.dataProvider?.data as Data? else { return [] }
-        let row = image.bytesPerRow
-        var texts: [(String, CGRect, NSColor)] = []
-        func look(_ view: NSView, _ root: NSView, _ origin: CGPoint) {
-            if view.isHidden || view.alphaValue < 0.5 { return }
-            let rect = view.convert(view.bounds, to: root).offsetBy(dx: origin.x, dy: origin.y)
-            if let label = view as? NSTextField, let color = label.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor,
-               color.alphaComponent > 0.5 { texts.append((label.stringValue, rect, color)) }
-            if let button = view as? WelcomeButton, button.keyEquivalent.isEmpty { texts.append((button.title, rect.insetBy(dx: 8, dy: 6), self.look.second)) }
-            view.subviews.forEach { look($0, root, origin) }
-        }
-        if let small { look(small, small, place.corner) } else { look(show.stage, show.stage, CGPoint(x: place.left, y: place.top)) }
-        func luminance(_ c: SIMD3<Double>) -> Double {
-            func part(_ x: Double) -> Double { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
-            return 0.2126 * part(c.x) + 0.7152 * part(c.y) + 0.0722 * part(c.z)
-        }
-        return texts.map { text, rect, color in
-            let ink = SIMD3(Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent)), alpha = Double(color.alphaComponent)
-            var worst = 100.0
-            for y in stride(from: Int(rect.minY), to: Int(rect.maxY) - 2, by: 2) {
-                for x in stride(from: Int(rect.minX), to: Int(rect.maxX) - 2, by: 2) {
-                    var sum = SIMD4<Double>.zero
-                    for k in 0..<9 {
-                        let i = (y + k / 3) * row + (x + k % 3) * 4
-                        sum += SIMD4(Double(data[i + 2]), Double(data[i + 1]), Double(data[i]), Double(data[i + 3])) / (255 * 9)
-                    }
-                    for back in [0.0, 1.0] {
-                        let ground = SIMD3(sum.x, sum.y, sum.z) + (1 - sum.w) * back, seen = ground + (ink - ground) * alpha
-                        let (a, b) = (luminance(ground), luminance(seen))
-                        worst = min(worst, (max(a, b) + 0.05) / (min(a, b) + 0.05))
-                    }
-                }
-            }
-            return (text.replacingOccurrences(of: "\n", with: ""), worst)
-        }
     }
 
     /// The question that macOS asks, as a plain picture of it.
@@ -496,41 +410,30 @@ private final class Film {
     }
 }
 
-/// `film`, `desk` with moments of the film, or `pages`, each with the appearance and the manner.
+/// `film`, `desk` with moments of the film, or `pages`, each with the appearance.
 @MainActor
 func welcome(_ words: [String], into folder: URL) async throws {
-    guard words.count > 2, let manner = WelcomeManner(rawValue: words[2]), let painter = Painter() else { throw Movie.Failure(what: "no painter") }
-    let look = words[1] == "dark" ? WelcomeLook.dark : .light, name = "\(words[2])-\(words[1])"
+    guard words.count > 1, let painter = Painter() else { throw Movie.Failure(what: "no painter") }
+    let look = words[1] == "dark" ? WelcomeLook.dark : .light, name = words[1]
     func save(_ image: CGImage, _ name: String) throws { try Movie.png(image).write(to: folder.appending(path: name + ".png")) }
     switch words[0] {
     case "pages":
         for page in WelcomePage.allCases {
-            let desk = try Desk(painter, look, manner, moves: false)
+            let desk = try Desk(painter, look, moves: false)
             try await desk.turn(to: page)
             try save(desk.draw(), "\(name)-\(page)")
         }
-        let desk = try Desk(painter, look, manner, moves: false)
-        desk.turnToCorner()
-        try save(desk.draw(), "\(name)-small")
-    case "contrast":
-        // Over white and over black, which is the worst that any desktop can be.
-        for page in WelcomePage.allCases.map({ $0 as WelcomePage? }) + [nil] {
-            let desk = try Desk(painter, look, manner, moves: true)
-            if let page { try await desk.turn(to: page) } else { desk.turnToCorner() }
-            var worst: [String: Double] = [:]
-            for _ in 0..<4 {
-                for (words, value) in try desk.contrasts() { worst[words] = min(worst[words] ?? 100, value) }
-                desk.pass(4)
-            }
-            let text = worst.sorted { $0.value < $1.value }.prefix(4).map { "\($0.key) \(String(format: "%.1f", $0.value))" }
-            print(name, page.map { "\($0)" } ?? "small", text.joined(separator: " | "))
+        for isPaused in [false, true] {
+            let desk = try Desk(painter, look, moves: false)
+            desk.turnToCorner(isPaused: isPaused)
+            try save(desk.draw(), "\(name)-\(isPaused ? "later" : "small")")
         }
     case "desk":
-        var names = words.dropFirst(3).map { $0 }
-        try await Desk(painter, look, manner).play(only: names.compactMap(Double.init)) { try save($0, "\(name)-at-\(names.removeFirst())") }
+        var names = words.dropFirst(2).map { $0 }
+        try await Desk(painter, look).play(only: names.compactMap(Double.init)) { try save($0, "\(name)-at-\(names.removeFirst())") }
     case "film":
         let film = try Film(folder.appending(path: "raw-\(name).mp4"), 2880, 1800, rate: 90_000_000)
-        try await Desk(painter, look, manner).play { try film.add($0) }
+        try await Desk(painter, look).play { try film.add($0) }
         await film.finish()
     default: throw Movie.Failure(what: "unknown \(words[0])")
     }
