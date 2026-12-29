@@ -1,0 +1,506 @@
+import AppKit
+import Metal
+import SururiCore
+import Testing
+@testable import SururiUI
+
+@MainActor
+final class FakeWelcomeHost: WelcomeHost {
+    var source: InputSourceState { didSet { onSourceChange?() } }
+    var onSourceChange: (() -> Void)?
+    /// Whether macOS knows Sururi, and whether it is there at once.
+    var isKnown = true, isQuick = false
+    var calls: [String] = []
+
+    init(_ source: InputSourceState = .absent) { self.source = source }
+
+    func addSource() -> Bool {
+        calls.append("add")
+        if isKnown, isQuick { source = .added }
+        return isKnown
+    }
+    func openSystemSettings() { calls.append("system") }
+    func selectSource() {
+        calls.append("select")
+        source = .selected
+    }
+    func openSettings(_ part: WelcomeSettingsPart) { calls.append("\(part)") }
+}
+
+/// A Mac on which nothing is ever shown. The time is told by the test.
+@MainActor
+private func surroundings(
+    isDark: Bool = false, moves: Bool = true, draws: Bool = false, apps: NotificationCenter = NotificationCenter(), present: @escaping (NSWindow) -> Void = { _ in }
+) -> WelcomeSurroundings {
+    WelcomeSurroundings(
+        screen: { _ in .init(frame: NSRect(x: 0, y: 0, width: 1680, height: 1050), visible: NSRect(x: 0, y: 80, width: 1680, height: 940), bar: 30, scale: 1) },
+        makePainter: { draws ? Painter() : nil }, isDark: { isDark }, moves: { moves }, isSpoken: { false }, present: present, isSeen: { _ in draws },
+        front: { 1 }, apps: apps, makeClock: { _, _, _ in nil })
+}
+
+/// A welcome that has begun, on the first page.
+@MainActor
+private final class Showing {
+    let desk = Desk()
+    let host: FakeWelcomeHost
+    let apps = NotificationCenter()
+    let window: WelcomeWindow
+    var ends = 0
+    var presented = 0
+
+    init(_ source: InputSourceState = .absent, moves: Bool = false, draws: Bool = false, first: Double = 6) async throws {
+        host = FakeWelcomeHost(source)
+        var count: () -> Void = {}
+        window = WelcomeWindow(host: host, method: desk.method, version: "1.2.3", surroundings(moves: moves, draws: draws, apps: apps) { _ in count() })
+        count = { [weak self] in self?.presented += 1 }
+        window.onClose = { [weak self] in self?.ends += 1 }
+        window.show()
+        try await wait { self.window.showing?.course != nil }
+        pass(first)
+    }
+
+    var showing: WelcomeShowing? { window.showing }
+    var course: WelcomeCourse? { window.showing?.course }
+    var page: WelcomePage? { course?.flow.page }
+
+    func pass(_ seconds: Double = 6) { for _ in 0..<Int(seconds * 10) { window.showing?.advance(by: 0.1) } }
+
+    func button(_ title: String) -> WelcomeButton? {
+        let view: NSView? = course?.spot == .corner ? course?.small : course?.stage
+        return view.flatMap { all(in: $0) }?.compactMap { $0 as? WelcomeButton }.last { $0.title == title && !$0.isHiddenOrHasHiddenAncestor }
+    }
+
+    func press(_ title: String) throws {
+        try #require(button(title), "no button \(title)").performClick(nil)
+        pass()
+    }
+}
+
+@MainActor private func all(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap { all(in: $0) } }
+
+@MainActor @Suite struct WelcomeFlowTests {
+    @Test func nothingIsAddedYet() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
+        var seen: [WelcomePage] = [], waits: [Bool] = [], ends = 0
+        flow.onTurn = { seen.append($0) }
+        flow.onWait = { waits.append($0) }
+        flow.onEnd = { ends += 1 }
+        #expect(flow.pages == WelcomePage.allCases)
+        flow.goOn()
+        flow.add()
+        #expect(flow.isWaiting && !flow.isByHand && host.calls == ["add"])
+        host.source = .added
+        #expect(!flow.isWaiting && flow.page == .select && flow.hasAdded)
+        flow.select()
+        #expect(flow.page == .type)
+        for _ in 0..<3 { flow.goOn() }
+        #expect(seen == [.add, .select, .type, .short, .settings] && waits == [true, false] && ends == 1)
+    }
+
+    @Test func whatIsDoneIsLeftOut() {
+        #expect(WelcomeFlow(FakeWelcomeHost(.added)).pages == [.title, .select, .type, .short, .settings])
+        let flow = WelcomeFlow(FakeWelcomeHost(.selected))
+        #expect(flow.pages == [.title, .type, .short, .settings])
+        flow.goOn()
+        #expect(flow.page == .type)
+        flow.goBack()
+        #expect(flow.page == .title && flow.previous == nil)
+    }
+
+    @Test func byHand() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
+        flow.goOn()
+        flow.add(byHand: true)
+        #expect(flow.isWaiting && flow.isByHand && host.calls == ["system"])
+        flow.goBack()
+        #expect(!flow.isWaiting && flow.page == .add)
+    }
+
+    @Test func macOSDoesNotKnowIt() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
+        host.isKnown = false
+        flow.goOn()
+        flow.add()
+        #expect(flow.isWaiting && flow.isByHand && host.calls == ["add", "system"])
+        // It may be there and selected in one step.
+        host.source = .selected
+        #expect(!flow.isWaiting && flow.page == .type)
+    }
+
+    @Test func addedAtOnce() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
+        host.isQuick = true
+        flow.goOn()
+        flow.add()
+        #expect(!flow.isWaiting && flow.page == .select && host.calls == ["add"])
+    }
+
+    @Test func nobodyIsAskedAfterTheEnd() {
+        let host = FakeWelcomeHost(), flow = WelcomeFlow(host)
+        flow.end()
+        #expect(host.onSourceChange == nil)
+    }
+}
+
+/// One after the other, since all of them hear of the same windows.
+@MainActor @Suite(.serialized) struct WelcomeWindowTests {
+    @Test(arguments: [false, true]) func theWholeWayByItsButtons(moves: Bool) async throws {
+        let it = try await Showing(moves: moves, draws: moves)
+        it.pass(9)
+        try it.press("はじめる")
+        #expect(it.page == .add)
+        try it.press("追加する")
+        #expect(it.course?.spot == .corner && it.showing?.small != nil && it.showing?.soft?.ignoresMouseEvents == true)
+        it.host.source = .added
+        it.pass()
+        #expect(it.page == .select && it.course?.spot == .page && it.showing?.small == nil && it.showing?.soft?.ignoresMouseEvents == false)
+        it.course?.flow.select()
+        it.pass()
+        #expect(it.page == .type)
+        try it.press("次へ")
+        try it.press("次へ")
+        #expect(it.page == .settings)
+        try it.press("使いはじめる")
+        #expect(!it.window.isVisible && it.ends == 1 && it.host.onSourceChange == nil)
+    }
+
+    @Test func backFromTheCorner() async throws {
+        let it = try await Showing()
+        it.course?.flow.goOn()
+        it.course?.flow.add()
+        it.pass()
+        try it.press("出てこないときは")
+        try it.press("システム設定を開く")
+        #expect(it.host.calls == ["add", "system"])
+        try it.press("もどる")
+        #expect(it.page == .add && it.course?.spot == .page && it.showing?.small == nil)
+    }
+
+    @Test func itClosesOnEveryPage() async throws {
+        for page in WelcomePage.allCases {
+            let it = try await Showing()
+            while it.page != page { it.course?.flow.goOn() }
+            it.pass()
+            it.showing?.page?.cancelOperation(nil)
+            #expect(it.window.isVisible)
+            it.pass()
+            #expect(!it.window.isVisible && it.ends == 1, "\(page)")
+        }
+        // In the corner too, and with the keys of a window.
+        let it = try await Showing()
+        it.course?.pause()
+        it.pass()
+        let event = try keyEvent("w", code: 13, .command)
+        #expect(it.showing?.small?.performKeyEquivalent(with: event) == true)
+        it.pass()
+        #expect(!it.window.isVisible && it.ends == 1)
+    }
+
+    /// It must not stand before an app that the person goes to.
+    @Test func anotherAppComesToTheFront() async throws {
+        let it = try await Showing()
+        it.showing?.appCame(1)
+        #expect(it.course?.spot == .page)
+        it.showing?.appCame(2)
+        it.pass()
+        #expect(it.course?.isPaused == true)
+        try it.press("つづける")
+        #expect(it.course?.spot == .page)
+        it.showing?.appCame(3)
+        it.pass()
+        it.window.show()
+        it.pass()
+        #expect(it.course?.spot == .page && it.ends == 0)
+        it.apps.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        #expect(it.course?.isPaused == true)
+    }
+
+    /// The settings come before it, and it comes back when they close.
+    @Test func anotherWindowOfSururi() async throws {
+        let it = try await Showing()
+        let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: .titled, backing: .buffered, defer: true)
+        other.isReleasedWhenClosed = false
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
+        #expect(it.course?.isPaused == true)
+        it.pass()
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: other)
+        // The app from before comes to the front then.
+        it.showing?.appCame(2)
+        #expect(it.course?.spot == .page)
+    }
+
+    @Test func shownAgainWhileItGoes() async throws {
+        let it = try await Showing(moves: true, draws: true)
+        it.window.close()
+        it.window.show()
+        #expect(it.window.isVisible && it.ends == 0)
+        try await wait { it.course != nil }
+        #expect(it.course?.spot == .page)
+        it.window.close()
+        it.pass()
+        #expect(it.ends == 1)
+    }
+
+    @Test func closedBeforeItBegins() async throws {
+        let desk = Desk(), window = WelcomeWindow(host: FakeWelcomeHost(), method: desk.method, version: "1.2.3", surroundings())
+        var ends = 0
+        window.onClose = { ends += 1 }
+        window.show()
+        window.close()
+        #expect(!window.isVisible && ends == 1)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(!window.isVisible)
+    }
+
+    /// A click during the opening only makes it hurry.
+    @Test func theOpeningCanBeHurried() async throws {
+        let it = try await Showing(moves: true, draws: true, first: 1.5)
+        guard it.course?.stage.loom != nil else { return }
+        #expect(it.showing?.page?.onTouch() == true)
+        it.pass(1)
+        #expect(it.showing?.page?.onTouch() == false)
+        #expect(it.page == .title)
+    }
+
+    /// The person is typing somewhere else until they click here.
+    @Test func itTakesNoKeys() async throws {
+        let it = try await Showing()
+        for panel in [it.showing?.soft, it.showing?.light] { #expect(panel?.canBecomeKey == false) }
+        for panel in [it.showing?.soft, it.showing?.light, it.showing?.page] {
+            #expect(panel?.styleMask.contains(.nonactivatingPanel) == true && panel?.isKeyWindow == false)
+            #expect((panel?.level.rawValue ?? 99) < NSWindow.Level.mainMenu.rawValue)
+        }
+        // Neither the blur nor the light lies over the menu bar.
+        #expect(it.showing?.soft?.frame.maxY == 1020 && it.showing?.light?.frame.maxY == 1020)
+    }
+
+    /// A clock that rests goes on when something happens, also with less movement.
+    @Test func itRestsAndGoesOn() async throws {
+        let it = try await Showing()
+        it.pass(12)
+        #expect(it.course?.isStill == true)
+        it.course?.flow.goOn()
+        #expect(it.course?.isStill == false)
+    }
+
+    @Test(arguments: [false, true]) func nothingIsLeft(draws: Bool) async throws {
+        let desk = Desk()
+        weak var showing: WelcomeShowing?, course: WelcomeCourse?, stage: WelcomeStage?, loom: Loom?, painter: Painter?
+        weak var page: NSWindow?, light: NSWindow?, small: NSWindow?, sky: NSView?
+        weak var device: (any MTLCommandQueue)?
+        func use() async throws {
+            let window = WelcomeWindow(
+                host: FakeWelcomeHost(), method: desk.method, version: "1.2.3", surroundings(moves: draws, draws: draws))
+            window.show()
+            try await wait { window.showing?.course != nil }
+            autoreleasepool {
+                for _ in 0..<100 { window.showing?.advance(by: 0.1) }
+                window.showing?.course?.pause()
+                for _ in 0..<30 { window.showing?.advance(by: 0.1) }
+                (showing, course) = (window.showing, window.showing?.course)
+                (stage, loom, painter) = (course?.stage, course?.stage.loom, course?.stage.loom?.painter)
+                (page, light, small) = (showing?.page, showing?.light, showing?.small)
+                (sky, device) = (light?.contentView?.subviews.first, painter?.queue)
+                window.close()
+                for _ in 0..<60 { window.showing?.advance(by: 0.1) }
+            }
+            #expect(!window.isVisible)
+        }
+        try await use()
+        func isLeft() -> [String] {
+            let all: [(String, AnyObject?)] = [
+                ("showing", showing), ("course", course), ("stage", stage), ("loom", loom), ("painter", painter), ("page", page), ("light", light),
+                ("small", small), ("sky", sky), ("queue", device),
+            ]
+            return all.filter { $0.1 != nil }.map(\.0)
+        }
+        // AppKit lets go of views a moment later.
+        for _ in 0..<300 {
+            if autoreleasepool(invoking: { isLeft().isEmpty }) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(isLeft() == [])
+    }
+}
+
+@MainActor @Suite struct WelcomeLookTests {
+    /// The course of the welcome at one page or in the corner, with everything where it ends up.
+    private func course(_ look: WelcomeLook, _ page: WelcomePage, _ side: WelcomeAside.Side? = nil, painter: Painter?, _ desk: Desk) -> WelcomeCourse {
+        let host = FakeWelcomeHost(), place = WelcomePlace(screen: CGSize(width: 1680, height: 1050), lift: 84)
+        let course = WelcomeCourse(host, desk.method, version: "1.2.3", look, place, moves: painter != nil, painter: painter)
+        while course.flow.page != page { course.flow.goOn() }
+        switch side {
+        case .question: course.flow.add()
+        case .byHand: course.flow.add(byHand: true)
+        case .later: course.pause()
+        case nil: break
+        }
+        for _ in 0..<120 { course.advance(by: 0.1) }
+        return course
+    }
+
+    private static let states: [(WelcomePage, WelcomeAside.Side?)] = WelcomePage.allCases.map { ($0, nil) } + [(.add, .question), (.add, .byHand), (.add, .later)]
+
+    /// The light alone, as it lies over whatever is behind it.
+    private func light(_ course: WelcomeCourse, _ painter: Painter?) throws -> CGImage {
+        let size = course.glow.place.screen, frames = course.glow.frames(with: course.stage.loom?.picture().frame)
+        guard let painter else {
+            let last = try #require(frames.last)
+            return try #require(StillLight.draw(last, size))
+        }
+        let (width, height) = (Int(size.width), Int(size.height))
+        let target = try #require(painter.texture(width, height, Painter.format, .shared)), commands = try #require(painter.queue.makeCommandBuffer())
+        painter.draw(lights: frames, size: Point(Float(width), Float(height)), into: target, commands)
+        commands.commit()
+        commands.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        let colors = try #require(CGColorSpace(name: CGColorSpace.sRGB)), pixels = try #require(CGDataProvider(data: Data(bytes) as CFData))
+        return try #require(CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: colors,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: pixels,
+            decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    }
+
+    /// Every text that stands on the light, where it is on the screen, and its colour.
+    private func texts(_ course: WelcomeCourse) throws -> [(String, CGRect, NSColor)] {
+        let root: NSView = course.spot == .corner ? try #require(course.small) : course.stage, place = course.glow.place
+        let origin = course.spot == .corner ? place.corner : CGPoint(x: place.left, y: place.top)
+        return all(in: root).filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap { view in
+            let rect = view.convert(view.bounds, to: root).offsetBy(dx: origin.x, dy: origin.y)
+            if let label = view as? NSTextField, let color = label.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor {
+                return (label.stringValue, rect, color)
+            }
+            if let button = view as? WelcomeButton, button.isQuiet { return (button.title, rect.insetBy(dx: 8, dy: 6), course.look.second) }
+            if view is OwnField { return ("the typed text", rect, course.look.label) }
+            return nil
+        }
+    }
+
+    /// The desktop behind it may be white or black. What counts is the mean of three by three points, since
+    /// the grain is finer than a stroke of a letter.
+    @Test(arguments: [false, true], [false, true]) func everyTextCanBeRead(isDark: Bool, draws: Bool) throws {
+        let painter = draws ? Painter() : nil
+        if draws, painter == nil { return }
+        let desk = Desk(), look = isDark ? WelcomeLook.dark : .light
+        var lowest = 21.0
+        // Without the graphics processor it is much slower, and the pages are much the same.
+        for (page, side) in Self.states where draws || page == .title || page == .type || side == .byHand {
+            let course = course(look, page, side, painter: painter, desk)
+            // The light drifts, so not only at one moment.
+            for _ in 0..<(draws ? 2 : 1) {
+                let image = try light(course, painter), data = [UInt8](try #require(image.dataProvider?.data as Data?)), row = image.bytesPerRow
+                let (red, blue) = draws ? (2, 0) : (0, 2)
+                let texts = try texts(course)
+                #expect(texts.count >= 2)
+                for (text, rect, color) in texts {
+                    let ink = Palette.parts(color), alpha = Double(color.alphaComponent)
+                    // What is to be written stands there faintly. Its letters are large, and the keys for it are over it.
+                    let goal = text == TypeSheet.example ? Contrast.shape : Contrast.enough
+                    var worst = 21.0
+                    for y in stride(from: Int(rect.minY), to: Int(rect.maxY) - 2, by: 5) {
+                        for x in stride(from: Int(rect.minX), to: Int(rect.maxX) - 2, by: 5) {
+                            var sum = SIMD4<Double>.zero
+                            for k in 0..<9 {
+                                let i = (y + k / 3) * row + (x + k % 3) * 4
+                                sum += SIMD4(Double(data[i + red]), Double(data[i + 1]), Double(data[i + blue]), Double(data[i + 3])) / (255 * 9)
+                            }
+                            for back in [0.0, 1.0] {
+                                let ground = SIMD3(sum.x, sum.y, sum.z) + (1 - sum.w) * back
+                                worst = min(worst, Contrast.worst(Contrast.mix(ground, ink, alpha), [ground]))
+                            }
+                        }
+                    }
+                    if goal == Contrast.enough { lowest = min(lowest, worst) }
+                    #expect(worst >= goal, "\(text) on \(page) \(side.map { "\($0)" } ?? "")")
+                }
+                for _ in 0..<30 { course.advance(by: 0.1) }
+            }
+        }
+        #expect(lowest < 21)
+        if ProcessInfo.processInfo.environment["SURURI_PICTURES"] == "1" { print("the lowest contrast of the welcome is", lowest) }
+    }
+
+    @Test func voiceOverFindsEverything() throws {
+        let desk = Desk()
+        for (page, side) in Self.states {
+            let course = course(.light, page, side, painter: nil, desk)
+            let root: NSView = side == nil ? course.stage : try #require(course.small)
+            let views = all(in: root).filter { !$0.isHiddenOrHasHiddenAncestor }
+            let headings = views.filter { $0.accessibilityRole()?.rawValue == "AXHeading" }
+            #expect(headings.count == 1, "\(page) \(side.map { "\($0)" } ?? "")")
+            #expect(headings.allSatisfy { !($0.accessibilityValue() as? String ?? $0.accessibilityLabel() ?? "").isEmpty })
+            let buttons = views.compactMap { $0 as? WelcomeButton }
+            #expect(buttons.count >= 2 && buttons.contains { $0.title == "とじる" })
+            for button in buttons {
+                #expect(button.cell?.accessibilityRole() == .button && button.cell?.accessibilityTitle() == button.title)
+                #expect(button.canBecomeKeyView && button.acceptsFirstMouse(for: nil))
+            }
+        }
+    }
+
+    /// The mark of the last page is the one that is really in the menu bar.
+    @Test func theMarkIsThatOfTheIcons() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../art/mark/strokes.svg")
+        let drawing = try String(contentsOf: file, encoding: .utf8)
+        for path in [Figure.markPath, Figure.smallMarkPath] { #expect(drawing.contains("\"\(path)\"")) }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SURURI_PICTURES"] == "1")) func pictures() async throws {
+        let desk = Desk(), painter = Painter()
+        for (look, name, desktop) in [(WelcomeLook.light, NSAppearance.Name.aqua, 0.86), (.dark, .darkAqua, 0.12)] {
+            for (canvas, suffix) in [(painter, ""), (nil, "-still")] where canvas != nil || suffix != "" {
+                for (page, side) in Self.states where suffix == "" || page == .title || page == .settings {
+                    let course = course(look, page, side, painter: canvas, desk), size = course.glow.place.screen
+                    let view = NSView(frame: NSRect(origin: .zero, size: size)), sky = NSImageView(frame: view.bounds)
+                    sky.image = NSImage(cgImage: try light(course, canvas), size: size)
+                    view.addSubview(sky)
+                    let place = course.glow.place
+                    let part: NSView = side == nil ? course.stage : try #require(course.small)
+                    let origin = side == nil ? CGPoint(x: place.left, y: place.top) : place.corner
+                    let figure = side == nil ? page.figure : side == .question ? .allow : nil
+                    if let figure {
+                        let line = StrokeView(figure.stroke, look.accent, part.frame.size)
+                        line.setFrameOrigin(NSPoint(x: origin.x, y: size.height - origin.y - part.frame.height))
+                        view.addSubview(line)
+                    }
+                    // On a screen it is a window of its own, and there are gaps in it for the thread.
+                    let alone = try #require(NSBitmapImageRep(
+                        bitmapDataPlanes: nil, pixelsWide: Int(part.frame.width) * 2, pixelsHigh: Int(part.frame.height) * 2, bitsPerSample: 8,
+                        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+                    alone.size = part.frame.size
+                    part.cacheDisplay(in: part.bounds, to: alone)
+                    let words = NSImageView(frame: NSRect(x: origin.x, y: size.height - origin.y - part.frame.height, width: part.frame.width, height: part.frame.height))
+                    words.image = NSImage(size: part.frame.size)
+                    words.image?.addRepresentation(alone)
+                    view.addSubview(words)
+                    try picture(
+                        view, size: size, look: name, name: "welcome-\(side.map { "\($0)" } ?? "\(page)")\(suffix)-\(look.isDark ? "dark" : "light")",
+                        ground: NSColor(white: desktop, alpha: 1))
+                }
+            }
+        }
+    }
+}
+
+/// The stroke of a page, which the layers of the welcome draw on a screen.
+private final class StrokeView: NSView {
+    private let stroke: Stroke, color: NSColor
+
+    init(_ stroke: Stroke, _ color: NSColor, _ size: NSSize) {
+        (self.stroke, self.color) = (stroke, color)
+        super.init(frame: NSRect(origin: .zero, size: size))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.addPath(stroke.path)
+        context.setStrokeColor(color.cgColor)
+        context.setLineWidth(CGFloat(stroke.brush) * 2)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.strokePath()
+    }
+}
