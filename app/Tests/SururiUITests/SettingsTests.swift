@@ -602,6 +602,20 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(pane.rows.count == 9 && pane.note.stringValue.contains("タブ"))
     }
 
+    @Test func aListThatIsTooLongIsTakenAsFarAsItGoes() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture)
+        let room = WordStore.maxCount - pane.rows.count
+        fixture.pasteboard.clearContents()
+        fixture.pasteboard.setString((0...room).map { "ことば\t言葉\($0)\n" }.joined(), forType: .string)
+        pane.table.onPaste()
+        #expect(pane.rows.count == WordStore.maxCount)
+        #expect(pane.note.stringValue == "\(room) 件を登録しました。10000 件が上限です。")
+        pane.table.onPaste()
+        #expect(pane.rows.count == WordStore.maxCount && pane.note.stringValue == "10000 件が上限です。")
+    }
+
     @Test func aDictionaryThatCannotBeRead() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
