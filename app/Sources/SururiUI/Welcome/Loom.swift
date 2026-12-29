@@ -37,7 +37,7 @@ final class Loom {
     /// For the lights that go out and on without movement.
     private var fade = 1.0
 
-    private let painter: Painter
+    let painter: Painter
     private var tracks: [PaintedTrack] = []
 
     /// It begins with the opening, or, with a `figure`, with that one.

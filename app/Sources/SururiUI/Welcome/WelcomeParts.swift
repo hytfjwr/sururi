@@ -103,6 +103,8 @@ final class WelcomeButton: NSButton {
     private let look: WelcomeLook
     private let kind: Kind
     private let onPress: () -> Void
+    /// Only words, on the ground of the page.
+    var isQuiet: Bool { kind != .plate }
     private var isOver = false { didSet { needsDisplay = true } }
 
     init(_ title: String, _ kind: Kind, _ look: WelcomeLook, _ onPress: @escaping () -> Void) {

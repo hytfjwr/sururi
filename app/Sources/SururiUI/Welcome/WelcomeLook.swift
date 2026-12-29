@@ -30,8 +30,8 @@ struct WelcomeLook {
     var onPlate: NSColor { Self.color(ground) }
     var label: NSColor { Self.color(ink) }
     var second: NSColor { Self.color(ink, isDark ? 0.72 : 0.74) }
-    /// Too little to be seen, but a click on it stays in the window, which lets it through where nothing is.
-    var touch: NSColor { Self.color(ground, 0.012) }
+    /// Not to be seen on the ground, but a click on it stays in the window, which lets it through where nothing is.
+    var touch: NSColor { Self.color(ground, 0.06) }
     var accent: NSColor { Self.color(stroke.0) }
 
     static func color(_ hex: Int, _ alpha: Double = 1) -> NSColor {

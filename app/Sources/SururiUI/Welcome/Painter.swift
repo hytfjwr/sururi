@@ -222,8 +222,8 @@ final class Painter: @unchecked Sendable {
 
     // MARK: Drawing
 
-    /// The light, as large as the screen. If there are two, their weights add up to one. Its grain is as coarse as points, so it needs only
-    /// one pixel for each.
+    /// The light, as large as the screen. Its grain is as coarse as points, so it needs only one pixel for
+    /// each. If there are two, their weights add up to one.
     func draw(lights: [Frame], size: Point, into target: any MTLTexture, _ commands: any MTLCommandBuffer) {
         pass(commands, target) { encoder in
             encoder.setRenderPipelineState(ground)
