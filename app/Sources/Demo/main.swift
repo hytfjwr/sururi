@@ -53,7 +53,11 @@ NSApplication.shared.setActivationPolicy(.prohibited)
 Task { @MainActor in
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try await perform(into: folder)
+        if CommandLine.arguments.count > 2 {
+            try await welcome(Array(CommandLine.arguments.dropFirst(2)), into: folder)
+        } else {
+            try await perform(into: folder)
+        }
         exit(0)
     } catch {
         print("failed: \(error)")
