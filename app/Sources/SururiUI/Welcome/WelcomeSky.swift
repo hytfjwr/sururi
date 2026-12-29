@@ -17,8 +17,12 @@ final class WelcomeSky: NSView {
 
     private let look: WelcomeLook
     private let painter: Painter?
-    private var place: WelcomePlace
-    private let scale: CGFloat
+    private var screen: WelcomeSurroundings.Screen
+    private var place: WelcomePlace { screen.place }
+    /// Pixels for a point of the pages.
+    private var scale: CGFloat { screen.scale * screen.zoom }
+    /// Holds all the others, and makes them as large as the screen wants them.
+    private let all = CALayer()
     private var light: Sheet?, figure: Sheet?, small: Sheet?
     /// The same without a graphics processor.
     private let still = CALayer(), line = CAShapeLayer(), ring = CAShapeLayer()
@@ -26,43 +30,48 @@ final class WelcomeSky: NSView {
     /// The words that go. Their window has gone already, so that the keys are the person's again.
     private let held = CALayer(), heldSmall = CALayer()
 
-    init(_ look: WelcomeLook, _ place: WelcomePlace, scale: CGFloat, painter: Painter?) {
-        (self.look, self.place, self.scale, self.painter) = (look, place, scale, painter)
-        super.init(frame: NSRect(origin: .zero, size: place.screen))
+    init(_ look: WelcomeLook, _ screen: WelcomeSurroundings.Screen, painter: Painter?) {
+        (self.look, self.screen, self.painter) = (look, screen, painter)
+        super.init(frame: NSRect(origin: .zero, size: screen.frame.size))
         let root = CALayer()
         root.isGeometryFlipped = true
         layer = root
         wantsLayer = true
-        for layer in [still, line, ring, held, heldSmall] { root.addSublayer(layer) }
+        all.anchorPoint = .zero
+        root.addSublayer(all)
+        for layer in [still, line, ring, held, heldSmall] { all.addSublayer(layer) }
         for line in [line, ring] {
             line.fillColor = nil
             line.strokeColor = look.accent.cgColor
             line.lineCap = .round
             line.lineJoin = .round
-            line.contentsScale = scale
         }
         still.magnificationFilter = .nearest
         setAccessibilityElement(false)
-        lay(place)
+        lay(screen)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// The screen has another size now.
-    func lay(_ place: WelcomePlace) {
-        self.place = place
-        setFrameSize(place.screen)
+    /// It is another screen now, or has another size.
+    func lay(_ screen: WelcomeSurroundings.Screen) {
+        self.screen = screen
+        setFrameSize(screen.frame.size)
         quietly {
+            all.bounds = CGRect(origin: .zero, size: place.screen)
+            all.setAffineTransform(CGAffineTransform(scaleX: screen.zoom, y: screen.zoom))
+            for line in [line, ring] { line.contentsScale = scale }
             for sheet in [light, figure, small] { sheet?.layer.removeFromSuperlayer() }
             (light, figure, small, spot) = (nil, nil, nil, nil)
             still.frame = CGRect(origin: .zero, size: place.screen)
-            guard let painter, let root = layer else { return }
-            let light = Sheet(painter, CGRect(origin: .zero, size: place.screen), scale: 1, holds: false)
+            guard let painter else { return }
+            // The grain is as coarse as points, or as two or more of them where all is so much larger.
+            let light = Sheet(painter, CGRect(origin: .zero, size: place.screen), scale: screen.zoom / screen.zoom.rounded(.down), holds: false)
             let figure = Sheet(painter, Self.figureRect(place), scale: scale, margin: Self.margin, letters: Loom.word)
             (self.light, self.figure) = (light, figure)
-            root.insertSublayer(light.layer, at: 0)
-            root.insertSublayer(figure.layer, above: light.layer)
+            all.insertSublayer(light.layer, at: 0)
+            all.insertSublayer(figure.layer, above: light.layer)
         }
     }
 
@@ -93,10 +102,10 @@ final class WelcomeSky: NSView {
             if course.figure.alpha > 0, let paper = figure.paper { figure.draw { painter.draw(threads, on: paper, into: $0, $1) } }
         }
         if let loom = course.small?.loom {
-            if small == nil, let root = layer {
+            if small == nil {
                 let sheet = Sheet(painter, CGRect(origin: place.corner, size: WelcomeAside.size), scale: scale)
                 small = sheet
-                quietly { root.insertSublayer(sheet.layer, below: heldSmall) }
+                quietly { all.insertSublayer(sheet.layer, below: heldSmall) }
             }
             guard let small, let paper = small.paper else { return }
             quietly { set(small.layer, small.rect, course.corner) }
@@ -175,7 +184,7 @@ private final class Sheet {
         layer.frame = rect
         layer.contentsScale = scale
         layer.drawableSize = CGSize(width: rect.width * scale, height: rect.height * scale)
-        // The grain is as coarse as points.
+        // Every pixel of the grain is to stay a square.
         if !holds { layer.magnificationFilter = .nearest }
     }
 

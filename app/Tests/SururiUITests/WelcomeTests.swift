@@ -30,12 +30,20 @@ final class FakeWelcomeHost: WelcomeHost {
 /// A Mac on which nothing is ever shown. The time is told by the test.
 @MainActor
 private func surroundings(
-    isDark: Bool = false, moves: Bool = true, draws: Bool = false, apps: NotificationCenter = NotificationCenter(), present: @escaping (NSWindow) -> Void = { _ in }
+    isDark: Bool = false, moves: Bool = true, draws: Bool = false, apps: NotificationCenter = NotificationCenter(),
+    screen: @escaping () -> WelcomeSurroundings.Screen = { .usual }, present: @escaping (NSWindow) -> Void = { _ in }
 ) -> WelcomeSurroundings {
     WelcomeSurroundings(
-        screen: { _ in .init(frame: NSRect(x: 0, y: 0, width: 1680, height: 1050), visible: NSRect(x: 0, y: 80, width: 1680, height: 940), bar: 30, scale: 1) },
+        screen: { _ in screen() },
         makePainter: { draws ? Painter() : nil }, isDark: { isDark }, moves: { moves }, isSpoken: { false }, present: present, isSeen: { _ in draws },
         front: { 1 }, apps: apps, makeClock: { _, _, _ in nil })
+}
+
+extension WelcomeSurroundings.Screen {
+    fileprivate static let usual = Self(frame: NSRect(x: 0, y: 0, width: 1680, height: 1050), visible: NSRect(x: 0, y: 80, width: 1680, height: 940), bar: 30, scale: 1)
+    /// To the left of the usual one, and four times as large.
+    fileprivate static let large = Self(
+        id: 1, frame: NSRect(x: -3840, y: 100, width: 3840, height: 2160), visible: NSRect(x: -3840, y: 180, width: 3840, height: 2055), bar: 25, scale: 1)
 }
 
 /// A welcome that has begun, on the first page.
@@ -47,12 +55,17 @@ private final class Showing {
     let window: WelcomeWindow
     var ends = 0
     var presented = 0
+    var screen: WelcomeSurroundings.Screen
 
-    init(_ source: InputSourceState = .absent, moves: Bool = false, draws: Bool = false, first: Double = 6) async throws {
+    init(
+        _ source: InputSourceState = .absent, moves: Bool = false, draws: Bool = false, on screen: WelcomeSurroundings.Screen = .usual, first: Double = 6
+    ) async throws {
         host = FakeWelcomeHost(source)
-        var count: () -> Void = {}
-        window = WelcomeWindow(host: host, method: desk.method, version: "1.2.3", surroundings(moves: moves, draws: draws, apps: apps) { _ in count() })
+        self.screen = screen
+        var count: () -> Void = {}, ask = { screen }
+        window = WelcomeWindow(host: host, method: desk.method, version: "1.2.3", surroundings(moves: moves, draws: draws, apps: apps, screen: { ask() }) { _ in count() })
         count = { [weak self] in self?.presented += 1 }
+        ask = { [weak self] in self?.screen ?? screen }
         window.onClose = { [weak self] in self?.ends += 1 }
         window.show()
         try await wait { self.window.showing?.course != nil }
@@ -274,6 +287,28 @@ private final class Showing {
         #expect(it.showing?.soft?.frame.maxY == 1020 && it.showing?.light?.frame.maxY == 1020)
     }
 
+    /// On a large screen all of it is larger, and what is clicked is what is seen.
+    @Test(arguments: [false, true]) func itGrowsWithTheScreen(draws: Bool) async throws {
+        let it = try await Showing(moves: draws, draws: draws, on: .large, first: 15)
+        let page = try #require(it.showing?.page), button = try #require(it.button("はじめる"))
+        #expect(page.frame == NSRect(x: -2740, y: 180, width: 1640, height: 1040))
+        #expect(it.showing?.soft?.frame == NSRect(x: -3840, y: 100, width: 3840, height: 2135) && it.showing?.light?.frame == it.showing?.soft?.frame)
+        let seen = button.convert(button.bounds, to: nil)
+        #expect(seen.size == NSSize(width: button.bounds.width * 2, height: button.bounds.height * 2))
+        #expect(page.contentView?.hitTest(NSPoint(x: seen.maxX - 4, y: seen.minY + 4)) === button)
+        it.course?.pause()
+        it.pass()
+        let small = try #require(it.showing?.small)
+        #expect(small.frame == NSRect(x: -720, y: 140, width: 680, height: 512))
+        // The person asks for it again, at the other screen.
+        it.screen = .usual
+        it.window.show()
+        it.pass()
+        #expect(page.frame == NSRect(x: 430, y: 80, width: 820, height: 520) && it.showing?.page === page)
+        #expect(button.convert(button.bounds, to: nil).size == button.bounds.size)
+        #expect(it.showing?.light?.frame == NSRect(x: 0, y: 0, width: 1680, height: 1020))
+    }
+
     /// A clock that rests goes on when something happens, also with less movement.
     @Test func itRestsAndGoesOn() async throws {
         let it = try await Showing()
@@ -324,6 +359,15 @@ private final class Showing {
 }
 
 @MainActor @Suite struct WelcomeLookTests {
+    @Test(arguments: [
+        (1280, 800, 1), (1512, 982, 1), (1080, 1920, 1), (1920, 1080, 1), (2560, 1440, 1.25), (3440, 1440, 1.25), (3840, 2160, 2), (5120, 2880, 2.5),
+    ]) func asLargeAsTheScreen(width: Double, height: Double, zoom: Double) {
+        let screen = WelcomeSurroundings.Screen(frame: NSRect(x: 0, y: 0, width: width, height: height), visible: NSRect(x: 0, y: 70, width: width, height: height - 100), scale: 2)
+        #expect(Double(screen.zoom) == zoom)
+        // All of the page is on the screen, over the Dock and under the menu bar.
+        #expect(screen.place.left >= 0 && screen.place.top * zoom >= 30 && screen.place.lift * zoom == 70)
+    }
+
     /// The course of the welcome at one page or in the corner, with everything where it ends up.
     private func course(_ look: WelcomeLook, _ page: WelcomePage, _ side: WelcomeAside.Side? = nil, painter: Painter?, _ desk: Desk) -> WelcomeCourse {
         let host = FakeWelcomeHost(), place = WelcomePlace(screen: CGSize(width: 1680, height: 1050), lift: 84)

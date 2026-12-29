@@ -61,14 +61,14 @@ final class WelcomeShowing: NSObject {
             self?.touched()
             return true
         }
-        let sky = WelcomeSky(look, screen.place, scale: screen.scale, painter: painter)
+        let sky = WelcomeSky(look, screen, painter: painter)
         // The menu bar is cut off, and the light does not know.
         let cut = NSView(frame: sky.frame)
         cut.addSubview(sky)
         cut.setAccessibilityElement(false)
         let light = WelcomePanel(cut, look, takesKeys: false)
         light.ignoresMouseEvents = true
-        let page = WelcomePanel(course.stage, look, takesKeys: true)
+        let page = WelcomePanel(Enlarged(course.stage), look, takesKeys: true)
         page.alphaValue = 0
         page.onEscape = { [weak self] in self?.close() }
         page.onTouch = { [weak self] in self?.hurries() ?? false }
@@ -114,13 +114,13 @@ final class WelcomeShowing: NSObject {
     // MARK: Where the windows are
 
     private func lay(_ screen: WelcomeSurroundings.Screen) {
-        let place = screen.place, frame = screen.frame
+        let place = screen.place, frame = screen.frame, zoom = screen.zoom
         // The menu bar stays as it is.
         let free = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - screen.bar)
         soft?.setFrame(free, display: false)
         light?.setFrame(free, display: false)
         func rect(_ x: CGFloat, _ y: CGFloat, _ size: NSSize) -> NSRect {
-            NSRect(x: frame.minX + x, y: frame.maxY - y - size.height, width: size.width, height: size.height)
+            NSRect(x: frame.minX + x * zoom, y: frame.maxY - (y + size.height) * zoom, width: size.width * zoom, height: size.height * zoom)
         }
         page?.setFrame(rect(place.left, place.top, WelcomeStage.size), display: false)
         small?.setFrame(rect(place.corner.x, place.corner.y, WelcomeAside.size), display: false)
@@ -133,7 +133,7 @@ final class WelcomeShowing: NSObject {
         screen = new
         if new.id != old.id { startClock(new) }
         course.glow.place = new.place
-        sky?.lay(new.place)
+        sky?.lay(new)
         lay(new)
         wake()
     }
@@ -183,20 +183,20 @@ final class WelcomeShowing: NSObject {
             let standing = course.page
             page.alphaValue = standing.alpha
             page.setFrameOrigin(NSPoint(
-                x: screen.frame.minX + screen.place.left,
-                y: screen.frame.maxY - screen.place.top - WelcomeStage.size.height - standing.below))
+                x: screen.frame.minX + screen.place.left * screen.zoom,
+                y: screen.frame.maxY - (screen.place.top + WelcomeStage.size.height + standing.below) * screen.zoom))
         } else if isUp {
             // The window with the keys goes at once, and a picture of it fades.
             isUp = false
-            sky.hold(Self.picture(of: course.stage, scale: screen.scale))
+            sky.hold(Self.picture(of: course.stage, scale: screen.scale * screen.zoom))
             page.orderOut(nil)
         }
         if course.spot != .page, course.glow.softness < 0.002 { soft.orderOut(nil) }
 
         if let view = course.small, course.spot == .corner {
-            if small?.contentView !== view {
+            if (small?.contentView as? Enlarged)?.page !== view {
                 small?.close()
-                let panel = WelcomePanel(view, course.look, takesKeys: true)
+                let panel = WelcomePanel(Enlarged(view), course.look, takesKeys: true)
                 panel.onEscape = { [weak self] in self?.close() }
                 panel.alphaValue = 0
                 small = panel
@@ -206,7 +206,7 @@ final class WelcomeShowing: NSObject {
             }
             small?.alphaValue = course.corner.alpha
         } else if let panel = small {
-            panel.contentView.map { sky.hold(Self.picture(of: $0, scale: screen.scale), isSmall: true) }
+            panel.contentView.map { sky.hold(Self.picture(of: $0, scale: screen.scale * screen.zoom), isSmall: true) }
             panel.close()
             small = nil
         }

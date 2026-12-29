@@ -59,3 +59,21 @@ final class WelcomePanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onEscape() }
     override func performClose(_ sender: Any?) { onEscape() }
 }
+
+/// Shows a page as large as its window, whatever size the page was made in.
+final class Enlarged: NSView {
+    let page: NSView
+
+    init(_ page: NSView) {
+        self.page = page
+        super.init(frame: page.frame)
+        addSubview(page)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        setBoundsSize(page.frame.size)
+    }
+}
