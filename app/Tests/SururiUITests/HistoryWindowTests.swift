@@ -709,6 +709,22 @@ private final class Search {
         #expect(cells.map { $0.isAccessibilitySelected() } == [true, false])
     }
 
+    /// The magnifier begins where the days do, and the query right after it.
+    @Test func theMagnifierIsAtTheLeftEdge() throws {
+        let line = QueryLineView(frame: NSRect(x: 0, y: 0, width: HistoryView.size.width, height: QueryLineView.height))
+        for query in ["", "か", String(repeating: "かいぎのしりょう", count: 12)] {
+            line.content = .init(shown: query, cursor: query.utf16.count, query: query)
+            let image = try drawn(line)
+            let magnifier = try #require(image.ink(from: 0, to: QueryLineView.textStart - 2))
+            #expect(abs(magnifier.lowerBound - HistoryView.margin) <= 1 && magnifier.upperBound < QueryLineView.textStart - 6)
+            let text = try #require(image.ink(from: QueryLineView.textStart - 2, to: HistoryView.size.width))
+            // A letter has some room of its own, which depends on the typeface, and a long query is cut off anywhere.
+            let gap = text.lowerBound - QueryLineView.textStart
+            #expect(gap >= 0 && gap < 22, "\(query.count) letters begin \(gap) points after the magnifier")
+            #expect(text.upperBound <= HistoryView.size.width - HistoryView.margin)
+        }
+    }
+
     @Test func theWindowIsHighInTheMiddle() {
         let frame = HistoryWindow.frame(NSRect(x: 0, y: 0, width: 1000, height: 800))
         #expect(frame == NSRect(x: 190, y: 176, width: 620, height: 448))

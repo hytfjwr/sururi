@@ -37,3 +37,32 @@ func picture(_ view: NSView, size: NSSize, look: NSAppearance.Name, name: String
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try #require(image.representation(using: .png, properties: [:])).write(to: folder.appending(path: name + ".png"))
 }
+
+/// What a view draws, two pixels a point, without anything behind it.
+@MainActor
+func drawn(_ view: NSView, look: NSAppearance.Name = .aqua) throws -> NSBitmapImageRep {
+    view.appearance = NSAppearance(named: look)
+    let size = view.bounds.size
+    let image = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    image.size = size
+    view.cacheDisplay(in: view.bounds, to: image)
+    return image
+}
+
+extension NSBitmapImageRep {
+    /// How much is drawn at a point, seen from the top left corner: nothing is 0, and what lets nothing through 1.
+    func alpha(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+        colorAt(x: Int(x * 2), y: Int(y * 2))?.alphaComponent ?? 0
+    }
+
+    /// Where something is drawn between `from` and `to`, from left to right.
+    func ink(from: CGFloat, to: CGFloat) -> ClosedRange<CGFloat>? {
+        let columns = (Int(from * 2)..<Int(to * 2)).filter { x in
+            (0..<pixelsHigh).contains { (colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.2 }
+        }
+        guard let first = columns.first, let last = columns.last else { return nil }
+        return CGFloat(first) / 2...CGFloat(last + 1) / 2
+    }
+}
