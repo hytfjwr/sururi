@@ -69,11 +69,11 @@ enum Sururi {
 /// Knows whether a person or the system has started the process, and lets it end only when nothing would be lost.
 @MainActor
 final class Life: NSObject, NSApplicationDelegate {
-    /// The system starts it for a text field, and only once Sururi has been added. Otherwise somebody has
-    /// opened the app to see what comes next.
+    /// The system starts it for a text field, only once Sururi has been added, and never brings it to the front.
+    /// Otherwise somebody has opened the app to see what comes next.
     func applicationDidFinishLaunching(_ notification: Notification) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if !Sururi.isInUse, Sururi.isMissing { Sururi.openWelcome() }
+            if !Sururi.isInUse, NSApp.isActive || Sururi.isMissing { Sururi.openWelcome() }
         }
     }
 
