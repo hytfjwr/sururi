@@ -45,6 +45,78 @@ import Testing
         }
     }
 
+    /// The glass of macOS over a screen of one colour, as red, green and blue of sRGB. They were read from
+    /// photographs of windows with nothing but the glass on them, on macOS 27.3 with the clearest glass that can
+    /// be set, which lets the most through. Dark glass is lighter in a low window, so that is the one here.
+    private static let glass: [(behind: String, light: Contrast.Parts, dark: Contrast.Parts)] = [
+        ("black", .init(0.40, 0.40, 0.40), .init(0.08, 0.08, 0.08)), ("white", .init(0.93, 0.93, 0.93), .init(0.71, 0.71, 0.71)),
+        ("grey", .init(0.67, 0.67, 0.67), .init(0.50, 0.50, 0.50)), ("navy", .init(0.43, 0.37, 0.85), .init(0.08, 0.06, 0.58)),
+        ("red", .init(1.00, 0.37, 0.24), .init(1.00, 0.00, 0.00)), ("green", .init(0.00, 1.00, 0.00), .init(0.00, 0.81, 0.00)),
+        ("blue", .init(0.57, 0.37, 1.00), .init(0.24, 0.09, 1.00)), ("yellow", .init(0.95, 0.96, 0.00), .init(0.74, 0.74, 0.00)),
+        ("cyan", .init(0.00, 0.99, 0.99), .init(0.00, 0.77, 0.77)), ("magenta", .init(1.00, 0.31, 1.00), .init(1.00, 0.00, 1.00)),
+    ]
+
+    @Test func everyTextCanBeReadOnGlass() {
+        for isDark in [false, true] {
+            for accent in Self.accents {
+                let palette = Palette(
+                    isDark: isDark, increases: false, accent: Palette.parts(accent), correction: Palette.parts(.systemOrange),
+                    material: .glass)
+                // What is less important must not look heavier than the candidates.
+                #expect(palette.second.alphaComponent < palette.label.alphaComponent - 0.05, "\(accent)")
+                for (behind, light, dark) in Self.glass {
+                    let name = "\(accent) over \(behind), \(isDark ? "dark" : "light")"
+                    let ground = Self.over(isDark ? dark : light, palette.back)
+                    let quiet = Self.over(ground, palette.quiet)
+                    #expect(Contrast.worst(Palette.parts(palette.head), [ground]) >= 3, "the head, \(name)")
+                    for place in [ground, quiet, Self.over(ground, palette.tint), Self.over(quiet, palette.cap)] {
+                        func ratio(_ text: NSColor) -> Double { Contrast.worst(Self.over(place, text), [place]) }
+                        #expect(ratio(palette.label) >= 5.8 && ratio(palette.second) >= 5, "\(place), \(name)")
+                        #expect(ratio(palette.accent) >= 4.5 && ratio(palette.correction) >= 4.5, "\(place), \(name)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// macOS may turn the glass dark or light by itself for what is behind it. Should the texts not hear of it,
+    /// what the person came to read can still be read.
+    @Test func theMainTextsCanBeReadWhereOnlyTheGlassHasTurned() {
+        for isDark in [false, true] {
+            for accent in Self.accents {
+                let palette = Palette(
+                    isDark: isDark, increases: false, accent: Palette.parts(accent), correction: Palette.parts(.systemOrange),
+                    material: .glass)
+                for (behind, light, dark) in Self.glass {
+                    let ground = Self.over(isDark ? light : dark, palette.back)
+                    let quiet = Self.over(ground, palette.quiet)
+                    for place in [ground, quiet, Self.over(ground, palette.tint)] {
+                        let label = Contrast.worst(Self.over(place, palette.label), [place])
+                        let second = Contrast.worst(Self.over(place, palette.second), [place])
+                        #expect(label >= 4.5 && second >= 4, "\(accent) over \(behind), \(isDark ? "dark" : "light")")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A colour that lets something through, on what is below it.
+    private static func over(_ ground: Contrast.Parts, _ color: NSColor) -> Contrast.Parts {
+        Contrast.mix(ground, Palette.parts(color), color.alphaComponent)
+    }
+
+    /// The band must stand out from the glass, or the selected row cannot be found.
+    @Test func theBandCanBeSeenOnGlass() {
+        for isDark in [false, true] {
+            for accent in Self.accents where accent != .white && accent != .black {
+                let palette = Palette(
+                    isDark: isDark, increases: false, accent: Palette.parts(accent), correction: Palette.parts(.systemOrange),
+                    material: .glass)
+                #expect(palette.tint.alphaComponent > 0.09, "\(accent), \(isDark ? "dark" : "light")")
+            }
+        }
+    }
+
     @Test func theHeadOfTheBandCanBeSeen() {
         for (palette, name) in Self.palettes() {
             #expect(Contrast.worst(Palette.parts(palette.head), [Palette.parts(palette.back)]) >= (palette.increases ? 4.5 : 3), "\(name)")
