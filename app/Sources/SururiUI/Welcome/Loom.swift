@@ -217,7 +217,7 @@ final class Loom {
         case .paper: (Frame.Color(410, 316, 330, 74), 0.9)
         case .short: (Frame.Color(600, 214, 170, 120), 0.35)
         case .menu: (Frame.Color(540, 230, 150, 130), 0.35)
-        case .under, .allow: (Frame.Color(242, 150, 100, 60), 0)
+        case .under, .plus: (Frame.Color(Figure.plusButton.x, Figure.plusButton.y, 100, 60), 0)
         default: (Frame.Color(626, 208, 170, 130), 0.55)
         }
     }

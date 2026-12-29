@@ -2,7 +2,7 @@ import AppKit
 import SururiCore
 
 /// What a button of a page asks for.
-enum WelcomeWish { case goOn, add, addByHand, select, openWords, openSettings }
+enum WelcomeWish { case goOn, add, select, openWords, openSettings }
 
 /// The texts and the buttons of a page. The large words are at the lower left, as in the opening, and the
 /// thread draws at the right.
@@ -95,8 +95,8 @@ final class TitleSheet: PageSheet {
 
 final class AddSheet: PageSheet {
     override func build() {
-        addWords("入力ソースに\n追加する", "macOS が確認の画面を出します。\n「許可」を押してください。")
-        addButtons("追加する", .add, ("自分で追加する", .addByHand))
+        addWords("入力ソースに\n追加する", "システム設定で、するりを加えます。\n手順は、画面の右下に出ます。")
+        addButtons("システム設定を開く", .add)
     }
 }
 

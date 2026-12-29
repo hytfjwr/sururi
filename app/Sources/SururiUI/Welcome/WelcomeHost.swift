@@ -6,10 +6,7 @@ public enum InputSourceState: Sendable { case absent, added, selected }
 public protocol WelcomeHost: AnyObject {
     var source: InputSourceState { get }
     var onSourceChange: (() -> Void)? { get set }
-    /// macOS opens its settings and asks the person whether Sururi may be added. False if macOS does not know
-    /// Sururi, and the person has to look for it.
-    func addSource() -> Bool
-    /// Opens the part of the system settings that has the input sources.
+    /// Opens the part of the system settings where the person can add Sururi.
     func openSystemSettings()
     func selectSource()
     func openSettings(_ part: WelcomeSettingsPart)
