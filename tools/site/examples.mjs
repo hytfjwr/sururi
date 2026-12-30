@@ -9,8 +9,8 @@ export const written = ['siryouhahttps://example.com/kaiginiokimasita', 'kamiwok
 /// What is played before anybody types, on wide screens and on phones. The first one is what the page begins with.
 export const plays = {
   wide: [
-    'konoenjinhaBlooddekaita', 'konoapurike-syonharustdekaite', 'hasiwowatattehasidetaberu', 'siryouhahttps://example.com/kaiginiokimasita',
-    'kakakuha1,980enndesu', 'ReactdetukuttagamenwoiPhonedetamesu', 'kamiwokittekamiwooru', 'arigaotu',
+    'konoenjinhaBlooddekaita', 'hasiwowatattehasidetaberu', 'siryouhahttps://example.com/kaiginiokimasita', 'kakakuha1,980enndesu',
+    'konoapurike-syonhaBlooddekakareteimasu.', 'ReactdetukuttagamenwoiPhonedetamesu', 'kamiwokittekamiwooru', 'arigaotu',
   ],
   narrow: ['Blooddekaita', 'asitahaZoomde', 'hasidetaberu', '1,980enndesu', 'Rustdekaitako-do', 'kamiwooru', 'arigaotu'],
 }
