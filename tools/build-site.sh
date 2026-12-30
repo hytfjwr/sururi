@@ -32,7 +32,7 @@ SCOWL="$(tools/fetch-scowl.sh)"
 mkdir -p build/web
 (cd engine && "$BLOOD/blood" build api --target wasm32 --emit cdylib --opt z -o ../build/web/sururi.wasm)
 node tools/site/words.mjs "$MOZC/src/data" build/web/data
-build/mkdic build/web/data engine/tools "$SCOWL" build/web/words.dic > build/web/words.log
+build/mkdic build/web/data engine/tools "$SCOWL" build/web/words.dic usual > build/web/words.log
 node tools/site/write.mjs
 
 # The engine follows mozc's program in parts and has parts of Blood in it. Both dictionaries come from the

@@ -116,6 +116,41 @@ import Testing
         #expect(Double(good) >= 0.8 * Double(total), "\(good) of \(total)")
     }
 
+    /// A name is there in one piece as soon as it is typed, and not a shorter word with kana behind it,
+    /// such as Astら.
+    @Test(arguments: [
+        "Astra", "Atlassian", "Cloudera", "Colima", "Stallman", "Nushell", "Kubernetes", "Todoist", "Backend", "Frontend",
+        "Refactoring", "Schwarzenegger", "Photosynthesis", "GKE", "freedom", "iostat",
+    ])
+    func namesStayWhole(name: String) {
+        for (front, shown) in [("", ""), ("kono", "この"), ("kinou", "きのう")] {
+            let t = Typist()
+            type(front + name, into: t)
+            #expect(t.marked == shown + name)
+            t.type("<enter>")
+            #expect(t.committed == shown + name)
+            let u = Typist()
+            type(front + name + "wotukau", into: u)
+            #expect(u.marked == shown + name + "をつかう")
+        }
+        // In small letters it is known as well.
+        let t = Typist()
+        type("kono\(name.lowercased())wotukau", into: t)
+        #expect(Self.plain(t.marked) == Self.plain("この\(name)をつかう"))
+    }
+
+    /// What is a name somewhere in the world is still Japanese.
+    @Test(arguments: [
+        ("hakama", "はかま"), ("tanaka", "たなか"), ("sakanawotaberu", "さかなをたべる"), ("yabaiyo", "やばいよ"), ("tokeiwomiru", "とけいをみる"),
+        ("kimitoboku", "きみとぼく"), ("kanbanwotateru", "かんばんをたてる"), ("ime-ji", "いめーじ"), ("repo-to", "れぽーと"),
+    ])
+    func japaneseStaysJapanese(keys: String, kana: String) {
+        let t = Typist()
+        type(keys, into: t)
+        t.type("<enter>")
+        #expect(t.committed == kana)
+    }
+
     // MARK: Editing
 
     static let words = lines("tools/english.tsv").map { $0[0].filter { $0 != " " } }

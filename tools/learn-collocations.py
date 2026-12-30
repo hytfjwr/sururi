@@ -144,7 +144,8 @@ def build(name, own, table):
         with open(os.path.join(folder, file), 'w', encoding='utf-8') as f:
             f.write(text)
     mozc = output('tools/fetch-mozc-data.sh').strip() + '/src/data'
-    run('build/mkdic', mozc, folder, output('tools/fetch-scowl.sh').strip(), os.path.join(folder, 'dic'))
+    # Rare words and names change nothing here.
+    run('build/mkdic', mozc, folder, output('tools/fetch-scowl.sh').strip(), os.path.join(folder, 'dic'), 'usual')
     return os.path.join(folder, 'dic')
 
 

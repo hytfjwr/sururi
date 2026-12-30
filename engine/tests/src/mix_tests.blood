@@ -158,6 +158,23 @@ test "a name with a capital stays in one piece" {
     assert split(d, "githubTkamiha") == "[githubT]かみは"
 }
 
+test "a name that is known is no shorter word with something behind it" {
+    let d = tests.small.dic()?
+    assert split(d, "Testki") == "[Testki]" && split(d, "testki") == "[Testki]" && split(d, "Testkiha") == "[Testki]は"
+    assert split(d, "konoTestkidesu") == "この[Testki]です"
+    // It takes the whole of it. Here 木 has more behind it.
+    assert split(d, "Testkiari") == "[Testki]あり" && split(d, "Testkami") == "[Test]かみ"
+    // A particle follows any word.
+    assert split(d, "Testni") == "[Test]に" && split(d, "konotestniha") == "この[test]には"
+}
+
+test "a name whose keys make kana needs a capital" {
+    let d = tests.small.dic()?
+    assert split(d, "Kamikiha") == "[Kamiki]は" && split(d, "kamikiha") == "かみきは"
+    // Here all but the last key do, which may be the start of more.
+    assert ended(d, "kamis") == "[Kamis]" && split(d, "konokamisni") == "この[Kamis]に" && !ended(d, "konokamis").contains("amis]")
+}
+
 test "a word with a capital stands in front of any other" {
     let d = tests.small.dic()?
     for word in ["Machine", "Error", "Learning", "Test", "Rust"] {

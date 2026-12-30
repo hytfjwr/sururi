@@ -73,6 +73,7 @@ fn weights(args: Vec<str>) -> conv.mix.Weights {
         if f[0] == "again" { w.again = v }
         if f[0] == "single_leave" { w.single_leave = v }
         if f[0] == "torn" { w.torn = v }
+        if f[0] == "inside" { w.inside = v }
         if f[0] == "learned" { w.learned = v }
         if f[0] == "lean" { w.lean = v }
         if f[0] == "held" { w.held = v }
@@ -324,6 +325,8 @@ fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8
     let by_frame: Vec<u64> = Vec.filled(shapes.len(), 0)
     let sure_good: u64 = 0
     let sure_total: u64 = 0
+    // How many are right as soon as their last key is typed, with nothing behind them yet.
+    let at_once: u64 = 0
     let at: u64 = 0
     let count: u64 = 0
     while at < words.len() {
@@ -344,6 +347,10 @@ fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8
             reading.push('|')
             reading.append_copy(word)
             reading.push('|')
+            if sure {
+                let front = typed(x, d, reading, count + i)
+                at_once += if split(x, d, w, front.keys, false).text == front.want { 1 } else { 0 }
+            }
             if hole < f.len() { reading.push_bytes(f[hole + 1..]) }
             let line = typed(x, d, reading, count + i)
             let r = settled(x, d, w, line.keys)
@@ -366,8 +373,9 @@ fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8
     let both = total - sure_total
     let of_both = bench.typo.percent(good - sure_good, both)
     let of_sure = bench.typo.percent(sure_good, sure_total)
+    let soon = bench.typo.percent(at_once, sure_total)
     std.sys.Stdio.write_out("words that make kana as well: $of_both of $both; ")?
-    std.sys.Stdio.write_out("others: $of_sure, $sure_good of $sure_total\n")?
+    std.sys.Stdio.write_out("others: $of_sure, $sure_good of $sure_total; as soon as they are typed: $soon\n")?
 }
 
 /// The lines of a file of sentences with a place for a word.

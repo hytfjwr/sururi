@@ -85,7 +85,7 @@ line "  names and words of the own list in 14 sentences" names "others: " least 
 line "  the same, those that make kana as well" names "kana as well: "
 line "  common English words in 14 sentences" english "others: " least 95
 line "  the same, those that make kana as well" english "kana as well: "
-line "  names that the dictionary does not have, such as zoxide" unknown "others: "
+line "  names that the dictionary does not have, such as tealdeer" unknown "others: "
 line "  1,500 Japanese names in letters with a capital" people "; all: "
 line "  a single capital in front of a Japanese word" letters "others: "
 line "  words that make kana as well, once they were chosen" learned "as before: "

@@ -41,6 +41,9 @@ fn connection() -> str {
 /// English words: how they are written, how common they are, and other keys for them.
 const ENGLISH: str = "VGA\t3\nRust\t1\nGitHub\t1\nnode\t3\ndemo\t2\nWi-Fi\t1\twifi\nAPI\t1\niPhone\t1\ntest\t2\nGoogle Chrome\t2\nEC2\t2\nM\t1\n.txt\t3\n"
 
+/// Names that few people know.
+const NAMES: str = "Testki\t3\nTestni\t3\nTestkikami\t3\nKamis\t1\nKamiki\t1\n"
+
 /// Romaji for plain syllables, small っ and ん.
 fn romaji() -> str {
     let out = "a\tあ\ni\tい\nu\tう\ne\tえ\no\tお\nn\tん\nnn\tん\nkyo\tきょ\nkya\tきゃ\nsyo\tしょ\n-\tー\n,\t、\n.\t。\n/\t・\n"
@@ -98,6 +101,7 @@ pub fn dic_with(more: str, together: str) -> Vec<u8> fails { tools.source.Bad } 
         collocations: [tools.collocations.Table { name: "together", text: together.clone() }],
         english: tools.english.Texts {
             own: ENGLISH, common: [tools.english.Common { text: b"machine\nlearning\nerror\nthis\nis\na\npen\n".to_vec(), cost: 8000 }],
+            rare: [], names: NAMES,
         },
         words: tools.words.Texts {
             dictionaries: [words], filter: "", aux: "", correction: "雰囲気\tふいんき\tふんいき\n",

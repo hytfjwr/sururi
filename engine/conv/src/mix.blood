@@ -100,6 +100,8 @@ pub struct Weights {
     single_leave: i32
     /// Japanese that starts in the middle of a kana, as え does behind com.
     torn: i32
+    /// Any but a word that can follow a name, inside a longer English word that is known: ら in Astra.
+    inside: i32
     /// What the person has written before, in either language, when it was used once. `again` is what
     /// an English word costs at least that makes kana as well and has something beside it.
     learned: i32
@@ -107,7 +109,7 @@ pub struct Weights {
     /// How much less a usual English word costs that could be kana as well.
     lean: i32
     /// An English word that takes kana along although only the last keys make none, as in おもいmas.
-    /// One more key may be missing there. Usual words and longer ones that are known do not pay this.
+    /// One more key may be missing there. Usual words and longer ones that are not rare do not pay this.
     held: i32
     /// A usual English word that is all there is, and makes kana only in part: vga is no vが then.
     alone: i32
@@ -120,7 +122,7 @@ pub const WEIGHTS: Weights = Weights {
     ambiguous: -200, fresh: 1500, short: 900, joined: 1500, ending: -2500, stray: 3400, wasted: 5000, unknown: 2500, digit: 1500, mark: 0,
     front: 1500, version: -1500,
     single: 1500, kana: 6000, symbol: 2000, rest: -500, partial: 500, guess: 1250, unfinished: 200, fall: 5000, turn: 2500, capital: 1600,
-    leave: 8000, single_leave: 1500, torn: 1500, learned: 2000, again: 2100, lean: 0, held: 3000, alone: -3000, mail: 4000, spelled: 1500,
+    leave: 8000, single_leave: 1500, torn: 1500, inside: 3000, learned: 2000, again: 2100, lean: 0, held: 3000, alone: -3000, mail: 4000, spelled: 1500,
 }
 
 /// English words that cost less are in the project's own list of what people write in Japanese.
@@ -209,6 +211,8 @@ struct Net {
     /// For each key, whether it shows that it is part of an English word, and whether it cannot be.
     shows: Vec<bool>
     kana: Vec<bool>
+    /// For each key, how far a known English word goes on that began in front of it.
+    known_to: Vec<u16>
     /// English words that the person has written before.
     learned: Vec<conv.past.Old>
     addresses: Vec<conv.address.Span>
@@ -344,6 +348,7 @@ fn build(
         groups: Vec.with_capacity(n),
         shows: Vec.with_capacity(n),
         kana: Vec.filled(n, false),
+        known_to: Vec.filled(n, 0),
         learned: [],
         addresses: [],
     }
@@ -572,10 +577,12 @@ fn Net.any_but_open(mut g: Net, d: [u8], lid: u16) -> conv.lattice.Reach {
     nearer(nearer(g.free.reach(d, lid), g.behind.reach(d, lid)), g.raised.reach(d, lid))
 }
 
-/// The same for a Japanese word that starts at a seam.
-fn Net.japanese(mut g: Net, x: base.dic.Dic, d: [u8], lid: u16, s: Seam) -> conv.lattice.Reach {
-    let leave = if x.pos(d, lid) & base.dic.POS_FOLLOWS != 0 { s.follow } else { s.leave }
-    nearer(g.free.reach(d, lid), nearer(far(g.behind.reach(d, lid), s.torn), far(g.raised.reach(d, lid), leave)))
+/// The same for a Japanese word that starts at a seam and goes on up to `end`.
+fn Net.japanese(mut g: Net, x: base.dic.Dic, d: [u8], lid: u16, s: Seam, end: u64) -> conv.lattice.Reach {
+    let follows = x.pos(d, lid) & base.dic.POS_FOLLOWS != 0
+    let torn = s.torn + if !follows && end <= s.known_to { s.inside } else { 0 }
+    let leave = if follows { s.follow } else { s.leave }
+    nearer(g.free.reach(d, lid), nearer(far(g.behind.reach(d, lid), torn), far(g.raised.reach(d, lid), leave)))
 }
 
 /// What it costs to go on in Japanese behind an English word.
@@ -585,21 +592,25 @@ struct Seam {
     /// Behind a word of `RAISED`, with a word that can follow any name, and with another one.
     follow: i32
     leave: i32
+    /// Inside a longer English word, which is where that ends, and what this costs.
+    known_to: u64
+    inside: i32
 }
 
-const NO_SEAM: Seam = Seam { torn: 0, follow: 0, leave: 0 }
+const NO_SEAM: Seam = Seam { torn: 0, follow: 0, leave: 0, known_to: 0, inside: 0 }
 
 fn Net.seam(g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weights) -> Seam {
     if g.l.ends[p * SLOTS + BEHIND] == NONE && g.l.ends[p * SLOTS + RAISED] == NONE { return NO_SEAM }
     // No word starts with ん.
     if g.groups[p].count > 0 && g.groups[p].codes.to_u8() == NN {
-        return Seam { torn: w.torn * 4, follow: w.leave, leave: w.leave }
+        return Seam { torn: w.torn * 4, follow: w.leave, leave: w.leave, ..NO_SEAM }
     }
+    let here = Seam { known_to: g.known_to[p].to_u64(), inside: w.inside, ..NO_SEAM }
     let last = t.keys[p - 1]
     let single = g.is_single(t, p)
     let state = base.romaji.step(d, x.romaji, 0, base.spell.fold(last))
     if is_vowel(t.keys[p]) {
-        if state.next != 0 { return Seam { torn: w.torn, follow: w.leave, leave: w.leave } }
+        if state.next != 0 { return Seam { torn: w.torn, follow: w.leave, leave: w.leave, ..here } }
     } else if single && state.next != 0 {
         // The T of Tしゃつ makes nothing with what is behind it, but the S of Sひんじゅく does. は and を
         // are words of their own.
@@ -611,10 +622,10 @@ fn Net.seam(g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weights) -> S
         let code = state.codes.to_u8()
         let particle = q == p + 2 && ((t.keys[p] == 'h' && t.keys[p + 1] == 'a') || (t.keys[p] == 'w' && t.keys[p + 1] == 'o'))
         if state.count > 0 && base.kana.is_hiragana(code) && code != TSU && code != NN && !particle {
-            return Seam { torn: w.torn, follow: w.leave, leave: w.leave }
+            return Seam { torn: w.torn, follow: w.leave, leave: w.leave, ..here }
         }
     }
-    Seam { torn: 0, follow: 0, leave: if single { w.single_leave } else { w.leave } }
+    Seam { leave: if single { w.single_leave } else { w.leave }, ..here }
 }
 
 /// Whether the key in front of `p` is a capital letter that stands alone, as the T of きょうはTしゃつ does,
@@ -731,7 +742,7 @@ fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
     let long = first == base.kana.LONG
     let tail = long && g.l.ends[p * SLOTS + FREE] != NONE
     let sounds = base.kana.is_hiragana(first)
-    let from = if tail { g.free.reach(d, id) } else if sounds { g.japanese(x, d, id, seam) } else { g.any_but_open(d, id) }
+    let from = if tail { g.free.reach(d, id) } else if sounds { g.japanese(x, d, id, seam, v.next.to_u64()) } else { g.any_but_open(d, id) }
     let cost = v.rare.to_i32() + if sounds || (long && !tail) { w.kana } else { w.symbol }
     g.put(from, p, v.next.to_u64(), FREE, id, id, AS_TYPED, 0, cost)
     if tail { return }
@@ -767,7 +778,7 @@ fn Net.add_kana(mut g: Net, x: base.dic.Dic, d: [u8], t: Typed, p: u64, w: Weigh
         // The word may still be on the way.
         if low != base.dic.NO_BEST {
             let cost = rare + w.partial + low.to_i32() * base.dic.BEST_UNIT + if g.is_single(t, p) { w.guess } else { 0 }
-            g.put(g.japanese(x, d, id, seam), p, n, FREE, id, id, AS_TYPED, 0, cost)
+            g.put(g.japanese(x, d, id, seam, n), p, n, FREE, id, id, AS_TYPED, 0, cost)
         }
         return
     }
@@ -818,7 +829,7 @@ fn Net.add_words(
         kinds += 1
         let cost = word.cost + more
         if p == 0 { cost += x.start_cost(d, pair.lid) }
-        g.put(g.japanese(x, d, pair.lid, seam), p, q, slot, pair.lid, pair.rid, word.value, flags, cost)
+        g.put(g.japanese(x, d, pair.lid, seam, q), p, q, slot, pair.lid, pair.rid, word.value, flags, cost)
     }
 }
 
@@ -874,7 +885,7 @@ fn Net.add_known(
                 found = true
                 let typed = t.keys.view_of()[p..q]
                 let odd = capitals > 0 && !is_cased(x, d, typed, letters, capitals, v.value)
-                let rare = late && v.cost >= USUAL && q - p < 4 && q - p < n
+                let rare = late && v.cost >= USUAL && q - p < n && (q - p < 4 || pair.flags & base.dic.NO_PREDICT != 0)
                 let is_all = t.ended && shown && v.cost < USUAL && q - p == n
                 let cost = v.cost + more + if rare { w.held } else { 0 } + if is_all { w.alone } else { 0 } + if odd { w.fall } else { 0 }
                     - if !shown && v.cost < USUAL { w.lean } else { 0 }
@@ -882,6 +893,9 @@ fn Net.add_known(
                 let raised = q - p < 3 && capitals == 1 && base.spell.is_upper(typed[0]) && !is_surface(x, d, v.value, typed)
                 let slot = if raised { RAISED } else { BEHIND }
                 let joined = if t.keys[p] == '.' || g.ends_address(p) { w.ending } else { w.joined }
+                if shown && !odd {
+                    for i in p + 1..q { g.known_to[i] = std.num.max(g.known_to[i], q.to_u16()) }
+                }
                 g.put(g.english(d, pair.lid, joined), p, q, slot, pair.lid, pair.rid, v.value, WORD | KNOWN, cost)
                 break
             }
