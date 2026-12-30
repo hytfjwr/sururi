@@ -76,7 +76,7 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
         defer { folder.remove() }
         let sealer = MemorySealer()
         let entries = [
-            word("へるみお", "Hermio", time: baseTime + 2), word("じゅうしょ", "東京都\n千代田区\r\n1-1", .text, time: baseTime),
+            word("へるみお", "Hermio", time: baseTime + 2), word("じゅうしょ", "東京都\n千代田区\n\n1-1", .text, time: baseTime),
             word("rust", "Rust言語", time: .max), word("はし", "橋", time: 0),
         ]
         let store = await open(folder.file, sealer)
@@ -87,7 +87,7 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
 
         let again = await open(folder.file, sealer)
         #expect(again.state == .ready && again.words == entries)
-        #expect(found(again.table, "じゅうしょ") == ["東京都\n千代田区\r\n1-1"] && found(again.table, "へるみお") == ["Hermio"])
+        #expect(found(again.table, "じゅうしょ") == ["東京都\n千代田区\n\n1-1"] && found(again.table, "へるみお") == ["Hermio"])
     }
 
     @Test func nothingIsThereAtFirst() async throws {

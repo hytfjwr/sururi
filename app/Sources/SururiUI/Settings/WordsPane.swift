@@ -46,7 +46,7 @@ private final class WordCell: NSView {
     override func accessibilityValue() -> Any? { [label, word.reading, line].compactMap { $0 }.joined(separator: "、") }
 
     private var label: String? { isExample ? "例" : word.kind == .text ? "定型文" : nil }
-    private var line: String { String(word.text.prefix(200).map { $0.isNewline ? " " : $0 }) }
+    private var line: String { word.text.prefix(200).inOneLine }
 
     override func draw(_ dirtyRect: NSRect) {
         let palette = Palette.current

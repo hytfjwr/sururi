@@ -148,7 +148,8 @@ final class WordEditor: NSViewController {
     /// What the fields say, with what is still being typed.
     var word: UserWord {
         UserWord(
-            reading: UserWord.normalized(reading.string) ?? "", text: trimmed(text.string), kind: chosen, time: InputMethod.now)
+            reading: UserWord.normalized(reading.string) ?? "", text: trimmed(UserWord.cleaned(text.string)), kind: chosen,
+            time: InputMethod.now)
     }
 
     /// Blanks around a word come from selecting it. In a text they may be meant.

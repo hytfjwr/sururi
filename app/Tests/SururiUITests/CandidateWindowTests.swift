@@ -1,5 +1,6 @@
 import AppKit
 import SururiCore
+import SururiEngine
 import Testing
 @testable import SururiUI
 
@@ -41,6 +42,15 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         let (content, _) = try #require(CandidateWindow.content(panel(keys("arigatiu"))))
         #expect(content.rows[0] == .init(number: nil, text: "ありがとう", tag: .correction))
         #expect(CandidateWindow.content(.hidden) == nil)
+    }
+
+    /// In a terminal a line break runs a command, so it must be seen before the text is taken.
+    @Test func whereALineEndsIsShown() throws {
+        let table = try UserTable([UserWord(reading: "けす", text: "rm -rf build\nmake", kind: .text, time: 1)])
+        let past = Past(main: .empty, recent: .empty, user: table)
+        let (content, _) = try #require(CandidateWindow.content(panel(keys("kesu"), past: past)))
+        #expect(content.rows.contains { $0.text == "rm -rf build ⏎ make" })
+        #expect("一\r\n二\u{2028}三\n".inOneLine == "一 ⏎ 二 ⏎ 三 ⏎ " && "一".inOneLine == "一" && "".inOneLine.isEmpty)
     }
 
     /// The head of the band stands where Tab goes, which is not the first row if that is what was typed.
@@ -241,11 +251,14 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
             .init(text: String(repeating: "次の会議までに確かめておきます。", count: 4), tag: .used), .init(text: "次の会議"),
         ], next: 0)
         let corrected = try content("kaigidi", [KeyPress(.tab), KeyPress(.down)])
+        let greeting = UserWord(reading: "おせわ", text: "いつもお世話になっております。\n架空商事の山田です。", kind: .text, time: 1)
+        let registered = Past(main: .empty, recent: .empty, user: try UserTable([greeting]))
+        let lines = try #require(CandidateWindow.content(panel(keys("osewa") + [KeyPress(.tab)], past: registered))).0
         let cases: [(String, CandidateView.Content)] = [
             ("typing", try content("kaigi")), ("tab", try content("kaigi", [KeyPress(.tab)])),
             ("correction", try content("kaigidi")), ("correction-selected", corrected),
             ("conversion", try content("kikaiwo", [KeyPress(.space), KeyPress(.space)], past: false)),
-            ("typed-first", try content("mozc")), ("long", long),
+            ("typed-first", try content("mozc")), ("long", long), ("lines", lines),
         ]
         func draw(_ content: CandidateView.Content, _ look: NSAppearance.Name, _ name: String, scale: CGFloat = 1) throws {
             let view = CandidateView()

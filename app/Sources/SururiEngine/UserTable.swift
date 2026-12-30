@@ -43,6 +43,23 @@ public struct UserWord: Equatable, Hashable, Sendable {
         return codes(text) == nil ? nil : text
     }
 
+    /// A text without what nobody can see in it: control characters, and marks that turn round the direction of a
+    /// line or take no room. With those one text could look like another. Each line ends in the same way.
+    public static func cleaned(_ text: String) -> String {
+        if !text.unicodeScalars.contains(where: isHidden) { return text }
+        var out = String.UnicodeScalarView()
+        for c in text { out.append(contentsOf: c.isNewline ? "\n".unicodeScalars : c.unicodeScalars.filter { !isHidden($0) }) }
+        return String(out)
+    }
+
+    private static func isHidden(_ c: Unicode.Scalar) -> Bool {
+        switch c.value {
+        case 0x09, 0x0A: false
+        case 0...0x1F, 0x7F...0x9F, 0x200B, 0x2028, 0x2029, 0x202A...0x202E, 0x2060, 0x2066...0x2069, 0xFEFF: true
+        default: false
+        }
+    }
+
     private static func codes(_ reading: String) -> [UInt8]? {
         guard let codes = Kana.encode(reading), (1...maxReading).contains(codes.count) else { return nil }
         return codes
@@ -51,7 +68,7 @@ public struct UserWord: Equatable, Hashable, Sendable {
     /// The codes of the reading, or nil if this cannot be registered.
     fileprivate var codes: [UInt8]? {
         guard Self.normalized(reading) == reading, (1...(kind == .word ? Self.maxWord : Self.maxText)).contains(text.utf8.count),
-              kind == .text || !text.contains(where: \.isNewline)
+              kind == .text || !text.contains(where: \.isNewline), !text.unicodeScalars.contains(where: Self.isHidden)
         else { return nil }
         return Self.codes(reading)
     }

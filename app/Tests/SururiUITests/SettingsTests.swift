@@ -524,7 +524,7 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         select([1, 2], in: pane)
         #expect(!pane.change.isEnabled && pane.remove.isEnabled)
         let cell = pane.tableView(pane.table, viewFor: nil, row: 1)
-        #expect(cell?.accessibilityValue() as? String == "定型文、おせわ、いつもお世話になっております。 架空商事の山田です。")
+        #expect(cell?.accessibilityValue() as? String == "定型文、おせわ、いつもお世話になっております。 ⏎ 架空商事の山田です。")
     }
 
     @Test func anEmptyDictionaryShowsExamples() async throws {

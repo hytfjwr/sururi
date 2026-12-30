@@ -1,6 +1,11 @@
 import AppKit
 import SururiCore
 
+extension StringProtocol {
+    /// Shows where a line ends.
+    var inOneLine: String { map { $0.isNewline ? " ⏎ " : String($0) }.joined() }
+}
+
 /// The window beside the text with suggestions or candidates. It never takes the focus.
 @MainActor
 public final class CandidateWindow {
@@ -158,7 +163,7 @@ public final class CandidateWindow {
         for i in first..<min(first + (selected == nil ? glance : page), list.count) {
             let choice = list[i]
             // A line break in a text from the history or the user dictionary would leave the row.
-            let text = choice.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+            let text = choice.text.inOneLine
             // Until one is selected, a digit belongs to the text.
             content.rows.append(.init(number: selected == nil ? nil : i - first + 1, text: text, tag: tag(choice)))
         }
