@@ -55,12 +55,6 @@ export class Stage {
     this.wake()
   }
 
-  /// Where an element is on the page.
-  place(e) {
-    const r = e.getBoundingClientRect()
-    return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }
-  }
-
   wake() {
     this.quiet = 0
     this.show()

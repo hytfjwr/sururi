@@ -79,10 +79,9 @@ function roomOf(frame, pieces) {
 }
 
 /// How wide each row is at a scale of 1.
-function widthsOf(frame, s, measure) {
-  const room = roomOf(frame, piecesOf(frame))
+function widthsOf(frame, s, measure, pieces = piecesOf(frame), room = roomOf(frame, pieces)) {
   return {
-    top: frame.keys.length * s.cell + piecesOf(frame).length * 2 * AIR,
+    top: frame.keys.length * s.cell + pieces.length * 2 * AIR,
     mid: frame.units.reduce((w, u, i) => w + measure(u[0]) * s.kana + room[i][0] + room[i][1], 0),
     low: frame.phrases.flatMap(cut).reduce((w, p) => w + measure(p[0]) * s.text + PAD * 2, 0),
   }
@@ -101,14 +100,16 @@ export function fits(frame, s, width, measure) {
 /// moves the ones before it. That is of no use for one that will not fit.
 export function layout(frame, s, width, measure, end = frame) {
   if (end !== frame && !fits(end, s, width, measure)) return layout(frame, s, width, measure)
-  const n = frame.keys.length, room = roomOf(frame, piecesOf(frame)), rows = widthsOf(end, s, measure)
+  const n = frame.keys.length, pieces = piecesOf(frame), room = roomOf(frame, pieces)
+  const last = end === frame ? pieces : piecesOf(end)
+  const rows = widthsOf(end, s, measure, last, end === frame ? room : roomOf(end, last))
   const wide = Math.max(rows.top, rows.mid, rows.low, 1)
   const space = between(s, width), k = width ? Math.min(s.max, Math.max(s.min, space / wide)) : 1
   // The end stays in sight when it does not fit.
   const place = w => (!width ? 0 : w > space ? (width + space) / 2 - w : (width - w) / 2)
   const fill = (row, from, to, keys) => { for (let i = 0; i < keys; i++) row.push(from + (to - from) * i / keys) }
 
-  const top = [], spot = [], mid = [], low = [], edges = new Set(piecesOf(end).flatMap(p => [p.a, p.b]))
+  const top = [], spot = [], mid = [], low = [], edges = new Set(last.flatMap(p => [p.a, p.b]))
   let x = place(rows.top * k)
   // The keys at both ends of a phrase keep away from its edge.
   for (let i = 0; i <= n; i++) {
