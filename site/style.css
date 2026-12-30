@@ -171,7 +171,7 @@ html:not(.threaded) .scale { border-image: linear-gradient(to right, var(--threa
 .slip { padding-top: 260px; grid-template-columns: 5fr 7fr; align-items: center; gap: 40px 72px }
 .slip .words { max-width: 30em; padding-right: 20px }
 .slip .typed { font-size: clamp(24px, 3.4vw, 54px) } .slip .typed b { color: var(--letters); font-weight: 400 }
-.guess .gloss { margin: 0 } .guess ol { list-style: none; padding: 0; margin-top: 56px; font: 400 clamp(28px, 4.2vw, 68px)/1.95 var(--font-type) }
+.guess ol { list-style: none; padding: 0; margin-top: 56px; font: 400 clamp(28px, 4.2vw, 68px)/1.95 var(--font-type) }
 .guess small { font: 400 15px var(--font-text); color: var(--accent); margin-inline-start: 62px } .guess li:last-child small { margin-inline-start: 22px }
 
 .own { grid-template-columns: 5fr 7fr; align-items: center; gap: 40px 72px }

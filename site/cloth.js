@@ -222,7 +222,7 @@ export class Cloth {
       const path = texture(gl, gl.NEAREST), rows = Math.ceil(points.length / 1024), data = new Float32Array(rows * 4096)
       points.forEach((p, i) => data.set(p, i * 4))
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1024, rows, 0, gl.RGBA, gl.FLOAT, data)
-      return { path, points, total: (points.length - 1) * 2, head: 0, settled: false, ...rest }
+      return { path, points, total: (points.length - 1) * 2, head: 0, ...rest }
     })
   }
 

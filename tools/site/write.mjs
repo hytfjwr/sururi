@@ -9,7 +9,7 @@ import { main, plays } from './examples.mjs'
 
 const OUT = 'build/site'
 rmSync(OUT, { recursive: true, force: true })
-cpSync('site', OUT, { recursive: true, filter: f => !f.endsWith('.DS_Store') && !f.endsWith('sentences.txt') })
+cpSync('site', OUT, { recursive: true, filter: f => !f.endsWith('.DS_Store') })
 const mark = name => readFileSync(`art/mark/${name}.svg`, 'utf8')
 for (const f of ['favicon.svg', 'favicon-32.png', 'touch-icon-180.png']) cpSync(`art/mark/${f}`, `${OUT}/${f}`)
 
@@ -74,7 +74,6 @@ const parts = {
   'name-en': inline(mark('name-en'), 'name', 'role="img" aria-label="Sururi"'),
   ...Object.fromEntries(['wide', 'short', 'phone'].map((n, i) => [`${n}-height`, heightOf(SIZES[i])])),
   'web-bytes': sizes.web, 'whole-bytes': sizes.whole,
-  'web-size': `${(sizes.web / 1e6).toFixed(1)} MB`, 'whole-size': `${(sizes.whole / 1e6).toFixed(1)} MB`,
 }
 
 const edit = (file, change) => writeFileSync(`${OUT}/${file}`, change(readFileSync(`${OUT}/${file}`, 'utf8')))
