@@ -185,8 +185,6 @@ final class Stage: NSView {
 final class Field: TextClient {
     let view: NSTextView
     weak var stage: Stage?
-    /// What went in for good since the last look.
-    var committed = ""
     private(set) var marked = Marked()
 
     init() {
@@ -222,7 +220,6 @@ final class Field: TextClient {
     private static let here = NSRange(location: NSNotFound, length: 0)
 
     func insert(_ text: String) {
-        committed += text
         marked = Marked()
         view.insertText(text, replacementRange: Self.here)
         // AppKit keeps the attributes of a text that goes in as it was shown.
@@ -311,7 +308,6 @@ final class Choices: ChoiceWindow {
     var onPick: (Int) -> Void = { _ in }
     let view = CandidateView()
     let window: Floating
-    private(set) var panel: Panel?
 
     init() {
         window = Floating(view, radius: CandidateView.Metrics.radius)
@@ -320,7 +316,6 @@ final class Choices: ChoiceWindow {
 
     func show(_ choices: Panel, at place: TextPlace, level: Int) {
         guard let (content, _) = CandidateWindow.content(choices) else { return hide() }
-        panel = choices
         let size = view.show(content)
         // The sheet stands for a screen that goes on below it.
         let screen = NSRect(x: 0, y: -400, width: Look.size.width, height: Look.size.height + 400)
@@ -330,7 +325,6 @@ final class Choices: ChoiceWindow {
     }
 
     func hide() {
-        panel = nil
         window.isHidden = true
     }
 }

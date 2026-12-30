@@ -5,7 +5,7 @@ enum Key: Equatable {
     /// Not a key: the history is opened from the input menu.
     case menu
 
-    /// The name in demo.json.
+    /// What is pressed, for messages and for the line with the keys.
     var name: String {
         switch self {
         case .character(let c): String(c)

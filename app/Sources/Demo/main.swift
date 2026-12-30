@@ -14,31 +14,7 @@
 //
 //   demo-<language>-<look>.png    the animation, as an animated PNG
 //   still-<language>-<look>.png   one frame of it, for people who want nothing to move
-//   history-<look>.png            the window of the history by itself, for the site
-//   demo.json                     what happened at each key
-//
-// The form of demo.json. Texts are those that were shown, and times are in milliseconds. What is said to
-// be missing has no entry at all.
-//
-//   duration        how long the whole takes
-//   scenes[]        id, and caption.ja, caption.en, meaning.en
-//   steps[]         one for each key, in order:
-//     scene         the id of its scene
-//     at, for       when it comes, and how long what it leads to is shown
-//     key           what was pressed: a character, or "space", "tab", "enter", "down", or "menu" for
-//                   opening the history from the input menu. Empty at the start of a scene.
-//     committed     what this key put into the text for good, or an empty string
-//     text          everything that is in the field for good
-//     marked[]      what is shown inline behind it, in parts: text, and style, which is "typing",
-//                   "phrase" or "focused"
-//     choices       the window of choices, missing while it is closed: kind ("suggestions" while typing,
-//                   "candidates" in a conversion), selected (the place in rows, missing if none is),
-//                   count (of all choices), and rows[] in sight with text and mark ("used" for one from
-//                   the history, "correction" for もしかして, missing for others)
-//     search        the history window, missing while it is closed: shown (the query as it is shown),
-//                   keys (as typed), selected (the place in rows, missing if there are none), and
-//                   rows[] with text, date, and found[], the parts of the text that match, as
-//                   [start, end] in UTF-16 units
+//   history-dark.png              the window of the history by itself, for the site
 import AppKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
