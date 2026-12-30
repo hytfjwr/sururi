@@ -6,17 +6,30 @@ struct WelcomePlace: Equatable {
     var screen: CGSize
     /// What the page keeps free under itself, for the Dock.
     var lift: CGFloat
+    /// The height of the menu bar.
+    var bar: CGFloat = 0
     var left: CGFloat { ((screen.width - WelcomeStage.size.width) / 2).rounded() }
     var top: CGFloat { screen.height - lift - WelcomeStage.size.height }
-    /// The page in the corner.
-    var corner: CGPoint { CGPoint(x: screen.width - WelcomeAside.size.width - 20, y: screen.height - WelcomeAside.size.height - 20) }
+
+    /// The window of the system settings comes up in the middle of the screen, and the last button to press is at its
+    /// lower right. On a screen narrower than this the light would lie over that button.
+    private static let narrow: CGFloat = 1425
+    /// Whether the small page is in the upper corner, not in the lower one.
+    func isHigh(_ side: WelcomeAside.Side) -> Bool { side == .adding && screen.width < Self.narrow }
+    /// The small page in the corner.
+    func corner(_ side: WelcomeAside.Side) -> CGRect {
+        let size = WelcomeAside.size
+        if isHigh(side) { return CGRect(origin: CGPoint(x: screen.width - size.width - 4, y: bar + 8), size: size) }
+        return CGRect(origin: CGPoint(x: screen.width - size.width - 20, y: screen.height - size.height - 20), size: size)
+    }
 }
 
 /// The light over the screen. It wells up from the lower edge, stays as the ground of the words, flows into
-/// the corner to make room, and sinks back to where it came from. Like the loom it knows no clock.
+/// the corner to make room, and sinks back to where it came from. If the corner is the upper one, this light
+/// sinks, and another one comes down from the upper edge. Like the loom it knows no clock.
 @MainActor
 final class Glow {
-    enum Spot: Equatable { case gone, page(WelcomePage), corner }
+    enum Spot: Equatable { case gone, page(WelcomePage), corner(WelcomeAside.Side) }
 
     /// Everything of it that changes from page to page.
     private struct Shape {
@@ -26,21 +39,31 @@ final class Glow {
         var edge: Float = 0
         var words = Frame.Color.zero, figure = Frame.Color.zero, corner = Frame.Color.zero
         var veil: Float = 0
+        /// Nothing of it is on the screen.
+        var isGone = true
 
         func mixed(_ other: Shape, _ share: Float) -> Shape {
             func mix(_ a: Frame.Color, _ b: Frame.Color) -> Frame.Color { a + (b - a) * share }
             return Shape(
                 energy: simd_mix(energy, other.energy, share), hill: hill + (other.hill - hill) * share, edge: simd_mix(edge, other.edge, share),
-                words: mix(words, other.words), figure: mix(figure, other.figure), corner: mix(corner, other.corner), veil: simd_mix(veil, other.veil, share))
+                words: mix(words, other.words), figure: mix(figure, other.figure), corner: mix(corner, other.corner), veil: simd_mix(veil, other.veil, share),
+                isGone: other.isGone && (isGone || share == 1))
         }
     }
 
     private let look: WelcomeLook
     /// If the person wants less movement, one light fades into the next.
     private let moves: Bool
-    var place: WelcomePlace { didSet { if place != oldValue { (from, to) = (shape(spot), shape(spot)) } } }
+    var place: WelcomePlace {
+        didSet {
+            guard place != oldValue else { return }
+            aim(at: spot)
+            (low.from, high.from) = (low.to, high.to)
+        }
+    }
     private(set) var spot = Spot.gone
-    private var from = Shape(), to = Shape()
+    /// From where to where the light at the lower edge goes, and the one at the upper edge.
+    private var low = (from: Shape(), to: Shape()), high = (from: Shape(), to: Shape())
     private var since = 0.0, length = 1.0
     private var drift = 3.0
     /// How fast it goes. More than 1 once the person does not want to wait.
@@ -55,13 +78,19 @@ final class Glow {
 
     init(_ look: WelcomeLook, _ place: WelcomePlace, moves: Bool = true) {
         (self.look, self.place, self.moves) = (look, place, moves)
-        to = shape(.gone)
+        aim(at: .gone)
         go(to: .page(.title), over: 4.6, after: 1.0)
     }
 
+    private func aim(at spot: Spot) {
+        low = (low.to, shape(spot, isHigh: false))
+        high = (high.to, shape(spot, isHigh: true))
+    }
+
     func go(to spot: Spot, over seconds: Double = 2.4, after wait: Double = 0) {
-        from = moves ? now : to
-        to = shape(spot)
+        let here = (now(low), now(high))
+        aim(at: spot)
+        if moves { (low.from, high.from) = here }
         self.spot = spot
         (since, length) = moves ? (-wait, seconds) : (0, Self.fade)
     }
@@ -76,12 +105,12 @@ final class Glow {
         if hasArrived { haste = 1 }
     }
 
-    var hasArrived: Bool { since >= length && time >= Self.surge }
+    var hasArrived: Bool { since >= length && time >= Self.end }
 
     private var share: Float { Float(Ease.both(since / length)) }
-    private var now: Shape { from.mixed(to, share) }
+    private func now(_ light: (from: Shape, to: Shape)) -> Shape { light.from.mixed(light.to, share) }
     /// How soft the desktop is behind it, from 0 to 1.
-    var softness: Double { Double(now.veil / Self.veil) }
+    var softness: Double { Double(now(low).veil / Self.veil) }
 
     // MARK: The shapes
 
@@ -91,14 +120,20 @@ final class Glow {
         return Frame.Color(Float(place.left + (left + right) / 2), Float((right - left) / 2), Float(high), most)
     }
 
-    private func shape(_ spot: Spot) -> Shape {
+    /// What becomes of one of the two lights. Its heights are over the edge that it comes from.
+    private func shape(_ spot: Spot, isHigh: Bool) -> Shape {
+        var side = WelcomeAside.Side.later
+        if case .corner(let now) = spot { side = now }
+        let spot = place.isHigh(side) == isHigh ? spot : .gone
         // Under the edge, where nothing of them is seen.
         func sunk(_ body: Frame.Color) -> Frame.Color { Frame.Color(body.x, body.y, -330, body.w) }
-        let corner = Frame.Color(Float(place.corner.x + 175), 185, Float(WelcomeAside.size.height) + 6, 1)
+        let small = place.corner(isHigh ? .adding : .later)
+        let corner = Frame.Color(Float(small.midX + 5), 185, Float((isHigh ? small.maxY : small.height) + 6), 1)
         var shape = Shape()
         shape.corner = sunk(corner)
         shape.veil = Self.veil
         shape.edge = look.isDark ? 0.18 : 0.25
+        shape.isGone = spot == .gone
         let (x, y): (Float, Float) = look.isDark ? (1.22, 0) : (1.50, 0.62)
         func set(_ energy: Float, _ hill: Float, words: (CGFloat, CGFloat, CGFloat), figure: (CGFloat, CGFloat, CGFloat, Float)) {
             shape.energy = look.isDark ? energy * 1.05 : energy * 0.68
@@ -133,30 +168,38 @@ final class Glow {
 
     // MARK: The picture
 
-    /// When the light of the opening has gone down to what stays.
-    private static let surge = 5.3
+    /// When the light of the opening has gone down to what stays. At first it wells up far over that.
+    private static let end = 5.3
+    private var surge: Float { moves ? Float(Ease.both(time / 2.3) * (1 - Ease.both((time - 2.1) / (Self.end - 2.1)))) : 0 }
 
-    /// The pictures to lay together. There are two only while one fades into the other. The threads shine on
-    /// the light, so it asks for theirs.
+    /// The pictures to lay together. There is more than one only while one fades into the other, or while the
+    /// light at the upper edge is there. The threads shine on the light, so it asks for theirs.
     func frames(with threads: Frame?) -> [Frame] {
-        if moves { return [frame(now, threads, weight: 1)] }
-        let share = share
-        return [(from, 1 - share), (to, share)].filter { $0.1 > 0 }.map { frame($0.0, threads, weight: $0.1) }
+        var frames: [Frame] = []
+        for (light, isHigh) in [(low, false), (high, true)] {
+            var parts: [(Shape, Float)] = [(light.from, 1 - share), (light.to, share)]
+            if moves { parts = [(now(light), 1)] }
+            for (shape, weight) in parts where weight > 0 && !(shape.isGone && (isHigh || surge == 0)) {
+                frames.append(frame(shape, threads, weight: weight, isHigh: isHigh))
+            }
+        }
+        return frames
     }
 
-    private func frame(_ shape: Shape, _ threads: Frame?, weight: Float) -> Frame {
+    /// Where it is going, for a Mac on which each spot is one picture.
+    var still: Frame { high.to.isGone ? frame(low.to, nil, isHigh: false) : frame(high.to, nil, isHigh: true) }
+
+    private func frame(_ shape: Shape, _ threads: Frame?, weight: Float = 1, isHigh: Bool) -> Frame {
         var frame = look.frame
         frame.time = Float(drift)
         frame.energy = shape.energy
         frame.hill = shape.hill
         frame.body = (shape.words, shape.figure, shape.corner)
         frame.veil = shape.veil
-        // At first it wells up far over what stays.
-        let surge = moves ? Float(Ease.both(time / 2.3) * (1 - Ease.both((time - 2.1) / (Self.surge - 2.1)))) : 0
-        frame.rise = max(shape.edge, surge)
+        frame.rise = isHigh ? 0 : max(shape.edge, surge)
         frame.weight = weight
-        frame.place = Frame.Color(Float(place.left), Float(place.lift), 0, 0)
-        frame.glow = threads?.glow ?? 0
+        frame.place = Frame.Color(Float(place.left), Float(place.lift), 0, isHigh ? 1 : 0)
+        frame.glow = isHigh ? 0 : threads?.glow ?? 0
         frame.light = threads?.light ?? frame.light
         return frame
     }

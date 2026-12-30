@@ -23,6 +23,9 @@ final class WelcomeCourse {
     private(set) var spot = Spot.page
     /// What stands in the corner. It stays until it has faded.
     private(set) var small: WelcomeAside?
+    private var side = WelcomeAside.Side.later
+    /// Where it stands, from the top left of the screen.
+    var smallRect: CGRect { glow.place.corner(side) }
     private(set) var time = 0.0
     /// When the page came up, at first or again.
     private var came = 0.0
@@ -89,6 +92,7 @@ final class WelcomeCourse {
     private func stepAside(_ side: WelcomeAside.Side) {
         guard spot != .gone else { return }
         spot = .corner
+        self.side = side
         stage.skipOpening()
         small = WelcomeAside(
             side, flow.words, look, moves: moves, painter: painter,
@@ -100,7 +104,7 @@ final class WelcomeCourse {
             onClose: { [weak self] in self?.close() })
         near = 0
         wait = moves ? 1.1 : 0
-        glow.go(to: .corner)
+        glow.go(to: .corner(side))
         change()
     }
 
@@ -187,6 +191,7 @@ final class WelcomeCourse {
 
     var corner: Standing {
         let come = Ease.both(near)
-        return Standing(alpha: come, below: moves ? (1 - come) * 12 : 0)
+        // It comes from the same edge as its light.
+        return Standing(alpha: come, below: moves ? (1 - come) * (glow.place.isHigh(side) ? -12 : 12) : 0)
     }
 }

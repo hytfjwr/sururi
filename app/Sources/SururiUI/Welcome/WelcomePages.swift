@@ -95,7 +95,7 @@ final class TitleSheet: PageSheet {
 
 final class AddSheet: PageSheet {
     override func build() {
-        addWords("入力ソースに\n追加する", "システム設定で、するりを加えます。\n手順は、画面の右下に出ます。")
+        addWords("入力ソースに\n追加する", "システム設定で、するりを加えます。\n手順は、画面の隅に出ます。")
         addButtons("システム設定を開く", .add)
     }
 }

@@ -392,7 +392,7 @@ private final class Desk {
         let list = choices.window
         if !list.isHidden { try put(picture(of: list), list.frame.offsetBy(dx: place.left, dy: place.top), course.page) }
         if let small = course.small, let loom = small.loom {
-            let rect = CGRect(origin: place.corner, size: WelcomeAside.size)
+            let rect = course.smallRect
             try put(smallFigure.draw(loom.picture()), rect, course.corner)
             try put(picture(of: small), rect, course.corner)
         }

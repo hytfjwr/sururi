@@ -12,7 +12,8 @@ enum StillLight {
         // How far it is through the colours, and how dense it is.
         var coarse = [Point](repeating: .zero, count: columns * rows)
         for y in 0..<rows {
-            for x in 0..<columns { coarse[y * columns + x] = light(frame, Point(Float(x * step), Float(height - y * step))) }
+            let up = Float(frame.place.w > 0.5 ? y * step : height - y * step)
+            for x in 0..<columns { coarse[y * columns + x] = light(frame, Point(Float(x * step), up)) }
         }
         let ramp = [frame.ramp.a, frame.ramp.b, frame.ramp.c, frame.ramp.d, frame.ramp.e, frame.ramp.f, frame.ramp.g, frame.ramp.h]
         let isDark = frame.dark > 0.5
@@ -43,7 +44,7 @@ enum StillLight {
             intent: .defaultIntent)
     }
 
-    /// `at` is measured from the lower left.
+    /// `at` is measured from the lower left, or from the upper left if it hangs there.
     private static func light(_ frame: Frame, _ at: Point) -> Point {
         let p = Point((at.x - frame.place.x) / 520, 1 - at.y / 520)
         let bend = sin(p.x * 3.1 + p.y * 1.7) * 0.05 + sin(p.x * 5.3 - p.y * 4.1) * 0.03
