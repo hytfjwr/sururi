@@ -254,6 +254,22 @@ fn lookup_differences(d: [u8], seed: u64) -> u64 {
         if entry(d, i).reading_len != reading(d, i).len() { bad += 1 }
     }
     if id_of(d, [0x80], [0x21]) is .Some(_) { bad += 1 }
+    // Every first code, in all the entries and in a part of them.
+    for code in 0..256 {
+        let s = rng.below(n)
+        for (from, to) in [(0u64, n), (s, s + rng.below(n - s + 1))] {
+            let (x, y) = narrow(d, from, to, 0, code.to_u8())
+            let there = 0u64
+            let lowest = to
+            for i in from..to {
+                let r = reading(d, i)
+                if r.len() == 0 || r[0] != code.to_u8() { continue }
+                there += 1
+                if i < lowest { lowest = i }
+            }
+            if y - x != there || (there > 0 && x != lowest) || x < from || y > to { bad += 1 }
+        }
+    }
     // `followers` against a scan of the pairs.
     let prev_at = column(d, H_PAIR_PREV)
     for _ in 0..200 {
@@ -477,4 +493,11 @@ test "damaged indexes and rows are refused or handled, never a trap" {
         assert !check(d[0..n])
     }
     assert tried == d.len() * 4
+    // The first codes have to be in order, and to stay inside the entries.
+    let firsts = d.len() - FIRSTS * 4
+    for (code, value) in [(0u64, 0xFFu8), (FIRSTS - 1, 0xFFu8), (FIRSTS - 1, 0u8)] {
+        let bad = d.clone()
+        for i in 0..2 { bad[firsts + code * 4 + i] = value }
+        assert !check(bad)
+    }
 }

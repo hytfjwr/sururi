@@ -534,7 +534,7 @@ fn new_bits(pairs: Vec<NewPair>, key: Key) -> u32 {
 
 /// How far the columns of the entries are written.
 struct Cursor {
-    at: [u64; 8]
+    at: [u64; 9]
     entry: u64
     pool: u64
 }
@@ -632,6 +632,15 @@ fn put_tops(n: u64, scores: u64, tops: u64, mut out: [u8]) {
     }
 }
 
+/// Where the entries of each first code start. The rest of the index has to be there.
+fn put_firsts(n: u64, firsts: u64, mut out: [u8]) {
+    let from: u64 = 0
+    for code in 0..hist.index.FIRSTS {
+        from = hist.index.lower_code(out, from, n, 0, code + 1)
+        put(mut out, firsts + code * 4, from.to_u32())
+    }
+}
+
 /// Writes a new index of everything in `old` (an index, or empty) and `rows` to `out` and returns
 /// its size. If `out` is too small, it returns a size that is enough and leaves no index there. The
 /// index equals one built from all the records at once, apart from the pair from the last record of
@@ -669,7 +678,7 @@ pub fn write(old: [u8], rows: [u8], mut out: [u8]) -> Option<u64> {
     put(mut out, 8, p.entries.to_u32())
     put(mut out, 12, m.to_u32())
     put(mut out, 16, p.pool.to_u32())
-    for i in 0..8 {
+    for i in 0..9 {
         put(mut out, hist.index.H_STARTS + i * 4, at[i].to_u32())
     }
     let c = Cursor { at, entry: 0, pool: 0 }
@@ -684,9 +693,10 @@ pub fn write(old: [u8], rows: [u8], mut out: [u8]) -> Option<u64> {
     copy_old(old, next, hist.index.count(old), mut out, mut c)
     put(mut out, at[0] + p.entries * 4, p.pool.to_u32())
     put_tops(p.entries, at[1], at[3], mut out)
-    for i in (at[7] + p.pool)..size {
+    for i in (at[7] + p.pool)..at[8] {
         out[i] = 0
     }
+    put_firsts(p.entries, at[8], mut out)
     .Some(size)
 }
 

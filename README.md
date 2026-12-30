@@ -7,7 +7,7 @@
 
 変換エンジンを [Blood](https://blood-lang.org/) で書いた、Mac 専用の日本語入力です。
 英単語や URL が混ざった文も、日本語と英字を切り替えずに続けて打てます。
-速さと軽さを最優先にしていて、1 打鍵の処理は履歴が 100 万件あっても中央値で <!-- number:key -->0.09 ミリ秒<!-- /number -->、アプリの大きさは <!-- number:app -->27 MB<!-- /number --> です。
+速さと軽さを最優先にしていて、1 打鍵の処理は履歴が 100 万件あっても中央値で <!-- number:key -->0.08 ミリ秒<!-- /number -->、アプリの大きさは <!-- number:app -->27 MB<!-- /number --> です。
 確定した文は暗号化し、履歴として Mac の中に保存します。
 外部との通信はありません。
 
@@ -76,7 +76,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-ja-dark.svg">
-  <img src="docs/images/numbers-ja-light.svg" width="100%" alt="1 打鍵の処理は、履歴が 100 万件あるときの中央値で 0.09 ms。60 Hz の画面が 1 回書き換わる時間の、ごく一部にあたる。アプリの大きさは 27 MB。メモリは、履歴が 10 万件のとき 47.9 MB。">
+  <img src="docs/images/numbers-ja-light.svg" width="100%" alt="1 打鍵の処理は、履歴が 100 万件あるときの中央値で 0.08 ms。60 Hz の画面が 1 回書き換わる時間の、ごく一部にあたる。アプリの大きさは 27 MB。メモリは、履歴が 10 万件のとき 47.9 MB。">
 </picture>
 
 | 測ったもの | 結果 |

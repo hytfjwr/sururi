@@ -7,11 +7,11 @@
       "ja": "速さ", "en": "Speed",
       "rows": [
         { "id": "key", "ja": "1 打鍵、履歴 100 万件", "en": "One key, history of 1,000,000", "unit": "ms",
-          "median": { "result": 0.09 }, "p99": { "result": 0.34 } },
+          "median": { "result": 0.08 }, "p99": { "result": 0.30 } },
         { "ja": "1 打鍵、履歴なし", "en": "One key, no history", "unit": "ms",
           "median": { "result": 0.04 }, "p99": { "result": 0.11 } },
         { "ja": "1 打鍵、アプリに渡す文字ができるまで（アプリとのやり取りと、候補の窓を描く時間は含まない）、履歴 10 万件", "en": "One key until the text for the app is ready (without handing it over, and without drawing the window of choices), history of 100,000", "unit": "ms",
-          "median": { "result": 0.26 }, "p99": { "result": 0.96 } },
+          "median": { "result": 0.24 }, "p99": { "result": 0.95 } },
         { "ja": "20 文字の変換", "en": "Converting 20 characters", "unit": "ms",
           "p99": { "result": 0.40 } },
         { "readme": { "ja": "約 60 文字の文を変換する", "en": "Convert a sentence of about 60 characters" },
