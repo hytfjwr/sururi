@@ -78,7 +78,10 @@ import Testing
     /// As many as a person may ever have. The order of their readings is that of the engine.
     @Test func manyWords() throws {
         let kana = Array("あいうえおかきくけこさしすせそん")
-        let words = (0..<10_000).map { i in word(String([kana[i % 16], kana[i / 16 % 16], kana[i / 256 % 16], kana[i / 4096]]), "語\(i)") }
+        let words = (0..<10_000).map { (i: Int) -> UserWord in
+            let reading: [Character] = [kana[i % 16], kana[i / 16 % 16], kana[i / 256 % 16], kana[i / 4096]]
+            return word(String(reading), "語\(i)")
+        }
         let table = try UserTable(words)
         for i in stride(from: 0, to: 10_000, by: 97) { #expect(find(table, words[i].reading) == ["語\(i)"]) }
     }

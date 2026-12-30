@@ -301,7 +301,8 @@ private final class Search {
         try search.enter()
         await search.settle()
         let left = try await search.store.search(SearchQuery("", dictionary: dictionary), limit: .max).sentences
-        #expect(left.map(\.text) == meetings.reversed().map(\.text).filter { $0 != "天気がよいので散歩します" })
+        let others = meetings.reversed().filter { $0.text != "天気がよいので散歩します" }
+        #expect(left.map(\.text) == others.map(\.text))
     }
 
     @Test func aKeyThatWaitsIsTakenBackByTheNextOne() async throws {
