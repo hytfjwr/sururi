@@ -357,7 +357,7 @@ final class SettingsSheet: PageSheet {
 final class DrawnMenu: NSView {
     private let look: WelcomeLook
     private static let rows: [(String, isOn: Bool)?] = [
-        ("ひらがな（するり）", true), nil, ("履歴を探す…", false), ("単語を登録…", false), ("確定した文を記録する", true), nil, ("設定…", false),
+        ("ひらがな (するり)", true), nil, ("履歴を探す…", false), ("単語を登録…", false), ("確定した文を記録する", true), nil, ("設定…", false),
         ("使い方…", false), ("するりについて", false),
     ]
 

@@ -61,25 +61,27 @@ enum WordLines {
         }
     }
 
+    // Not by characters: a voice mark behind the n of \n would make one of the two.
+
     private static func escaped(_ text: String) -> String {
-        var out = ""
-        for c in text {
+        var out = String.UnicodeScalarView()
+        for c in text.unicodeScalars {
             switch c {
-            case "\\": out += "\\\\"
-            case "\t": out += "\\t"
-            case _ where c.isNewline: out += "\\n"
+            case "\\": out.append(contentsOf: ["\\", "\\"])
+            case "\t": out.append(contentsOf: ["\\", "t"])
+            case "\n": out.append(contentsOf: ["\\", "n"])
             default: out.append(c)
             }
         }
-        return out
+        return String(out)
     }
 
     private static func unescaped(_ text: String) -> String {
-        var out = ""
+        var out = String.UnicodeScalarView()
         var isMarked = false
-        for c in text {
+        for c in text.unicodeScalars {
             if isMarked {
-                out += c == "n" ? "\n" : c == "t" ? "\t" : String(c)
+                out.append(c == "n" ? "\n" : c == "t" ? "\t" : c)
                 isMarked = false
             } else if c == "\\" {
                 isMarked = true
@@ -87,6 +89,6 @@ enum WordLines {
                 out.append(c)
             }
         }
-        return out
+        return String(out)
     }
 }

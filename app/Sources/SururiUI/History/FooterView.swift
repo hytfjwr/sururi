@@ -19,6 +19,9 @@ final class FooterView: NSView {
             }
         }
 
+        /// What stands behind the note, smaller.
+        fileprivate var warning: String? { self == .asking ? "元には戻せません。" : nil }
+
         /// The keys as they are drawn, with what they do.
         fileprivate var hints: [(key: String, does: String)] {
             switch self {
@@ -39,10 +42,14 @@ final class FooterView: NSView {
 
         /// Everything that stands here, to be read out.
         fileprivate var spoken: String {
+            if self == .asking { return question }
             var count: String?
             if case .results(let all) = self { count = all }
             return [count, note, keys].compactMap { $0 }.joined(separator: "、")
         }
+
+        /// The question with all that has to be known for an answer.
+        var question: String { [note, warning, keys].compactMap { $0 }.joined(separator: " ") }
     }
 
     static let height: CGFloat = 36
@@ -78,7 +85,7 @@ final class FooterView: NSView {
             palette.drawSymbol("trash", 13, palette.label, right: HistoryView.columnEnd, middle: middle)
             let question = TextLine(content.note ?? "", Self.questionFont, palette.label)
             question.draw(x: HistoryView.axis, baseline: TextLine.baseline(middle, Self.questionFont))
-            TextLine("元には戻せません。", Self.noteFont, palette.second)
+            TextLine(content.warning ?? "", Self.noteFont, palette.second)
                 .draw(x: HistoryView.axis + question.width + 8, baseline: TextLine.baseline(middle, Self.noteFont))
         case .incomplete, .failed:
             palette.drawSymbol("exclamationmark.triangle", 13, palette.correction, right: HistoryView.margin + 16, middle: middle)

@@ -664,7 +664,7 @@ private final class Search {
         try search.control("a")
         #expect(search.said.count == count)
         try search.commandBackspace()
-        #expect(search.said.last == "この文を履歴から消しますか? Enter で消す、Esc でやめる")
+        #expect(search.said.last == "この文を履歴から消しますか? 元には戻せません。 Enter で消す、Esc でやめる")
         try search.enter()
         await search.settle()
         #expect(search.said.last == "明日の会議はオンラインでお願いします、木曜 12:00、5 件中 2 件目")
