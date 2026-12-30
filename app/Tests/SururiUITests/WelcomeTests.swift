@@ -356,10 +356,22 @@ private final class Showing {
         for panel in [it.showing?.soft, it.showing?.light] { #expect(panel?.canBecomeKey == false) }
         for panel in [it.showing?.soft, it.showing?.light, it.showing?.page] {
             #expect(panel?.styleMask.contains(.nonactivatingPanel) == true && panel?.isKeyWindow == false)
-            #expect((panel?.level.rawValue ?? 99) < NSWindow.Level.mainMenu.rawValue)
         }
         // Neither the blur nor the light lies over the menu bar.
         #expect(it.showing?.soft?.frame.maxY == 1020 && it.showing?.light?.frame.maxY == 1020)
+    }
+
+    /// The system brings a window that is clicked, or shown again, before all the others of its level. The blur would
+    /// lie over the light and the words.
+    @Test func theBlurStaysBehindTheWords() async throws {
+        let it = try await Showing()
+        it.course?.pause()
+        it.pass()
+        let levels = [it.showing?.soft, it.showing?.light, it.showing?.page].compactMap { $0?.level.rawValue }
+        #expect(levels.count == 3 && zip(levels, levels.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(it.showing?.small?.level == it.showing?.page?.level)
+        // Over the Dock and under the menu bar.
+        #expect(levels.allSatisfy { $0 > Int(CGWindowLevelForKey(.dockWindow)) && $0 < NSWindow.Level.mainMenu.rawValue })
     }
 
     /// On a large screen all of it is larger, and what is clicked is what is seen.

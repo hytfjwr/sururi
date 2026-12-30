@@ -3,7 +3,11 @@ import AppKit
 /// A window of the welcome without anything of a window: no edge, no title, no shadow. Its app stays in the
 /// background, and it takes no key before it is clicked.
 final class WelcomePanel: NSPanel {
-    private let takesKeys: Bool
+    /// From the back to the front. Each has a level of its own, because the system brings a window that is clicked
+    /// before all the others of its level.
+    enum Depth: Int { case soft = 1, light, page }
+
+    private let depth: Depth
     var onEscape: () -> Void = {}
     /// Says whether a click or a key was only to hurry.
     var onTouch: () -> Bool = { false }
@@ -12,8 +16,8 @@ final class WelcomePanel: NSPanel {
     var onGoBack: () -> Void = {}
     var onGoOn: () -> Void = {}
 
-    init(_ view: NSView, _ look: WelcomeLook, takesKeys: Bool) {
-        self.takesKeys = takesKeys
+    init(_ view: NSView, _ look: WelcomeLook, _ depth: Depth) {
+        self.depth = depth
         super.init(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         title = "するりへようこそ"
         appearance = NSAppearance(named: look.isDark ? .darkAqua : .aqua)
@@ -24,12 +28,12 @@ final class WelcomePanel: NSPanel {
         isReleasedWhenClosed = false
         animationBehavior = .none
         // Over the Dock and under the menu bar.
-        level = NSWindow.Level(Int(CGWindowLevelForKey(.dockWindow)) + 1)
+        level = NSWindow.Level(Int(CGWindowLevelForKey(.dockWindow)) + depth.rawValue)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
         contentView = view
     }
 
-    override var canBecomeKey: Bool { takesKeys }
+    override var canBecomeKey: Bool { depth == .page }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
