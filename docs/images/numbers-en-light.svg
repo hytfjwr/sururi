@@ -3,9 +3,9 @@
 <text x="0" y="50" font-size="60" fill="#40292d" font-weight="600" letter-spacing="-1">0.09<tspan dx="6" font-size="24">ms</tspan></text>
 <text x="0" y="80" font-size="17" fill="#40292d">to handle one key</text>
 <text x="0" y="102" font-size="14" fill="#7a5a5e">median, 1,000,000 records</text>
-<text x="246" y="50" font-size="60" fill="#40292d" font-weight="600" letter-spacing="-1">23<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="246" y="50" font-size="60" fill="#40292d" font-weight="600" letter-spacing="-1">27<tspan dx="6" font-size="24">MB</tspan></text>
 <text x="246" y="80" font-size="17" fill="#40292d">size of the app</text>
-<text x="430" y="50" font-size="60" fill="#40292d" font-weight="600" letter-spacing="-1">43.2<tspan dx="6" font-size="24">MB</tspan></text>
+<text x="430" y="50" font-size="60" fill="#40292d" font-weight="600" letter-spacing="-1">47.9<tspan dx="6" font-size="24">MB</tspan></text>
 <text x="430" y="80" font-size="17" fill="#40292d">of memory</text>
 <text x="430" y="102" font-size="14" fill="#7a5a5e">with 100,000 records</text>
 <rect y="140" width="640" height="26" fill="#fbd3cf"/>
