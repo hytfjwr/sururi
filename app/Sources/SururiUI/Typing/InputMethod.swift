@@ -15,6 +15,8 @@ public final class InputMethod {
     let isSecure: () -> Bool
     /// The bundle identifier of the app in front.
     let front: () -> String?
+    /// Tells whether an app hands on what the person types.
+    let keys: KeyWatch
 
     private var history: HistoryWindow?
     private var settings: SettingsWindow?
@@ -42,20 +44,23 @@ public final class InputMethod {
 
     static var now: UInt32 { UInt32(clamping: Int(Date().timeIntervalSince1970)) }
 
+    /// `keyCount` tells how many keys have gone down since the login, on any keyboard and from any program that may type
+    /// for the person. Without it the keys of every app are taken for theirs.
     public convenience init(
         _ dictionary: DictionaryFile, _ store: HistoryStore, _ words: WordStore, _ preferences: Preferences,
         isSecure: @escaping () -> Bool = { IsSecureEventInputEnabled() },
-        front: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        front: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
+        keyCount: (() -> UInt32)? = { CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) }
     ) {
         let choices = CandidateWindow()
-        self.init(dictionary, store, words, preferences, choices: choices, isSecure: isSecure, front: front)
+        self.init(dictionary, store, words, preferences, choices: choices, isSecure: isSecure, front: front, keys: KeyWatch(count: keyCount))
         // After the start, which this must not hold up.
         DispatchQueue.main.async { choices.prepare() }
     }
 
     init(
         _ dictionary: DictionaryFile, _ store: HistoryStore, _ words: WordStore, _ preferences: Preferences,
-        choices: any ChoiceWindow, isSecure: @escaping () -> Bool, front: @escaping () -> String?
+        choices: any ChoiceWindow, isSecure: @escaping () -> Bool, front: @escaping () -> String?, keys: KeyWatch = .none
     ) {
         self.dictionary = dictionary
         self.store = store
@@ -64,6 +69,7 @@ public final class InputMethod {
         self.choices = choices
         self.isSecure = isSecure
         self.front = front
+        self.keys = keys
         preferences.onChange = { [weak self] in self?.apply() }
         store.onChange = { [weak self] in MainActor.assumeIsolated { self?.settings?.refresh() } }
         words.onChange = { [weak self] in self?.settings?.refresh() }
