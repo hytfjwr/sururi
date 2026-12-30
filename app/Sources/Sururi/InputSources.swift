@@ -66,7 +66,8 @@ final class InputSources: WelcomeHost {
     /// An app can also ask macOS to add it, and macOS asks the person then. But its settings refuse what they have
     /// not read yet, and they read only what has been added, so the question never comes.
     func openSystemSettings() {
-        // The system finds out by itself what is in the folder of the input methods, but takes its time.
+        // The app was opened before it was in the folder of the input methods, so it is missing in its own list and
+        // would not see that it has been added.
         if parent == nil { TISRegisterInputSource(bundle.bundleURL as CFURL) }
         known = Set(added.compactMap(name))
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")!)
