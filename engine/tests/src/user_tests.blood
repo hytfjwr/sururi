@@ -112,15 +112,25 @@ test "a text that stands alone is offered for its reading, and in no sentence" {
 
 test "a reading that has been begun is suggested behind the first lines" {
     let d = tests.small.dic()?
-    let user = tests.small.user([("とうきょうほんしゃ", "=東京都港区"), ("とうろく", "登録"), ("とうろくしゃ", "登録者"), ("とうばん", "当番")], NOW)
+    let user = tests.small.user([("とうきょうえき", "東京駅前"), ("とうろく", "登録"), ("とうろくしゃ", "登録者"), ("とうばん", "当番")], NOW)
     // The two with the shortest readings, and none of those in front moves.
     let s = suggest(d, user, [], "tou")
     assert s == "東京 東京駅 +当番 +登録 東大 "
-    assert !s.contains("登録者") && !s.contains("港区")
+    assert !s.contains("登録者") && !s.contains("東京駅前")
     // One code says too little, and pending keys leave only what can follow them.
     assert !suggest(d, user, [], "to").contains("+")
     assert suggest(d, user, [], "tour").contains("+登録 ") && !suggest(d, user, [], "tour").contains("当番")
-    assert !suggest(d, user, [], "touk").contains("登録") && suggest(d, user, [], "touk").contains("+東京都港区 ")
+    assert !suggest(d, user, [], "touk").contains("登録") && suggest(d, user, [], "touk").contains("+東京駅前 ")
+}
+
+test "a text that stands alone does not show before its whole reading has been typed" {
+    let d = tests.small.dic()?
+    let user = tests.small.user([("とうきょうえき", "=東京都港区"), ("addr", "=東京都港区1-2-3"), ("mail", "=taro@example.com")], NOW)
+    for keys in ["tou", "touk", "toukyou", "toukyouek", "a", "ad", "add", "ma", "mai"] {
+        assert !suggest(d, user, [], keys).contains("+")
+    }
+    assert suggest(d, user, [], "toukyoueki").starts_with("+東京都港区 ")
+    assert suggest(d, user, [], "addr").starts_with("+東京都港区1-2-3 ") && suggest(d, user, [], "mail").contains("+taro@example.com ")
 }
 
 test "a reading in letters is compared with the keys" {
@@ -128,11 +138,11 @@ test "a reading in letters is compared with the keys" {
     let user = tests.small.user([("addr", "=東京都港区1-2-3"), ("ty", "=Thank you"), ("@@", "=hanako@example.com"), ("mail", "=taro@example.com")], NOW)
     assert suggest(d, user, [], "addr").starts_with("+東京都港区1-2-3 ")
     assert suggest(d, user, [], "ADDR").starts_with("+東京都港区1-2-3 ")
-    assert suggest(d, user, [], "ad").contains("+東京都港区1-2-3 ")
     // These make no kana at all yet.
     assert suggest(d, user, [], "ty") == "+Thank you "
     assert suggest(d, user, [], "@@").starts_with("+hanako@example.com ")
-    assert suggest(d, user, [], "mai").contains("+taro@example.com ")
+    // A word is there before its end.
+    assert suggest(d, tests.small.user([("mokb", "もくば")], NOW), [], "mok").contains("+もくば ")
 }
 
 test "a word that the history suggests too is there once, with its mark" {

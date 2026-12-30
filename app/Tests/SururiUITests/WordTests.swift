@@ -56,6 +56,13 @@ import Testing
         #expect(words.map(\.kind) == [.word, .text, .text, .word] && words.allSatisfy { $0.time == 9 })
         #expect(WordLines.read("ただの文です。\nもう一行", time: 9).isEmpty && WordLines.read("", time: 9).isEmpty)
     }
+
+    /// Some lists begin with a mark that is not seen, and one from elsewhere may hide more.
+    @Test func whatIsHiddenInAList() {
+        let list = "\u{FEFF}やまだ\t山田\t名詞\r\nきど\t木\u{202E}戸\u{1B}[2J\t名詞\r\nけす\trm\\n\u{7}\t定型文\r\n"
+        let words = WordLines.read(list, time: 9)
+        #expect(words.map(\.reading) == ["やまだ", "きど", "けす"] && words.map(\.text) == ["山田", "木戸[2J", "rm\n"])
+    }
 }
 
 /// Nothing here puts a window on the screen.
@@ -115,6 +122,16 @@ import Testing
         try sheet.type("kisaragi", into: sheet.editor.reading)
         sheet.editor.confirm.performClick(nil)
         #expect(sheet.desk.words.words.map(\.reading) == ["きさらぎ"] && sheet.closed == 1)
+    }
+
+    /// A text that was copied from a page may have something in it that nobody sees.
+    @Test func whatIsHiddenInACopiedText() async throws {
+        let sheet = try await Sheet()
+        try sheet.type("jyuusyo", into: sheet.editor.reading)
+        sheet.editor.text.take("東京都\u{200B}架空町\u{202E}\r\n1-2-3")
+        #expect(sheet.editor.confirm.isEnabled && sheet.editor.problem == nil)
+        sheet.editor.confirm.performClick(nil)
+        #expect(sheet.desk.words.words.map(\.text) == ["東京都架空町\n1-2-3"] && sheet.closed == 1)
     }
 
     @Test func theKindIsGuessedUntilItIsChosen() async throws {

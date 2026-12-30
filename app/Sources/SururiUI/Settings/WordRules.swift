@@ -45,7 +45,7 @@ enum WordLines {
 
     /// Leaves out the lines that cannot be registered, and the head of a list.
     static func read(_ lines: String, time: UInt32) -> [UserWord] {
-        lines.split(whereSeparator: \.isNewline).compactMap { line in
+        UserWord.cleaned(lines).split(whereSeparator: \.isNewline).compactMap { line in
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard columns.count >= 2, let reading = UserWord.normalized(columns[0]) else { return nil }
             var word = UserWord(reading: reading, text: columns[1], kind: .word, time: time)

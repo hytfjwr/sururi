@@ -207,15 +207,17 @@ fn Line.add_word(mut v: Line, x: base.dic.Dic, d: [u8], word: u64, reading: [u8]
 struct Registered {
     /// Their reading has been typed.
     whole: Vec<u64>
-    /// Their reading starts with what has been typed, the shortest first.
+    /// Words whose reading starts with what has been typed, the shortest first.
     longer: Vec<u64>
+    /// Whether there is any such reading, that of a text included.
+    begun: bool
 }
 
 /// Looks up what has been typed in the user dictionary. `whole` is all of it as kana, or nothing if it
 /// is not complete, and the others are as in `run`. A reading in letters is compared with the keys: addr
 /// is no word, and has become あっdr.
 fn registered(x: base.dic.Dic, d: [u8], user: [u8], key: [u8], state: u8, whole: [u8], typed: [u8]) -> Registered {
-    let out = Registered { whole: [], longer: [] }
+    let out = Registered { whole: [], longer: [], begun: false }
     if user.is_empty() { return out }
     if !whole.is_empty() {
         let r = conv.user.exact(user, whole)
@@ -246,9 +248,12 @@ fn registered(x: base.dic.Dic, d: [u8], user: [u8], key: [u8], state: u8, whole:
     out
 }
 
-/// Keeps `i` if it is among the shortest so far.
+/// Keeps `i` if it is among the shortest so far. A text that stands alone may be an address or a number, and
+/// that is nothing to show to others while something else is typed.
 fn Registered.note(mut r: Registered, user: [u8], i: u64) {
     if r.whole.contains(i) || r.longer.contains(i) { return }
+    r.begun = true
+    if conv.user.entry(user, i).alone { return }
     r.longer.push(i)
     let at = r.longer.len() - 1
     while at > 0 && length(user, r.longer[at]) < length(user, r.longer[at - 1]) {
@@ -392,7 +397,7 @@ pub fn run(
     let fixed = correct(x, d, main, recent, p, v, starts, whole, typed, places(spans, typed), cheapest + SLACK, mut sheet)
     // With a letter stuck behind a kana, as in ありがtぷ, the input makes no sense as it is. But it may be
     // on the way to a reading in letters.
-    let odd = fixed > 0 && mine.whole.is_empty() && mine.longer.is_empty() && has_stray_letters(x, d, main, recent, p, key)
+    let odd = fixed > 0 && mine.whole.is_empty() && !mine.begun && has_stray_letters(x, d, main, recent, p, key)
     let skip = if odd { sheet.lines.len() - fixed } else { 0 }
     write(sheet, skip, fixed, limit, at, mut out)
 }

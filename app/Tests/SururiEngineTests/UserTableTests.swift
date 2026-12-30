@@ -30,6 +30,18 @@ import Testing
         #expect(word("め", "一\n二", .text).isValid && !word("め", "一\n二").isValid && !word("め", "一\r\n二").isValid)
     }
 
+    /// What nobody can see could make a text look like another one, or do something where it is written.
+    @Test func whatNobodySeesIsLeftOut() {
+        for hidden in ["\u{0}", "\u{7}", "\u{8}", "\u{1B}", "\u{7F}", "\u{9B}", "\u{200B}", "\u{202E}", "\u{2066}", "\u{FEFF}"] {
+            #expect(UserWord.cleaned("a\(hidden)b") == "ab" && !word("め", "a\(hidden)b", .text).isValid, "\(hidden.unicodeScalars)")
+        }
+        #expect(UserWord.cleaned("一\r\n二\r三\u{2028}四\u{85}五\n") == "一\n二\n三\n四\n五\n")
+        // Some signs are joined by one that is not seen either.
+        for text in ["一\n\t二", "👨‍👩‍👧", "葛󠄀", "か゛", "é", "", "שלום"] {
+            #expect(UserWord.cleaned(text) == text && (text.isEmpty || word("め", text, .text).isValid), "\(text)")
+        }
+    }
+
     @Test func theNewestOfAReadingComesFirst() throws {
         let table = try UserTable([
             word("はし", "橋本", ago: 5), word("い", "胃"), word("はし", "波志"), word("はしる", "走"), word("はし", "HASHI", .text, ago: 9),
