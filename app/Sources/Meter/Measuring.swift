@@ -35,8 +35,12 @@ extension Duration {
 
 func say(_ format: String, _ values: CVarArg...) { print(String(format: format, arguments: values)) }
 
+/// There is nothing that could be measured.
+struct Unmeasured: Error, CustomStringConvertible { var description: String }
+
 /// The middle, the 99th of 100 and the worst of some times in milliseconds.
 func spread(_ times: [Double]) -> String {
+    guard !times.isEmpty else { return "nothing was measured" }
     let sorted = times.sorted()
     return String(
         format: "median %.3f ms, 99%% %.3f ms, worst %.3f ms (%d)", sorted[sorted.count / 2],

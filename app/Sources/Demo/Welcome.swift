@@ -447,12 +447,17 @@ private final class Film {
             kCVPixelBufferHeightKey as String: height,
         ])
         writer.add(input)
-        writer.startWriting()
+        guard writer.startWriting() else { throw failure("not started") }
         writer.startSession(atSourceTime: .zero)
     }
 
+    private func failure(_ what: String) -> any Error { writer.error ?? Movie.Failure(what: what) }
+
     func add(_ image: CGImage) throws {
-        while !input.isReadyForMoreMediaData { usleep(500) }
+        while !input.isReadyForMoreMediaData {
+            guard writer.status == .writing else { throw failure("no longer written") }
+            usleep(500)
+        }
         var buffer: CVPixelBuffer?
         guard let pool = adaptor.pixelBufferPool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer
         else { throw Movie.Failure(what: "no buffer") }
@@ -463,13 +468,14 @@ private final class Film {
             bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         CVPixelBufferUnlockBaseAddress(buffer, [])
-        adaptor.append(buffer, withPresentationTime: CMTime(value: count, timescale: 60))
+        guard adaptor.append(buffer, withPresentationTime: CMTime(value: count, timescale: 60)) else { throw failure("not appended") }
         count += 1
     }
 
-    func finish() async {
+    func finish() async throws {
         input.markAsFinished()
         await writer.finishWriting()
+        guard writer.status == .completed else { throw failure("not written") }
     }
 }
 
@@ -497,7 +503,7 @@ func welcome(_ words: [String], into folder: URL) async throws {
     case "film":
         let film = try Film(folder.appending(path: "raw-\(name).mp4"), 2880, 1800, rate: 90_000_000)
         try await Desk(painter, look).play { try film.add($0) }
-        await film.finish()
+        try await film.finish()
     default: throw Movie.Failure(what: "unknown \(words[0])")
     }
 }

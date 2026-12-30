@@ -230,7 +230,10 @@ fn sentences(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bo
     std.sys.Stdio.write_out("all: ${bench.typo.percent(good, total)}, $good of $total; other than before the space: $changed\n")?
 }
 
-fn japanese(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+/// False if there is nothing to score.
+fn japanese(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool) -> bool
+    needs { std.sys.Stdio } fails { std.sys.IoError }
+{
     let lines: u64 = 0
     let wrong: u64 = 0
     let keys_typed: u64 = 0
@@ -281,14 +284,13 @@ fn japanese(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: boo
         }
         if flickered { flicker_lines += 1 }
     }
-    times.sort_u64()
+    let .Some((median, slow)) = bench.typo.spread(mut times) else { return false }
     let at_keys = bench.typo.percent(flickers, keys_typed)
     let at_lines = bench.typo.percent(flicker_lines, lines)
-    let median = times[times.len() / 2] / 1000
-    let slow = times[times.len() * 99 / 100] / 1000
     std.sys.Stdio.write_out("turned into letters: ${bench.typo.percent(wrong, lines)}, $wrong of $lines; ")?
-    std.sys.Stdio.write_out("for a moment: $at_keys of $keys_typed keys, $at_lines of the lines; ")?
+    std.sys.Stdio.write_out("for a moment: $at_keys of $keys_typed keys, $at_lines of the lines, $flicker_lines of $lines; ")?
     std.sys.Stdio.write_out("median $median us, 99% $slow us\n")?
+    true
 }
 
 /// Whether the keys of a word are those of kana from end to end, so that either can be meant.
@@ -682,9 +684,27 @@ fn others(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, v: [u8], verbose: bool)
     std.sys.Stdio.write_out("offered in English as well: ${bench.typo.percent(offered, lines)}, $offered of $lines\n")?
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+/// How many arguments a way of measuring needs, the dictionary and its own name among them; 0 for none.
+fn needed(kind: str) -> u64 {
+    if kind == "keys" || kind == "why" { return 2 }
+    if kind == "sentences" || kind == "japanese" || kind == "typing" { return 3 }
+    if kind == "middle" || kind == "cut" || kind == "others" { return 3 }
+    if kind == "people" || kind == "learned" || kind == "pairs" { return 4 }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let args = std.os.args()
+    let count = if args.len() < 2 { 0 } else { needed(args[1]) }
+    if count == 0 || args.len() < count {
+        std.sys.Stdio.eprintln("usage: mix <dictionary> keys|why <keys>... | sentences|japanese|typing|middle|cut|others <file> | pairs|people|learned <file> <frames>")
+        return 2
+    }
     let d = std.sys.Fs.read(args[0])?
+    if !base.dic.check(d) {
+        std.sys.Stdio.eprintln("mix: the dictionary is damaged")
+        return 1
+    }
     let x = base.dic.open(d)
     let w = weights(args)
     let verbose = false
@@ -704,17 +724,17 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             let r = settled(x, d, w, keys)
             std.sys.Stdio.write_out("at the end: ${tools.source.owned(r.look)} (${(std.perf.now_ns() - start) / 1000} us)\n")?
         }
-        return
+        return 0
     }
     if args[1] == "why" {
         for i in 2..args.len() {
             if !args[i].contains("=") { why(x, d, w, std.bytes.of_str(args[i]))? }
         }
-        return
+        return 0
     }
     let v = std.sys.Fs.read(args[2])?
     if args[1] == "sentences" { sentences(x, d, w, v, verbose)? }
-    if args[1] == "japanese" { japanese(x, d, w, v, verbose)? }
+    if args[1] == "japanese" && !japanese(x, d, w, v, verbose)? { return 1 }
     if args[1] == "typing" { typing(x, d, w, v, verbose)? }
     if args[1] == "middle" { middle(x, d, w, v, verbose)? }
     if args[1] == "cut" { cut(x, d, w, v, verbose)? }
@@ -722,4 +742,5 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
     if args[1] == "people" { people(x, d, w, v, std.sys.Fs.read(args[3])?, verbose)? }
     if args[1] == "learned" { learned(x, d, w, v, std.sys.Fs.read(args[3])?, verbose)? }
     if args[1] == "pairs" { pairs(x, d, w, v, std.sys.Fs.read(args[3])?, How { raised, verbose })? }
+    0
 }

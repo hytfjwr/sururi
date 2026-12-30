@@ -53,8 +53,11 @@ line() {
     goal=""
     if [ $# -gt 3 ]; then
         goal="(goal: at $4 $5%)"
-        awk -v v="$value" -v how="$4" -v g="$5" \
-            'BEGIN { exit !(v != "" && (how == "least" ? v + 0 >= g + 0 : v + 0 <= g + 0)) }' ||
+        # The percentage is cut off after one place, so a limit is checked against the "N of M" behind it.
+        counts=$(sed -n "s/.*$3[0-9.]*%[^,;0-9]*, \([0-9][0-9]*\) of \([0-9][0-9]*\).*/\1 \2/p" "$OUT/$2" 2> /dev/null | tail -1)
+        awk -v v="$value" -v how="$4" -v g="$5" -v counts="$counts" \
+            'BEGIN { split(counts, c, " ")
+                exit !(v != "" && (how == "least" ? v + 0 >= g + 0 : c[2] + 0 > 0 && 100 * c[1] <= g * c[2])) }' ||
             { missed=1; goal="$goal MISSED"; }
     fi
     # No value means that the program failed, which fails also a line without a goal.
@@ -95,7 +98,7 @@ line "  10,000 sentences" japanese-phrases "turned into letters: " most 0.5
 line "  the same, for a moment while typing" japanese-phrases "keys, "
 line "  with one kana missing in the middle" middle "middle: "
 line "  converted before the last key is typed" cut "last key: "
-line "  10,000 sentences, once 24 words were chosen as letters" learned "into letters: "
+line "  10,000 sentences, after one of 24 words was chosen as letters" learned "into letters: "
 echo "Not yet as in the end, more than 2 keys in front of the cursor:"
 line "  keys of the first sentences" typing "more than 2: "
 exit $missed

@@ -155,7 +155,18 @@ pub fn percent(a: u64, b: u64) -> str {
     "${v / 10}.${v % 10}%"
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+/// The median and the 99th of 100 of some times in nanoseconds, in microseconds. Without a time there is
+/// nothing to score, which it says.
+pub fn spread(mut times: Vec<u64>) -> Option<(u64, u64)> needs { std.sys.Stdio } {
+    if times.is_empty() {
+        std.sys.Stdio.eprintln("nothing to score")
+        return .None
+    }
+    times.sort_u64()
+    .Some((times[times.len() / 2] / 1000, times[times.len() * 99 / 100] / 1000))
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let args = std.os.args()
     let d = std.sys.Fs.read(args[0])?
     let x = base.dic.open(d)
@@ -217,6 +228,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             }
         }
     }
+    let .Some((median, slow)) = spread(mut times) else { return 1 }
     let sum: u64 = 0
     let total: u64 = 0
     for kind in 0..4 {
@@ -224,7 +236,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
         sum += right[kind]
         total += all[kind]
     }
-    times.sort_u64()
-    std.sys.Stdio.write_out("all: ${percent(sum, total)}, $sum of $total; median ${times[times.len() / 2] / 1000} us, 99% ${times[times.len() * 99 / 100] / 1000} us\n")?
+    std.sys.Stdio.write_out("all: ${percent(sum, total)}, $sum of $total; median $median us, 99% $slow us\n")?
     std.sys.Stdio.write_out("typed right, but corrected: ${percent(clean_noise, clean_keys)} of keys, ${percent(clean_ends, clean_words)} of words\n")?
+    0
 }
