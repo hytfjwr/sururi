@@ -80,10 +80,22 @@ struct Track {
 
     /// From figure to figure. The way between them swings.
     init(from: Stroke, to: Stroke) {
-        let start = from.points[from.points.count - 1], end = to.points[0]
-        let swing = max(150, simd_distance(start, end) * 0.75)
-        let run = Self.straight(to, 2.2)
-        let way = Stroke.curve(start, start + from.ends.end * swing, run - to.ends.start * swing, run, 120)
+        let start = from.points[from.points.count - 1], leaves = from.ends.end, enters = to.ends.start
+        let run = Self.straight(to, 2.2), far = simd_distance(start, run)
+        var way: [Point]
+        if run.x < 60 {
+            // At the left edge of the page there is no room to swing. The thread comes over the line or under it,
+            // and goes round in half a circle to where the line starts.
+            let bow: Float = 44, side: Float = start.y + leaves.y * 100 < run.y ? -1 : 1
+            let edge = run + Point(0, side * 2 * bow), turn = run + Point(-bow, side * bow)
+            let reach = far * 0.4, round = bow * 0.552, up = Point(0, side * round)
+            way = Stroke.curve(start, start + leaves * reach, edge + Point(reach, 0), edge, 120)
+            way += Stroke.curve(edge, edge - Point(round, 0), turn + up, turn).dropFirst()
+            way += Stroke.curve(turn, turn - up, run - enters * round, run).dropFirst()
+        } else {
+            let swing = max(150, far * 0.75)
+            way = Stroke.curve(start, start + leaves * swing, run - enters * swing, run, 120)
+        }
         self.init(from.points, brush: from.brush, way, to)
     }
 
