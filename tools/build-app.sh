@@ -16,7 +16,8 @@ SCOWL="$(tools/fetch-scowl.sh)"
 CONFIG="${CONFIG:-release}"
 APP=build/Sururi.app
 
-tools/build-engine.sh
+# make builds the engine again when its sources have changed.
+[ -f build/engine/libsururi.a ] && [ -f build/engine/sururi.h ] || tools/build-engine.sh
 [ -f build/sururi.dic ] && [ -f build/history.seed ] || tools/build-dictionary.sh
 [ -f build/icons/AppIcon.icns ] || swift tools/make-icons.swift app build/icons
 (cd app && swift build -c "$CONFIG" --product Sururi)

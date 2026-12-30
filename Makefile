@@ -34,7 +34,7 @@ help:
 
 ##@ Build and install
 
-build: build/sururi.dic build/icons/AppIcon.icns ## Build build/Sururi.app
+build: build/engine/libsururi.a build/sururi.dic build/icons/AppIcon.icns ## Build build/Sururi.app
 	@tools/build-app.sh
 
 install: build ## Build, then install or replace it on this Mac
@@ -140,7 +140,7 @@ build/engine/libsururi.a: $(call sources,api base conv hist pred) tools/build-en
 	@tools/build-engine.sh
 	@touch $@
 
-build/sururi.dic: $(call sources,base conv hist tools) $(wildcard engine/tools/*.tsv) tools/build-dictionary.sh tools/download.sh $(wildcard tools/fetch-*.sh)
+build/sururi.dic: $(call sources,base tools) $(wildcard engine/tools/*.tsv) tools/build-dictionary.sh tools/download.sh $(wildcard tools/fetch-*.sh) tools/mozc-data.sha256
 	@tools/build-dictionary.sh
 	@touch $@
 
