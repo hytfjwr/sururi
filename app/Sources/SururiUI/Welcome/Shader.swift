@@ -115,7 +115,7 @@ enum Shader {
         /// The light over the screen. It is clear where nothing is, and dense under the words.
         fragment float4 groundFragment(Whole in [[stage_in]], constant Frame& f [[buffer(0)]]) {
             float2 at = in.at * f.size;
-            float up = f.size.y - at.y;
+            float up = f.place.w > 0.5 ? at.y : f.size.y - at.y;
             float2 p = float2((at.x - f.place.x) / 520.0, 1.0 - up / 520.0);
             float g = grain(floor(in.position.xy));
             float v = f.dark > 0.5 ? smoke(f, p) : arc(f, p);

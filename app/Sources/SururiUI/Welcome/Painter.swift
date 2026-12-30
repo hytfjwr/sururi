@@ -38,8 +38,9 @@ struct Frame {
     var body: (Color, Color, Color) = (.zero, .zero, .zero)
     /// The middle of the faint lines, and how far they reach.
     var mesh: Color = Color(410, 260, 300, 200)
-    /// In the picture of the light, the left edge of the page and how far it is over the lower edge. In that
-    /// of the figure, from the third on, how far the picture goes beyond the page at the left and the top.
+    /// In the picture of the light, the left edge of the page, how far it is over the lower edge, and at last 1 if
+    /// the light hangs from the upper edge. All heights are from there then. In the picture of the figure, from
+    /// the third on, how far it goes beyond the page at the left and the top.
     var place: Color = .zero
 
     typealias Color = SIMD4<Float>
@@ -223,7 +224,7 @@ final class Painter: @unchecked Sendable {
     // MARK: Drawing
 
     /// The light, as large as the screen. Its grain is as coarse as points, so it needs only one pixel for
-    /// each. If there are two, their weights add up to one.
+    /// each. Where one fades into another, their weights add up to one.
     func draw(lights: [Frame], size: Point, into target: any MTLTexture, _ commands: any MTLCommandBuffer) {
         pass(commands, target) { encoder in
             encoder.setRenderPipelineState(ground)

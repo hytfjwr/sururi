@@ -93,7 +93,7 @@ final class WelcomeSky: NSView {
     func show(_ course: WelcomeCourse) {
         quietly {
             set(held, CGRect(origin: CGPoint(x: place.left, y: place.top), size: WelcomeStage.size), course.page)
-            set(heldSmall, CGRect(origin: place.corner, size: WelcomeAside.size), course.corner)
+            set(heldSmall, course.smallRect, course.corner)
         }
         guard let painter else { return showStill(course) }
         let threads = course.stage.loom?.picture()
@@ -104,7 +104,7 @@ final class WelcomeSky: NSView {
         }
         if let loom = course.small?.loom {
             if small == nil {
-                let sheet = Sheet(painter, CGRect(origin: place.corner, size: WelcomeAside.size), scale: scale)
+                let sheet = Sheet(painter, course.smallRect, scale: scale)
                 small = sheet
                 quietly { all.insertSublayer(sheet.layer, below: heldSmall) }
             }
@@ -129,7 +129,7 @@ final class WelcomeSky: NSView {
     private func showStill(_ course: WelcomeCourse) {
         quietly {
             set(line, CGRect(origin: CGPoint(x: place.left, y: place.top), size: WelcomeStage.size), course.figure)
-            set(ring, CGRect(origin: place.corner, size: WelcomeAside.size), course.corner)
+            set(ring, course.smallRect, course.corner)
             func draw(_ figure: Figure, _ layer: CAShapeLayer) {
                 layer.path = figure.stroke.path
                 layer.lineWidth = CGFloat(figure.stroke.brush) * 2
@@ -140,10 +140,10 @@ final class WelcomeSky: NSView {
             }
             ring.isHidden = course.small?.side != .adding
         }
-        guard spot != course.glow.spot, let frame = course.glow.frames(with: nil).last else { return }
+        guard spot != course.glow.spot else { return }
         spot = course.glow.spot
         drawing?.cancel()
-        let size = place.screen
+        let frame = course.glow.still, size = place.screen
         // It takes a moment, and the app may be answering keys.
         drawing = Task { [weak self] in
             let picture = await Task.detached(priority: .userInitiated) { StillLight.draw(frame, size) }.value

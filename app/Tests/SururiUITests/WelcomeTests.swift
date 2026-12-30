@@ -31,17 +31,19 @@ final class FakeWelcomeHost: WelcomeHost {
 /// A Mac on which nothing is ever shown. The time is told by the test.
 @MainActor
 private func surroundings(
-    isDark: Bool = false, moves: Bool = true, draws: Bool = false, apps: NotificationCenter = NotificationCenter(),
+    isDark: Bool = false, moves: Bool = true, draws: Bool = false, isSeen: Bool? = nil, apps: NotificationCenter = NotificationCenter(),
     screen: @escaping () -> WelcomeSurroundings.Screen = { .usual }, present: @escaping (NSWindow) -> Void = { _ in }
 ) -> WelcomeSurroundings {
     WelcomeSurroundings(
         screen: { _ in screen() },
-        makePainter: { draws ? Painter() : nil }, isDark: { isDark }, moves: { moves }, isSpoken: { false }, present: present, isSeen: { _ in draws },
+        makePainter: { draws ? Painter() : nil }, isDark: { isDark }, moves: { moves }, isSpoken: { false }, present: present, isSeen: { _ in isSeen ?? draws },
         front: { 1 }, apps: apps, makeClock: { _, _, _ in nil })
 }
 
 extension WelcomeSurroundings.Screen {
     fileprivate static let usual = Self(frame: NSRect(x: 0, y: 0, width: 1680, height: 1050), visible: NSRect(x: 0, y: 80, width: 1680, height: 940), bar: 30, scale: 1)
+    /// That of a small MacBook on which everything is shown larger.
+    fileprivate static let narrow = Self(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), visible: NSRect(x: 0, y: 76, width: 1280, height: 694), bar: 30, scale: 2)
     /// To the left of the usual one, and four times as large.
     fileprivate static let large = Self(
         id: 1, frame: NSRect(x: -3840, y: 100, width: 3840, height: 2160), visible: NSRect(x: -3840, y: 180, width: 3840, height: 2055), bar: 25, scale: 1)
@@ -56,15 +58,27 @@ private final class Showing {
     let window: WelcomeWindow
     var ends = 0
     var presented = 0
+
+    /// Where the thread of this size is on the screen.
+    func lies(_ size: CGSize) throws -> NSRect {
+        let light = try #require(showing?.light), sky = try #require(light.contentView?.subviews.first), root = try #require(sky.layer)
+        light.displayIfNeeded()
+        func all(in layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap { all(in: $0) } }
+        let layer = try #require(all(in: root).first { $0.bounds.size == size && ($0 is CAMetalLayer || $0 is CAShapeLayer) })
+        return light.convertToScreen(sky.convert(layer.convert(layer.bounds, to: root), to: nil))
+    }
+
     var screen: WelcomeSurroundings.Screen
 
     init(
-        _ source: InputSourceState = .absent, moves: Bool = false, draws: Bool = false, on screen: WelcomeSurroundings.Screen = .usual, first: Double = 6
+        _ source: InputSourceState = .absent, moves: Bool = false, draws: Bool = false, isSeen: Bool? = nil,
+        on screen: WelcomeSurroundings.Screen = .usual, first: Double = 6
     ) async throws {
         host = FakeWelcomeHost(source)
         self.screen = screen
         var count: () -> Void = {}, ask = { screen }
-        window = WelcomeWindow(host: host, method: desk.method, version: "1.2.3", surroundings(moves: moves, draws: draws, apps: apps, screen: { ask() }) { _ in count() })
+        let surroundings = surroundings(moves: moves, draws: draws, isSeen: isSeen, apps: apps, screen: { ask() }) { _ in count() }
+        window = WelcomeWindow(host: host, method: desk.method, version: "1.2.3", surroundings)
         count = { [weak self] in self?.presented += 1 }
         ask = { [weak self] in self?.screen ?? screen }
         window.onClose = { [weak self] in self?.ends += 1 }
@@ -244,23 +258,63 @@ private final class Showing {
     /// layer of a view begins.
     @Test(arguments: [false, true], [WelcomeSurroundings.Screen.usual, .large]) func theThreadLiesUnderItsWords(draws: Bool, screen: WelcomeSurroundings.Screen) async throws {
         let it = try await Showing(moves: draws, draws: draws, on: screen, first: 15)
-        func lies(_ size: CGSize) throws -> NSRect {
-            let light = try #require(it.showing?.light), sky = try #require(light.contentView?.subviews.first), root = try #require(sky.layer)
-            light.displayIfNeeded()
-            func all(in layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap { all(in: $0) } }
-            let layer = try #require(all(in: root).first { $0.bounds.size == size && ($0 is CAMetalLayer || $0 is CAShapeLayer) })
-            return light.convertToScreen(sky.convert(layer.convert(layer.bounds, to: root), to: nil))
-        }
         guard !draws || it.course?.stage.loom != nil else { return }
         let page = try #require(it.showing?.page), zoom = screen.zoom, lift = screen.place.lift
         let around = draws ? WelcomeSky.margin : Point(0, 0)
         let size = draws ? CGSize(width: 940, height: 560 + lift) : WelcomeStage.size
-        let thread = try lies(size)
+        let thread = try it.lies(size)
         #expect(thread.minX == page.frame.minX - CGFloat(around.x) * zoom && thread.maxY == page.frame.maxY + CGFloat(around.y) * zoom)
         #expect(thread.size == CGSize(width: size.width * zoom, height: size.height * zoom))
         it.course?.pause()
         it.pass()
-        #expect(try lies(WelcomeAside.size) == it.showing?.small?.frame)
+        #expect(try it.lies(WelcomeAside.size) == it.showing?.small?.frame)
+    }
+
+    /// The last button to press in the system settings would be under the lower corner there.
+    @Test(arguments: [false, true]) func theWayIsInTheUpperCornerOfANarrowScreen(draws: Bool) async throws {
+        let it = try await Showing(moves: draws, draws: draws, isSeen: true, on: .narrow, first: 15)
+        guard !draws || it.course?.stage.loom != nil else { return }
+        it.course?.flow.goOn()
+        it.course?.flow.add()
+        it.pass()
+        let size = WelcomeAside.size
+        #expect(it.showing?.small?.frame == NSRect(origin: NSPoint(x: 1280 - 4 - size.width, y: 800 - 38 - size.height), size: size))
+        #expect(try it.lies(WelcomeAside.size) == it.showing?.small?.frame)
+        try it.press("もどる")
+        #expect(it.page == .add && it.course?.spot == .page && it.showing?.small == nil)
+        // What waits for the person to come back is where it is on every other screen.
+        it.course?.pause()
+        it.pass()
+        #expect(it.showing?.small?.frame.origin == NSPoint(x: 1280 - 20 - size.width, y: 20))
+        #expect(try it.lies(WelcomeAside.size) == it.showing?.small?.frame)
+    }
+
+    /// The person may choose another size for the screen while the way is told.
+    @Test func theWayGoesToTheOtherCornerWithTheScreen() async throws {
+        let it = try await Showing(on: .narrow)
+        it.course?.flow.goOn()
+        it.course?.flow.add()
+        it.pass()
+        it.screen = .usual
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        it.pass()
+        #expect(it.showing?.small?.frame.origin == NSPoint(x: 1680 - WelcomeAside.size.width - 20, y: 20))
+        #expect(it.course?.glow.frames(with: nil).map(\.place.w) == [0])
+    }
+
+    /// Without a graphics processor the light is one picture for each page, and the first page needs its own too.
+    @Test func theStillLightIsThereFromTheFirstPageOn() async throws {
+        let it = try await Showing(moves: false)
+        let root = try #require(it.showing?.light?.contentView?.subviews.first?.layer), place = it.screen.place
+        func all(in layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap { all(in: $0) } }
+        var picture: CGImage?
+        for _ in 0..<500 where picture == nil {
+            try await Task.sleep(for: .milliseconds(10))
+            picture = all(in: root).lazy.filter { $0.bounds.size == place.screen }.compactMap { $0.contents.map { $0 as! CGImage } }.first
+        }
+        let light = try #require(picture), data = [UInt8](try #require(light.dataProvider?.data as Data?))
+        let words = (x: Int(place.left) + 100, y: Int(place.top) + 300)
+        #expect(data[words.y * light.bytesPerRow + words.x * 4 + 3] > 230)
     }
 
     @Test func itClosesOnEveryPage() async throws {
@@ -596,8 +650,10 @@ private final class Showing {
     }
 
     /// The course of the welcome at one page or in the corner, with everything where it ends up.
-    private func course(_ look: WelcomeLook, _ page: WelcomePage, _ side: WelcomeAside.Side? = nil, painter: Painter?, _ desk: Desk) -> WelcomeCourse {
-        let host = FakeWelcomeHost(), place = WelcomePlace(screen: CGSize(width: 1680, height: 1050), lift: 84)
+    private func course(
+        _ look: WelcomeLook, _ page: WelcomePage, _ side: WelcomeAside.Side? = nil, painter: Painter?, _ desk: Desk, on place: WelcomePlace = Self.usual
+    ) -> WelcomeCourse {
+        let host = FakeWelcomeHost()
         let course = WelcomeCourse(host, desk.method, version: "1.2.3", look, place, moves: painter != nil, painter: painter)
         host.turn(course.flow, to: page)
         switch side {
@@ -610,6 +666,8 @@ private final class Showing {
     }
 
     private static let states: [(WelcomePage, WelcomeAside.Side?)] = WelcomePage.allCases.map { ($0, nil) } + [(.add, .adding), (.add, .later)]
+    private static let usual = WelcomePlace(screen: CGSize(width: 1680, height: 1050), lift: 84)
+    private static let narrow = WelcomePlace(screen: CGSize(width: 1280, height: 800), lift: 76, bar: 30)
 
     /// The light alone, as it lies over whatever is behind it.
     private func light(_ course: WelcomeCourse, _ painter: Painter?) throws -> CGImage {
@@ -635,7 +693,7 @@ private final class Showing {
     /// Every text that stands on the light, where it is on the screen, and its colour.
     private func texts(_ course: WelcomeCourse) throws -> [(String, CGRect, NSColor)] {
         let root: NSView = course.spot == .corner ? try #require(course.small) : course.stage, place = course.glow.place
-        let origin = course.spot == .corner ? place.corner : CGPoint(x: place.left, y: place.top)
+        let origin = course.spot == .corner ? course.smallRect.origin : CGPoint(x: place.left, y: place.top)
         return all(in: root).filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap { view in
             let rect = view.convert(view.bounds, to: root).offsetBy(dx: origin.x, dy: origin.y)
             if let label = view as? NSTextField, let color = label.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor {
@@ -655,8 +713,9 @@ private final class Showing {
         let desk = Desk(), look = isDark ? WelcomeLook.dark : .light
         var lowest = 21.0
         // Without the graphics processor it is much slower, and the pages are much the same.
-        for (page, side) in Self.states where draws || page == .title || page == .type || side == .adding {
-            let course = course(look, page, side, painter: painter, desk)
+        let states = Self.states.map { ($0, $1, Self.usual) } + [(.add, .adding, Self.narrow)]
+        for (page, side, place) in states where draws || page == .title || page == .type || side == .adding {
+            let course = course(look, page, side, painter: painter, desk, on: place)
             // The light drifts, so not only at one moment.
             for _ in 0..<(draws ? 2 : 1) {
                 let image = try light(course, painter), data = [UInt8](try #require(image.dataProvider?.data as Data?)), row = image.bytesPerRow
@@ -682,13 +741,69 @@ private final class Showing {
                         }
                     }
                     if goal == Contrast.enough { lowest = min(lowest, worst) }
-                    #expect(worst >= goal, "\(text) on \(page) \(side.map { "\($0)" } ?? "")")
+                    #expect(worst >= goal, "\(text) on \(page) \(side.map { "\($0)" } ?? "") at \(place.screen.width)")
                 }
                 for _ in 0..<30 { course.advance(by: 0.1) }
             }
         }
         #expect(lowest < 21)
         if ProcessInfo.processInfo.environment["SURURI_PICTURES"] == "1" { print("the lowest contrast of the welcome is", lowest) }
+    }
+
+    /// What is pressed in the system settings, from the upper left of their window: the first button, the first word
+    /// of the row to choose, and the last button.
+    private static let presses: [(String, CGRect)] = [
+        ("+", CGRect(x: 54, y: 515, width: 24, height: 24)), ("the row", CGRect(x: 332, y: 157, width: 74, height: 25)),
+        ("Add", CGRect(x: 554, y: 464, width: 70, height: 24)),
+    ]
+
+    /// The window of the system settings comes up in the middle between the menu bar and the Dock, 723 by 625 points
+    /// large. The sizes are those of MacBooks and small displays, some with everything shown larger.
+    @Test(arguments: [false, true]) func nothingToPressIsUnderTheLight(draws: Bool) throws {
+        let painter = draws ? Painter() : nil
+        if draws, painter == nil { return }
+        let desk = Desk()
+        let sizes: [(CGFloat, CGFloat)] = [(1024, 768), (1280, 800), (1440, 900)] + (draws ? [(1147, 745), (1280, 1024), (1352, 878), (1512, 982), (1728, 1117)] : [])
+        for (width, height) in sizes {
+            let place = WelcomePlace(screen: CGSize(width: width, height: height), lift: 76, bar: 30)
+            let course = course(.light, .add, .adding, painter: painter, desk, on: place)
+            let left = (width - 723) / 2, top = (place.bar + height - place.lift - 625) / 2
+            for _ in 0..<(draws ? 3 : 1) {
+                let image = try light(course, painter), data = [UInt8](try #require(image.dataProvider?.data as Data?))
+                for (name, rect) in Self.presses {
+                    let part = rect.offsetBy(dx: left, dy: top)
+                    var sum = 0
+                    for y in Int(part.minY)..<Int(part.maxY) { for x in Int(part.minX)..<Int(part.maxX) { sum += Int(data[y * image.bytesPerRow + x * 4 + 3]) } }
+                    let cover = Double(sum) / Double(255 * Int(part.width) * Int(part.height))
+                    #expect(cover < 0.25 && !part.intersects(course.smallRect), "\(name) at \(width) x \(height)")
+                }
+                for _ in 0..<30 { course.advance(by: 0.1) }
+            }
+        }
+    }
+
+    /// The light at the upper edge is there only while the way is told, and takes no work before and after.
+    @Test(arguments: [false, true]) func theUpperLightComesAndGoes(moves: Bool) {
+        let desk = Desk(), host = FakeWelcomeHost()
+        func hangs(_ course: WelcomeCourse, after seconds: Double) -> [Bool] {
+            for _ in 0..<Int(seconds * 10) { course.advance(by: 0.1) }
+            return course.glow.frames(with: nil).map { $0.place.w == 1 }
+        }
+        let course = WelcomeCourse(host, desk.method, version: "1.2.3", .light, Self.narrow, moves: moves, painter: moves ? Painter() : nil)
+        #expect(hangs(course, after: 12) == [false])
+        course.flow.goOn()
+        #expect(hangs(course, after: 4) == [false])
+        course.flow.add()
+        #expect(Set(hangs(course, after: 0.3)) == [false, true])
+        #expect(hangs(course, after: 4) == [true] && course.glow.still.place.w == 1 && course.glow.softness == 0)
+        course.flow.goBack()
+        #expect(Set(hangs(course, after: 0.3)) == [false, true] && course.glow.still.place.w == 0)
+        #expect(hangs(course, after: 4) == [false])
+        course.flow.add()
+        #expect(hangs(course, after: 4) == [true])
+        course.close()
+        #expect(hangs(course, after: 0.3) == [true])
+        #expect(hangs(course, after: 4) == [] && course.isOver)
     }
 
     @Test func voiceOverFindsEverything() throws {
@@ -720,14 +835,14 @@ private final class Showing {
         let desk = Desk(), painter = Painter()
         for (look, name, desktop) in [(WelcomeLook.light, NSAppearance.Name.aqua, 0.86), (.dark, .darkAqua, 0.12)] {
             for (canvas, suffix) in [(painter, ""), (nil, "-still")] where canvas != nil || suffix != "" {
-                for (page, side) in Self.states where suffix == "" || page == .title || page == .settings {
-                    let course = course(look, page, side, painter: canvas, desk), size = course.glow.place.screen
+                let states = Self.states.map { ($0, $1, Self.usual) } + [(.add, .adding, Self.narrow)]
+                for (page, side, place) in states where suffix == "" || page == .title || page == .settings || place == Self.narrow {
+                    let course = course(look, page, side, painter: canvas, desk, on: place), size = place.screen
                     let view = NSView(frame: NSRect(origin: .zero, size: size)), sky = NSImageView(frame: view.bounds)
                     sky.image = NSImage(cgImage: try light(course, canvas), size: size)
                     view.addSubview(sky)
-                    let place = course.glow.place
                     let part: NSView = side == nil ? course.stage : try #require(course.small)
-                    let origin = side == nil ? CGPoint(x: place.left, y: place.top) : place.corner
+                    let origin = side == nil ? CGPoint(x: place.left, y: place.top) : course.smallRect.origin
                     let figure = side == nil ? page.figure : side == .adding ? .plus : nil
                     if let figure {
                         let line = StrokeView(figure.stroke, look.accent, part.frame.size)
@@ -745,7 +860,8 @@ private final class Showing {
                     words.image?.addRepresentation(alone)
                     view.addSubview(words)
                     try picture(
-                        view, size: size, look: name, name: "welcome-\(side.map { "\($0)" } ?? "\(page)")\(suffix)-\(look.isDark ? "dark" : "light")",
+                        view, size: size, look: name,
+                        name: "welcome-\(side.map { "\($0)" } ?? "\(page)")\(place == Self.narrow ? "-narrow" : "")\(suffix)-\(look.isDark ? "dark" : "light")",
                         ground: NSColor(white: desktop, alpha: 1))
                 }
             }

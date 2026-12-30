@@ -121,7 +121,7 @@ final class WelcomeShowing: NSObject {
             NSRect(x: frame.minX + x * zoom, y: frame.maxY - (y + size.height) * zoom, width: size.width * zoom, height: size.height * zoom)
         }
         page?.setFrame(rect(place.left, place.top, WelcomeStage.size), display: false)
-        small?.setFrame(rect(place.corner.x, place.corner.y, WelcomeAside.size), display: false)
+        if let corner = course?.smallRect { small?.setFrame(rect(corner.minX, corner.minY, corner.size), display: false) }
     }
 
     @objc private func screensChanged() { move(to: surroundings.screen(screen?.id)) }

@@ -66,7 +66,7 @@ struct WelcomeSurroundings {
 
         /// In the points of the pages, not in those of the screen.
         var place: WelcomePlace {
-            WelcomePlace(screen: CGSize(width: frame.width / zoom, height: frame.height / zoom), lift: max(24, (visible.minY - frame.minY) / zoom))
+            WelcomePlace(screen: CGSize(width: frame.width / zoom, height: frame.height / zoom), lift: max(24, (visible.minY - frame.minY) / zoom), bar: bar / zoom)
         }
     }
 
