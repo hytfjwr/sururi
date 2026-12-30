@@ -303,6 +303,43 @@ private final class Showing {
         #expect(it.course?.isPaused == true)
     }
 
+    /// Somebody opens it from the terminal and goes back to the browser, or closes the system settings after adding.
+    @Test func whatWasMeantBeforeDoesNotPutItAside() async throws {
+        let it = try await Showing(first: 0.5)
+        func goesElsewhere(_ app: pid_t) {
+            it.showing?.appCame(app)
+            it.apps.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        }
+        goesElsewhere(2)
+        #expect(it.course?.spot == .page)
+        it.course?.flow.goOn()
+        it.course?.flow.add()
+        it.pass()
+        it.host.source = .added
+        it.pass(2)
+        goesElsewhere(3)
+        #expect(it.page == .select && it.course?.spot == .page)
+        // The clock goes on until that time is over, though nothing moves any more.
+        #expect(it.course?.isStill == false)
+        it.pass(1.5)
+        #expect(it.course?.isStill == true)
+        goesElsewhere(4)
+        #expect(it.course?.isPaused == true)
+    }
+
+    /// A click is not for what cannot be seen yet, nor for what is on its way out.
+    @Test func clicksGoToWhatIsSeen() async throws {
+        let it = try await Showing(moves: true, draws: true, first: 0.5)
+        guard it.course?.stage.loom != nil else { return }
+        let soft = try #require(it.showing?.soft)
+        #expect(soft.ignoresMouseEvents)
+        it.pass(2)
+        #expect(!soft.ignoresMouseEvents)
+        it.course?.pause()
+        it.pass(0.1)
+        #expect(soft.ignoresMouseEvents)
+    }
+
     /// The settings come before it, and it comes back when they close.
     @Test func anotherWindowOfSururi() async throws {
         let it = try await Showing()

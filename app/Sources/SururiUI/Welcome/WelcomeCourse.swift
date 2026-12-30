@@ -24,6 +24,8 @@ final class WelcomeCourse {
     /// What stands in the corner. It stays until it has faded.
     private(set) var small: WelcomeAside?
     private(set) var time = 0.0
+    /// When the page came up, at first or again.
+    private var came = 0.0
     /// How far the page has gone, and how far the small one has come.
     private var away = 0.0, near = 0.0
     /// The words wait until the light is where they are to stand.
@@ -80,6 +82,9 @@ final class WelcomeCourse {
     /// The person has turned to something else. What is left of the welcome waits in the corner.
     func pause() { if spot == .page { stepAside(.later) } }
     var isPaused: Bool { spot == .corner && !flow.isWaiting }
+    /// The page has come up so lately that the person may still be doing what they meant to do before: going back
+    /// to the app they came from, or closing the system settings.
+    var hasJustCome: Bool { spot == .page && time - came < 3 }
 
     private func stepAside(_ side: WelcomeAside.Side) {
         guard spot != .gone else { return }
@@ -107,6 +112,7 @@ final class WelcomeCourse {
     func comeBack() {
         guard spot == .corner else { return }
         spot = .page
+        came = time
         wait = moves ? 1.0 : 0
         glow.go(to: .page(flow.page), over: 2.2)
         change()
@@ -149,7 +155,8 @@ final class WelcomeCourse {
             near = max(0, near - seconds / 0.5)
             if near == 0 { small = nil }
         }
-        var isBusy = before != (away, near) || wait > 0 || !glow.hasArrived || spot == .gone
+        // The clock must not rest before it has told that some time has passed.
+        var isBusy = before != (away, near) || wait > 0 || !glow.hasArrived || spot == .gone || hasJustCome
         if hasBegun, spot != .page || wait == 0, stage.advance(by: seconds) { isBusy = true }
         if let small, wait == 0 || spot != .corner, small.advance(by: seconds) { isBusy = true }
         self.isBusy = isBusy

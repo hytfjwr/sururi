@@ -30,8 +30,6 @@ final class WelcomeShowing: NSObject {
 
     /// The app in front, as far as it is known.
     private var front: pid_t?
-    /// Until then another app that comes to the front does so because a window of Sururi has closed.
-    private var expectsApp = Date.distantPast
     /// The window of Sururi that the welcome has made room for.
     private weak var other: NSWindow?
 
@@ -169,9 +167,10 @@ final class WelcomeShowing: NSObject {
     /// Brings the windows to where the course is.
     private func arrange(_ course: WelcomeCourse) {
         guard let soft, let page, let sky, let screen else { return }
-        soft.alphaValue = course.glow.softness
-        // Clicks go to what is behind as soon as it is on its way out.
-        soft.ignoresMouseEvents = course.spot != .page
+        let softness = course.glow.softness
+        soft.alphaValue = softness
+        // Clicks go to what is behind before there is anything to see, and as soon as it is on its way out.
+        soft.ignoresMouseEvents = course.spot != .page || softness < 0.02
         if course.spot == .page {
             if !isUp {
                 isUp = true
@@ -191,7 +190,7 @@ final class WelcomeShowing: NSObject {
             sky.hold(Self.picture(of: course.stage, scale: screen.scale * screen.zoom))
             page.orderOut(nil)
         }
-        if course.spot != .page, course.glow.softness < 0.002, soft.isVisible { soft.orderOut(nil) }
+        if course.spot != .page, softness < 0.002, soft.isVisible { soft.orderOut(nil) }
 
         if let view = course.small, course.spot == .corner {
             if (small?.contentView as? Enlarged)?.page !== view {
@@ -260,12 +259,11 @@ final class WelcomeShowing: NSObject {
     func appCame(_ app: pid_t) {
         let isNew = app != front
         front = app
-        guard isNew, app != getpid(), Date() > expectsApp else { return }
-        pause()
+        if isNew, app != getpid() { leave() }
     }
 
     @objc private func spaceChanged() {
-        pause()
+        leave()
         // The menu bar may be hidden here.
         screensChanged()
     }
@@ -280,10 +278,12 @@ final class WelcomeShowing: NSObject {
     @objc private func windowWent(_ note: Notification) {
         guard let window = note.object as? NSWindow, window === other else { return }
         other = nil
-        expectsApp = Date() + 1
         if course?.isPaused == true { course?.comeBack() }
         wake()
     }
+
+    /// The person goes somewhere else.
+    private func leave() { if course?.hasJustCome == false { pause() } }
 
     private func pause() {
         course?.pause()
