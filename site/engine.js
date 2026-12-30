@@ -9,17 +9,17 @@ const text = new TextDecoder()
 const OPEN = 0, KANA = 2
 const ENDED = 1, ENGLISH = 2, OTHER = 4
 
-export const isLetter = c => (c | 32) >= 0x61 && (c | 32) <= 0x7a
-export const isDigit = c => c >= 0x30 && c <= 0x39
-export const isUpper = c => c >= 0x41 && c <= 0x5a
+const isLetter = c => (c | 32) >= 0x61 && (c | 32) <= 0x7a
+const isDigit = c => c >= 0x30 && c <= 0x39
+const isUpper = c => c >= 0x41 && c <= 0x5a
 const isAlphanumeric = c => isLetter(c) || isDigit(c)
 
-export function fullWidth(c) {
+function fullWidth(c) {
   const odd = { 0x20: '\u3000', 0x22: '\u201d', 0x27: '\u2019', 0x60: '\u2018', 0x7e: '\u301c', 0x5c: '\uffe5' }
   return odd[c] ?? String.fromCharCode(0xff01 - 0x21 + c)
 }
 
-export class Engine {
+class Engine {
   /// `dictionary` is a Uint8Array. It is copied into the memory of the engine once.
   constructor(instance, dictionary) {
     this.x = instance.exports
@@ -87,8 +87,7 @@ export class Engine {
     for (let i = d[2] | d[3] << 8; i > 0; i--) {
       const flags = d[at + 1], from = at + 3
       units.push({
-        keys: d[at], codes: [...d.slice(from, from + d[at + 2])], english: !!(flags & 1), first: !!(flags & 2),
-        waiting: !!(flags & 4), known: !!(flags & 8),
+        keys: d[at], codes: [...d.slice(from, from + d[at + 2])], english: !!(flags & 1), waiting: !!(flags & 4),
       })
       at = from + d[at + 2]
     }
@@ -121,10 +120,12 @@ export class Engine {
         size += d[p + 2] | d[p + 3] << 8
         heads.push({ reading: d[p], head: d[p + 1] })
       }
-      const from = at + 8 + parts * 6
+      const from = at + 8 + parts * 6, head = d[at + 12] | d[at + 13] << 8
       list.push({
         corrected: !!(d[at + 2] & 1), rid: d[at + 4] | d[at + 5] << 8, parts: heads,
         reading: [...d.slice(from, from + reading)], text: text.decode(d.subarray(from + reading, from + reading + size)),
+        /// The text of the first part without its particles.
+        headText: text.decode(d.subarray(from + reading, from + reading + head)),
       })
       at += d[at] | d[at + 1] << 8
     }
@@ -169,6 +170,53 @@ function fullOnes(codes, english) {
   return full
 }
 
+/// The ASCII characters that are full width everywhere in some of the codes, each with that form.
+function widthsIn(codes, full, from = 0, to = codes.length) {
+  const table = new Map(), half = new Set()
+  for (let i = from; i < to; i++) {
+    const c = codes[i]
+    if (c >= 0x80) continue
+    if (full[i]) table.set(String.fromCharCode(c), fullWidth(c))
+    else half.add(String.fromCharCode(c))
+  }
+  for (const c of half) table.delete(c)
+  return table
+}
+
+const restyle = (text, table) => Array.from(text, c => table.get(c) ?? c).join('')
+
+const PRINTABLE = Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i)
+const TO_HALF = new Map(PRINTABLE.map(c => [fullWidth(c), String.fromCharCode(c)]))
+const TO_FULL = new Map(PRINTABLE.map(c => [String.fromCharCode(c), fullWidth(c)]))
+
+/// The ways to write a phrase that has ASCII in its reading: in its widths, without the duplicates this
+/// makes, and with the first one in half and in full width.
+function inWidths(texts, codes, full, from = 0, to = codes.length) {
+  const table = widthsIn(codes, full, from, to)
+  const list = [...new Set(texts.map(t => restyle(t, table)))]
+  // The other width of a number is often wanted, and that of a word hardly ever.
+  let place = codes.slice(from, to).every(c => c < 0x80 && !isLetter(c)) ? 1 : list.length
+  for (const other of [TO_HALF, TO_FULL]) {
+    const variant = restyle(list[0], other)
+    if (!list.includes(variant)) list.splice(place++, 0, variant)
+  }
+  return list
+}
+
+/// Adds those that are not there yet, the first at `index`, or at the end of a shorter list.
+function add(list, texts, index) {
+  index = Math.min(index, list.length)
+  for (const t of texts) if (!list.includes(t)) list.splice(index++, 0, t)
+}
+
+/// How everything begins that follows a noun, but not the endings of 見た and 寝よう.
+const BEHIND_NOUNS = [
+  'を', 'が', 'は', 'に', 'へ', 'と', 'で', 'も', 'の', 'や', 'か', 'まで', 'より', 'だ', 'なら', 'など', 'じゃ', 'って',
+  'こそ', 'しか', 'さえ', 'ばかり', 'くらい', 'ぐらい',
+]
+
+const isHiragana = c => c >= 'ぁ' && c <= 'ゖ'
+
 /// How many days it is from today to the day that a word speaks of.
 const DAYS = {
   きょう: 0, ほんじつ: 0, ひづけ: 0, あした: 1, あす: 1, みょうにち: 1, あさって: 2, しあさって: 3,
@@ -176,7 +224,7 @@ const DAYS = {
 }
 
 /// The date or the time that such a word stands for, in figures.
-function figures(word, now) {
+function written(word, now) {
   const at = new Date(now * 1000)
   if (word === 'いま' || word === 'じこく') {
     const minute = at.getMinutes()
@@ -185,7 +233,19 @@ function figures(word, now) {
   if (!Object.hasOwn(DAYS, word)) return []
   at.setDate(at.getDate() + DAYS[word])
   const month = at.getMonth() + 1, day = at.getDate()
-  return [`${at.getFullYear()}/${month}/${day}`, `${month}月${day}日（${'日月火水木金土'[at.getDay()]}）`]
+  return [`${at.getFullYear()}/${month}/${day}`, `${month}月${day}日(${'日月火水木金土'[at.getDay()]})`]
+}
+
+/// The date or the time that a phrase such as 今日は or 今 speaks of, with the same particles.
+function figures(first, engine, now) {
+  const [part] = first.parts
+  if (first.parts.length !== 1) return []
+  const tail = first.text.slice(first.headText.length)
+  return written(engine.kana(first.reading.slice(0, part.head)), now).map(head => {
+    // Only the ASCII codes and what stands beside them matter for the widths.
+    const codes = [...Array.from(head, c => (c < '\x80' ? c.charCodeAt(0) : 0x80)), ...first.reading.slice(part.head)]
+    return restyle(head + tail, widthsIn(codes, fullOnes(codes, [])))
+  })
 }
 
 /// What has been typed, with the cursor always at its end.
@@ -206,6 +266,18 @@ export class Line {
   type(key) {
     this.keys.push({ key, use: OPEN })
     // A kana that stood still may turn out to be a part of the word that is typed.
+    for (const k of this.keys) if (!k.spelled) k.use = OPEN
+    this.read()
+  }
+
+  /// Takes the keys of a field that was changed elsewhere than at its end. Those in front of the change
+  /// stay what they are.
+  retype(keys) {
+    if (!keys.length) return this.clear()
+    let same = 0
+    while (same < keys.length && this.keys[same]?.key === keys[same]) same++
+    this.keys.length = same
+    for (const key of keys.slice(same)) this.keys.push({ key, use: OPEN })
     for (const k of this.keys) if (!k.spelled) k.use = OPEN
     this.read()
   }
@@ -240,7 +312,7 @@ export class Line {
     if (!codes.length) return
     const keys = codes.flatMap(c => this.engine.spelling(c))
     for (const key of keys) this.keys.push({ key, use: KANA, spelled: true })
-    this.units.push({ keys: keys.length, codes, english: false, first: false, waiting: false, known: false })
+    this.units.push({ keys: keys.length, codes, english: false, waiting: false })
   }
 
   /// The n of nka made ん only thanks to the k. Once that is gone it needs the keys that make it alone.
@@ -277,7 +349,7 @@ export class Line {
           : c < 0x80 ? (full[i] ? fullWidth(c) : String.fromCharCode(c)) : this.engine.kana([c])
       }
       return {
-        text: shown, english: u.english, waiting: u.waiting, first: u.first,
+        text: shown, english: u.english, waiting: u.waiting,
         keys: String.fromCharCode(...this.keys.slice(keyFrom, key).map(k => k.key)),
       }
     })
@@ -299,7 +371,7 @@ export class Line {
     const words = this.units.filter(u => u.english && u.codes.every(isLetter)).length
     if (list[0]?.corrected && words > 1) {
       const text = this.text
-      return [{ text, reading, corrected: false, parts: [], rid: 0 }, ...list.filter(c => c.text !== text)].slice(0, limit)
+      return [{ text, reading, corrected: false, parts: [] }, ...list.filter(c => c.text !== text)].slice(0, limit)
     }
     return list
   }
@@ -309,10 +381,7 @@ export class Line {
     const english = codes.map((c, i) => c < 0x80 && i > 0 && i + 1 < codes.length && isAlphanumeric(codes[i - 1]) && isAlphanumeric(codes[i + 1]))
     const lower = c => (isUpper(c) ? c | 32 : c)
     for (let i = 0; i < shown.length && i < codes.length && lower(shown[i]) === lower(codes[i]); i++) english[i] = shownEnglish[i]
-    const full = fullOnes(codes, english)
-    const half = new Set(codes.filter((c, i) => c < 0x80 && !full[i]))
-    codes.forEach((c, i) => { if (full[i] && !half.has(c)) text = text.replaceAll(String.fromCharCode(c), fullWidth(c)) })
-    return text
+    return restyle(text, widthsIn(codes, fullOnes(codes, english)))
   }
 
   /// Cuts everything into phrases, each with the ways to write it.
@@ -323,55 +392,69 @@ export class Line {
     const units = this.units.flatMap(u => {
       if (!u.waiting) return [u]
       const made = this.engine.flush(this.state)
-      return made.length === u.keys ? made.map(c => ({ keys: 1, codes: [c], english: c < 0x80 })) : u.codes.map(c => ({ keys: 1, codes: [c], english: true }))
+      return (made.length === u.keys ? made : u.codes).map(c => ({ keys: 1, codes: [c], english: c < 0x80, waited: true }))
     })
     ;[this.units, this.state] = keep
     const codes = units.flatMap(u => u.codes)
     const english = units.flatMap(u => u.codes.map(() => u.english))
     const phrases = this.engine.convert(codes, { fixed, now: this.now })
     if (!phrases) return null
-    // Where the keys of each code begin.
-    const starts = []
+    // Where the keys of each code begin, and where the codes of each unit do.
+    const starts = [], firsts = []
     let key = 0
-    for (const u of units) { u.codes.forEach(() => starts.push(key)); key += u.keys }
+    for (const u of units) { firsts.push(starts.length); u.codes.forEach(() => starts.push(key)); key += u.keys }
     starts.push(key)
     const full = fullOnes(codes, english)
+    // The keys that the person has typed for some of the codes.
+    const keysIn = (from, to) => units.flatMap((u, i) => {
+      const first = firsts[i], end = first + u.codes.length
+      if (from <= first && end <= to) return this.keys.slice(starts[first], starts[first] + u.keys).map(k => k.key)
+      return u.codes.slice(Math.max(0, from - first), Math.max(0, to - first)).flatMap(c => this.engine.spelling(c))
+    })
+    // Some of the codes as they are shown.
+    const shown = (from, to) => codes.slice(from, to)
+      .map((c, i) => (c >= 0x80 ? this.engine.kana([c]) : full[from + i] ? fullWidth(c) : String.fromCharCode(c))).join('')
+    // The right id of the word in front.
+    let before = 0
     return phrases.map(p => {
-      const end = p.start + p.length
-      const width = s => {
-        let t = s
-        for (let i = p.start; i < end; i++) if (full[i]) t = t.replaceAll(String.fromCharCode(codes[i]), fullWidth(codes[i]))
-        return t
+      const end = p.start + p.length, [first] = p.candidates, [part] = first.parts
+      const texts = p.candidates.map(c => c.text)
+      const list = codes.slice(p.start, end).some(c => c < 0x80) ? inWidths(texts, codes, full, p.start, end) : texts
+      const own = units.filter((_, i) => firsts[i] >= p.start && firsts[i] < end)
+      add(list, this.other(keysIn(p.start, end), own.some(u => u.english && !u.waited), before), 2)
+      before = first.rid
+      add(list, figures(first, this.engine, this.now), 2)
+      // The keys as they were typed, with what stands behind a noun in kana: mozcを, but neyou.
+      let split = end
+      if (part && part.head < p.length) {
+        const head = [...first.headText]
+        const isInflected = isHiragana(head.at(-1)) && !head.every(isHiragana)
+        const at = p.start + part.head
+        if (!isInflected && BEHIND_NOUNS.some(noun => shown(at, end).startsWith(noun))) split = at
       }
-      const list = [...new Set(p.candidates.map(c => width(c.text)))]
-      const typed = String.fromCharCode(...this.keys.slice(starts[p.start], starts[end]).map(k => k.key))
-      const head = p.start + Math.min(p.candidates[0].parts[0]?.head ?? p.length, p.length)
-      const asTyped = String.fromCharCode(...this.keys.slice(starts[p.start], starts[head]).map(k => k.key))
-        + this.engine.kana(codes.slice(head, end))
-      const other = this.other(typed, units, p, codes)
-      if (other && !list.includes(other)) list.splice(Math.min(2, list.length), 0, other)
-      const [word, tail] = [codes.slice(p.start, head), codes.slice(head, end)].map(c => this.engine.kana(c))
-      list.splice(2, 0, ...figures(word, this.now).map(t => t + tail).filter(t => !list.includes(t)))
-      if (!list.includes(asTyped)) list.splice(Math.min(8, list.length), 0, asTyped)
-      const own = units.filter((_, i) => { const at = units.slice(0, i).reduce((n, u) => n + u.codes.length, 0); return at >= p.start && at < end })
-      return { from: starts[p.start], to: starts[end], start: p.start, length: p.length,
-        letters: own.findIndex(u => !u.english) < 0 ? typed.length : own.slice(0, own.findIndex(u => !u.english)).reduce((n, u) => n + u.keys, 0),
-        reading: this.engine.kana(codes.slice(p.start, end)), typed, choices: list }
+      add(list, [String.fromCharCode(...keysIn(p.start, split)) + shown(split, end)], 8)
+      const kana = own.findIndex(u => !u.english)
+      return { from: starts[p.start], to: starts[end],
+        letters: kana < 0 ? starts[end] - starts[p.start] : own.slice(0, kana).reduce((n, u) => n + u.keys, 0),
+        choices: list }
     })
   }
 
-  /// What the keys of a phrase are in letters when they were taken for kana, such as demo for でも.
-  other(typed, units, p) {
-    let at = 0
-    for (const u of units) {
-      if (at >= p.start && at < p.start + p.length && u.english) return null
-      at += u.codes.length
-    }
-    const keys = [...typed].map(c => c.charCodeAt(0))
-    const s = this.engine.split(keys, keys.map(() => OPEN), { ended: true, other: true, now: this.now })
-    if (!s?.units.length) return null
+  /// What a phrase can be when its keys are read in the other language, such as demo for でも.
+  other(keys, isEnglish, before) {
+    const s = this.engine.split(keys, keys.map(() => OPEN), {
+      ended: true, english: !isEnglish, other: !isEnglish, before, now: this.now,
+    })
+    if (!s?.units.length || (isEnglish && s.units.some(u => u.english))) return []
     const codes = s.units.flatMap(u => u.codes)
-    return this.engine.convert(codes, { fixed: [codes.length], now: this.now, limit: 1 })?.[0]?.candidates[0]?.text ?? null
+    const limit = codes.some(isLetter) ? 1 : 3
+    const phrases = this.engine.convert(codes, { fixed: [codes.length], now: this.now, limit })
+    if (phrases?.length !== 1) return []
+    let list = phrases[0].candidates.map(c => c.text)
+    if (codes.some(c => c < 0x80)) {
+      list = inWidths(list, codes, fullOnes(codes, s.units.flatMap(u => u.codes.map(() => u.english))))
+    }
+    return list.slice(0, limit)
   }
 }
 

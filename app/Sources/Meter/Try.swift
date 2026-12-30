@@ -30,11 +30,11 @@ private func show(_ keys: String, _ session: Session) {
         committed += reply.commit
     }
     func text() -> String { reply.marked.segments.map(\.text).joined() }
-    func choices() -> String {
+    func choices(_ count: Int = 6) -> String {
         switch reply.panel {
         case .hidden: ""
         case .suggestions(let list, _, _), .candidates(let list, _):
-            list.prefix(6).map { $0.text + ($0.isCorrection ? " (corrected)" : "") }.joined(separator: "  ")
+            list.prefix(count).map { $0.text + ($0.isCorrection ? " (corrected)" : "") }.joined(separator: "  ")
         }
     }
     for key in keys.utf8 { press(key == 0x20 ? .space : .character(key)) }
@@ -43,11 +43,11 @@ private func show(_ keys: String, _ session: Session) {
     if !choices().isEmpty { print("choices      \(choices())") }
     press(.space)
     print("conversion   \(reply.marked.segments.map(\.text).joined(separator: "|"))")
-    // The list of each phrase.
+    // The first page of the list of each phrase.
     let phrases = reply.marked.segments.filter { !$0.text.allSatisfy(\.isWhitespace) }
     for (i, phrase) in phrases.enumerated() {
         press(.down)
-        print("             \(phrase.text): \(choices())")
+        print("             \(phrase.text): \(choices(9))")
         press(.up)
         if i + 1 < phrases.count { press(.right) }
     }

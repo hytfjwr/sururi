@@ -1,6 +1,7 @@
 // Checks in a browser that nothing around the drawing moves: not while it plays, not while somebody types,
 // converts and commits every example, and not when the page has something to say. And that the thread keeps off
-// the words, and that nothing is wider than the screen. `make test-site` runs it.
+// the words, and that nothing is wider than the screen. And what the page does with a field that was changed,
+// which only a browser can tell. `make test-site` runs it.
 // CHROME names another Chrome or Chromium.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -118,6 +119,67 @@ if (!existsSync(CHROME)) {
   console.error(`No Chrome at ${CHROME}, so nobody has checked that the page stands still. CHROME can name another one.`)
   process.exit(process.env.CI ? 1 : 0)
 }
+/// Runs before the page does: the program cannot be had the first time, and what goes wrong is noted.
+function spoil() {
+  const get = window.fetch
+  let isSpoilt = true
+  window.fetch = (url, ...rest) => {
+    if (!isSpoilt || !String(url).includes('sururi.wasm')) return get(url, ...rest)
+    isSpoilt = false
+    return Promise.resolve(new Response('no program'))
+  }
+  window.errors = []
+  addEventListener('error', e => window.errors.push(e.message))
+  addEventListener('unhandledrejection', e => window.errors.push(String(e.reason)))
+}
+
+/// What a paste or a touch keyboard does to the field.
+async function paste() {
+  const until = async (what, isTrue) => {
+    for (const start = Date.now(); !isTrue();) {
+      if (Date.now() - start > 30000) throw new Error(`waited in vain for ${what}`)
+      await new Promise(f => setTimeout(f, 20))
+    }
+  }
+  await document.fonts.ready
+  document.querySelector('.surface').scrollIntoView({ block: 'center' })
+  const input = document.querySelector('#input'), status = document.querySelector('#status'), done = document.querySelector('#done')
+  const wrong = [], check = (isRight, what) => { if (!isRight) wrong.push(what) }
+  const field = value => { input.value = value; input.dispatchEvent(new Event('input')) }
+  const key = key => dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  field('sakura')
+  await until('the program to fail', () => status.childElementCount === 1 && !status.querySelector('progress'))
+  field('sakuza')
+  await until('the program to be fetched again', () => status.querySelector('button'))
+  check(input.value === 'sakuza', `the field holds ${input.value} once the engine is there, and not sakuza`)
+  const committed = (...values) => {
+    field('')
+    values.forEach(field)
+    const before = done.textContent
+    key('Enter')
+    return done.textContent.slice(before.length)
+  }
+  const changed = committed('sakura', 'sakuza'), whole = committed('sakuza')
+  check(changed === whole, `sakura changed to sakuza becomes ${changed}, and not ${whole}`)
+  field('')
+  field('a\tb c\u007f')
+  check(input.value === 'abc', `a pasted tab and space leave ${JSON.stringify(input.value)}`)
+  key(' ')
+  field('a'.repeat(300))
+  check(input.value.length === 200, `the field holds ${input.value.length} keys`)
+  field('かな')
+  check(input.value.length === 200 && !document.querySelector('#notice').hidden, 'kana in the field are not refused')
+  // An emoji is two units of UTF-16, and no name of a key.
+  field('')
+  field('sakura')
+  key(' ')
+  const committedSoFar = done.textContent
+  input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: '\u{1f338}', cancelable: true }))
+  check(done.textContent === committedSoFar && input.value === 'sakura', `an emoji in a conversion commits ${done.textContent.slice(committedSoFar.length)} and leaves ${input.value}`)
+  check(!document.querySelector('#notice').hidden, 'an emoji is not refused')
+  return [...wrong, ...window.errors]
+}
+
 const server = serve(0, process.argv[2])
 await once(server, 'listening')
 const profile = mkdtempSync(join(tmpdir(), 'sururi-site-'))
@@ -144,7 +206,8 @@ const send = (method, params = {}, sessionId) => new Promise((done, fail) => {
   chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0')
 })
 
-async function check(page, [width, height]) {
+/// A new window with the page in it, once it is `ready`. `before` runs in it before anything else does.
+async function visitor(page, [width, height], before, ready) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const tell = (method, params) => send(method, params, sessionId)
@@ -153,17 +216,21 @@ async function check(page, [width, height]) {
   // A Mac that is set to reduce motion, as those of GitHub are, would not see it play.
   await tell('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await tell('Page.enable')
-  await tell('Page.addScriptToEvaluateOnNewDocument', { source: `(${watch})()` })
+  await tell('Page.addScriptToEvaluateOnNewDocument', { source: `(${before})()` })
   await tell('Page.navigate', { url: `http://127.0.0.1:${server.address().port}${BASE}${page}` })
   // The navigation takes the context of a script with it that comes too early.
   for (let isThere = false; !isThere;) {
-    const answer = await tell('Runtime.evaluate', { expression: `document.readyState === 'complete' && !!window.wrong`, returnByValue: true })
+    const answer = await tell('Runtime.evaluate', { expression: `document.readyState === 'complete' && !!window.${ready}`, returnByValue: true })
     isThere = answer.result.value
   }
-  const ask = async f => {
+  return async f => {
     const { result, exceptionDetails: e } = await tell('Runtime.evaluate', { expression: `(${f})()`, awaitPromise: true, returnByValue: true })
     return e ? { wrong: [e.exception?.description ?? e.text], looks: 0 } : result.value
   }
+}
+
+async function check(page, size) {
+  const ask = await visitor(page, size, watch, 'wrong')
   const way = await ask(follow), seen = await ask(visit)
   return { ...seen, wrong: [...way.wrong ?? way, ...seen.wrong] }
 }
@@ -176,6 +243,8 @@ try {
     looks += seen.looks
     wrong.push(...seen.wrong.map(w => `/${page} at ${size.join('x')}: ${w}`))
   })))
+  const pasted = await (await visitor('', [1280, 800], spoil, 'errors'))(paste)
+  wrong.push(...(pasted.wrong ?? pasted).map(w => `/ with a changed field: ${w}`))
 } finally {
   chrome.kill()
   await once(chrome, 'exit')
@@ -184,7 +253,7 @@ try {
 }
 if (wrong.length) {
   console.error(wrong.sort().join('\n'))
-  console.error(`${wrong.length} things move or are in the way.`)
+  console.error(`${wrong.length} things move, are in the way or go wrong.`)
   process.exit(1)
 }
 console.log(`Nothing moves around the drawing and the thread keeps off the words, in ${looks} looks at ${PAGES.length} pages in ${SIZES.length} sizes.`)
