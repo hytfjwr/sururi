@@ -115,9 +115,10 @@ public struct Candidates: RandomAccessCollection, Sendable {
     /// Whether one of them has this text, without reading them.
     public func contains(text: [UInt8]) -> Bool { starts.contains { self.text(at: $0).elementsEqual(text) } }
 
-    /// Takes away those that the person has used before, but not registered, if `isUnwanted` says so of their text.
+    /// Takes away those with something that the person has used before, but not registered, if `isUnwanted` says so of
+    /// its text.
     public mutating func removeUsed(where isUnwanted: (ArraySlice<UInt8>) -> Bool) {
-        starts = starts.filter { bytes[$0 + 2] & 6 != 2 || !isUnwanted(text(at: $0)) }
+        starts = starts.filter { bytes[$0 + 2] & 6 != 2 || !isUnwanted(text(at: $0).dropFirst(bytes.u16($0 + 6))) }
     }
 
     private func text(at start: Int) -> ArraySlice<UInt8> {

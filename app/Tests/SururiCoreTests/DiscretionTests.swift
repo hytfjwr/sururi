@@ -16,6 +16,7 @@ import Testing
         // Addresses of pages, people and files.
         "https://example.com/2026/12/30", "http://localhost:3000/users", "192.168.0.1:8080/kanri", "hanako2@example.com", "h.satou+kaigi1@mail.example.co.jp",
         "~/Dev/v2/main2.swift", "main2.swift", "log2026.txt", "git@github.com:example/sururi2.git", "x86_64/lib2",
+        "https://example.com/123456789012345", "IMG_20261230123456.png", "10時20分30秒から40分50秒まで",
     ])
     func remembered(text: String) { #expect(judge(text) == .plain) }
 
@@ -30,6 +31,7 @@ import Testing
 
     @Test(arguments: [
         "4111111111111111", "4111-1111-1111-1111", "４１１１１１１１１１１１１１１１", "123456789012", "1234-5678-9012", "番号は4111111111111111です",
+        "4111111111111111。", "(4111111111111111)", "4111 1111 1111 1111", "番号は4111 1111 1111 1111です", "００００００００００００。", "123-456-789-012!",
         "Tr0ub4dor", "Ｔｒ０ｕｂ４ｄｏｒ", "鍵はa1b2c3d4e5です", "https://example.com/r/a1b2c3d4e5", "https://hanako:himitsu@example.com/", "postgres://app:himitsu@localhost/db",
     ])
     func secret(text: String) { #expect(judge(text) == .secret) }
@@ -64,6 +66,18 @@ import Testing
         #expect(try sentences("2026.<enter>nen<space><enter>") == ["年"])
         #expect(try sentences("829314<enter>2026<enter>nen<space><enter>") == ["2026年"])
         #expect(try sentences("bangou<space><enter>4111111111111111<enter>desu<enter>") == ["番号", "です"])
+        // Behind words it waits as well, for those that follow.
+        #expect(try sentences("bangou<space><enter>829314<enter>") == ["番号"])
+        #expect(try sentences("bangou<space><enter>0901234<enter>5678<enter>desu<enter>") == ["番号", "5678です"])
+    }
+
+    /// As it is printed on a card.
+    @Test(arguments: ["", "<S-space>", "-"])
+    func aLongNumberIsOneInPartsToo(between: String) throws {
+        let t = Typist()
+        t.type("bangouha<enter>" + ["4111", "1111", "1111", "1111"].joined(separator: "<enter>" + between) + "<enter>desu<enter>")
+        #expect(t.committed.filter(\.isNumber).count == 16)
+        #expect(try t.sentences() == ["ばんごうは", "です"])
     }
 
     @Test func aNumberDoesNotWaitForAnotherField() throws {
@@ -126,6 +140,16 @@ import Testing
             t.type(String(key))
             #expect(!t.choices.contains { old.contains($0.text) }, "\(t.choices.map(\.text))")
         }
+    }
+
+    /// Nor behind other words.
+    @Test(arguments: ["kyouhahu", "kyouhahun", "bangouha8", "bangouha82", "korewaTr", "koreha41", "asitanosa"])
+    func norBehindOtherWords(keys: String) throws {
+        let old = ["4111111111111111", "829314", "Tr0ub4dor&3xyz", "hunter2", "さくら2019！"]
+        let t = Typist()
+        try remember(old, in: t)
+        t.type(keys)
+        #expect(!t.choices.contains { choice in old.contains { choice.text.hasSuffix($0) } }, "\(t.choices.map(\.text))")
     }
 
     /// Not even in place of one with a slip in it.

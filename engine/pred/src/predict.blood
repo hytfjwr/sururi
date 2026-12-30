@@ -37,6 +37,8 @@ const START_KEYS: u64 = 24
 struct Line {
     flags: u8
     rid: u16
+    /// Where in the text a phrase from the past begins.
+    past: u16
     parts: Vec<conv.wire.Part>
     key: Vec<u8>
     text: Vec<u8>
@@ -132,7 +134,7 @@ fn Input.starts(v: Input, codes: u64) -> Vec<Start> {
 
 /// A line that starts with the first words of the input, up to the code `end`.
 fn Input.front(v: Input, x: base.dic.Dic, d: [u8], key: [u8], end: u64) -> Line {
-    let line = Line { flags: 0, rid: 0, parts: [], key: key[0..end].to_vec(), text: [] }
+    let line = Line { flags: 0, rid: 0, past: 0, parts: [], key: key[0..end].to_vec(), text: [] }
     for i in 0..v.cut.phrases.len() {
         let f = v.cut.phrases[i]
         if f.start >= end { break }
@@ -175,6 +177,7 @@ fn Line.add_old(mut v: Line, main: [u8], recent: [u8], o: conv.past.Old) -> bool
         v.parts.push(conv.wire.Part { key: d[at], key_head: d[at + 1], text: d[at + 2].to_u16(), head: d[at + 3].to_u16() })
     }
     v.key.push_bytes(d[e.reading..e.reading + e.reading_len])
+    v.past = v.text.len().to_u16()
     v.text.push_bytes(d[e.surface..e.surface + e.surface_len])
     v.flags |= conv.wire.USED
     v.rid = 0
@@ -276,7 +279,7 @@ fn user_line(x: base.dic.Dic, user: [u8], i: u64) -> Line {
     let part = conv.wire.Part { key: key.len().to_u8(), key_head: key.len().to_u8(), text: text.len().to_u16(), head: text.len().to_u16() }
     Line {
         flags: conv.wire.USER | if v.alone { conv.wire.ALONE } else { 0 }, rid: if v.alone { 0 } else { x.unknown_id },
-        parts: [part], key, text,
+        past: 0, parts: [part], key, text,
     }
 }
 
@@ -433,7 +436,9 @@ fn write(s: Sheet, skip: u64, fixed: u64, limit: u64, at: u64, mut out: Vec<u8>)
             else if i <= fixed { plain + i - 1 }
             else { i - fixed }
         let v = s.lines[skip + from]
+        let start = out.len()
         conv.wire.push(mut out, v.flags, v.rid, v.parts, v.key, v.text)
+        out.put_u16_le(start + 6, v.past)
     }
     out.put_u32_le(at, count.to_u32())
 }
