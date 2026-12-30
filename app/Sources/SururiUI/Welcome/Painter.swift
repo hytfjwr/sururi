@@ -299,8 +299,9 @@ final class Painter: @unchecked Sendable {
         guard !strands.isEmpty else { return }
         encoder.setRenderPipelineState(state)
         // The ways in come first. What follows them is the same for all.
-        for piece in -1..<40 {
-            var isOver = true
+        var piece = -1, isOver = false
+        while !isOver {
+            isOver = true
             for (strand, track) in strands {
                 var strand = strand
                 var count = track.count
@@ -319,7 +320,7 @@ final class Painter: @unchecked Sendable {
                 encoder.drawPrimitives(
                     type: .triangleStrip, vertexStart: 0, vertexCount: Int(strand.samples) * 2, instanceCount: Int(strand.threads))
             }
-            if isOver { break }
+            piece += 1
         }
     }
 

@@ -225,6 +225,8 @@ enum Shader {
             if (part > 0.55) away = sign(away) * room * (0.55 + 0.43 * (1.0 - exp(-(part - 0.55) / 0.43)));
             return here.at + t * (d - clamp(d, 0.0, s.total)) + n * away;
         }
+        /// The picture of the threads ends softly, or an edge would show in their light. Below, the screen ends.
+        static float within(constant Frame& f, float2 at) { return smoothstep(0.0, 40.0, min(min(at.x, f.size.x - at.x), at.y)); }
         static float4 onto(constant Frame& f, constant Strand& s, float2 p) {
             p = s.pivot + (p - s.pivot) * s.zoom + s.shift;
             return float4((p + f.place.zw) / f.size * float2(2, -2) + float2(-1, 1), 0, 1);
@@ -285,6 +287,7 @@ enum Shader {
             float past = max(in.along - s.head, s.tail - in.along);
             float side = in.own * in.brush + in.across / f.scale;
             if (past > 0.0) a *= mix(1.0, clamp((in.brush - length(float2(past, side))) * f.scale + 0.5, 0.0, 1.0), s.settled);
+            a *= within(f, in.position.xy / f.scale);
             return float4(c * a, a);
         }
 
@@ -405,9 +408,10 @@ enum Shader {
             Whole in [[stage_in]], texture2d<float> near [[texture(0)]], texture2d<float> far [[texture(1)]], constant Frame& f [[buffer(0)]]
         ) {
             constexpr sampler s(filter::linear, address::clamp_to_edge);
-            if (f.dark > 0.5) return float4((near.sample(s, in.at).rgb * 0.34 + far.sample(s, in.at).rgb * 0.80) * f.bloom, 0);
+            float bloom = f.bloom * within(f, in.at * f.size);
+            if (f.dark > 0.5) return float4((near.sample(s, in.at).rgb * 0.34 + far.sample(s, in.at).rgb * 0.80) * bloom, 0);
             float a = near.sample(s, in.at - float2(0.0, 5.0) / f.size).a * 0.16 + far.sample(s, in.at - float2(0.0, 15.0) / f.size).a * 0.34;
-            a *= f.bloom;
+            a *= bloom;
             return float4(float3(0.62, 0.10, 0.18) * a, a);
         }
         """
