@@ -6,7 +6,7 @@
 ///  2  u8   flags
 ///  3  u8   number of phrases
 ///  4  u16  right id of its last word, 0 when unknown
-///  6  u16  zero
+///  6  u16  where in the texts begins what the person has used before, if there is a flag for that
 ///  8  6 bytes per phrase: reading length and length of the content word's reading (u8 each),
 ///     text length and length of the content word's text (u16 each)
 ///  .. readings, in the codes of `base.kana`

@@ -160,6 +160,35 @@ test "what was written behind the phrase in front comes before what is used more
     assert suggest_after(d, past, past_in_front(past, "はしと", "箸と"), "kami").starts_with("*紙 ")
 }
 
+test "a suggestion says where the part from the past begins" {
+    let d = tests.small.dic()?
+    let w = hist.record.Writer.new()
+    tests.small.seg(mut w, "とうだい", "灯台", "とうだい", "灯台")
+    w.end(NOW - 90000, 0)
+    let past = tests.small.index(w)
+    let x = base.dic.open(d)
+    for (keys, front) in [("tou", ""), ("kyouhatou", "今日は")] {
+        let t = tests.small.typed(x, d, keys)
+        let out: Vec<u8> = []
+        pred.predict.run(x, d, [], [], past, conv.past.Past.new(NOW), t.key, t.state, keys, t.spans, 0, 9, mut out)
+        let at: u64 = 4
+        let found = false
+        while at < out.len() {
+            let c = conv.wire.read(out, at)
+            let text = tools.source.owned(out.view_of()[c.text..c.text + c.text_len])
+            let begins = std.bytes.load_u16_le(out, at + 6).to_u64()
+            if c.flags & conv.wire.USED != 0 {
+                assert text == "$front灯台" && begins == front.len()
+                found = true
+            } else {
+                assert begins == 0
+            }
+            at = c.end
+        }
+        assert found
+    }
+}
+
 test "text that is only the typed kana is not suggested" {
     let d = tests.small.dic()?
     assert !suggest(d, [], "tenki").contains("てんき")

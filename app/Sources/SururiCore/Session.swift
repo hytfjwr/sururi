@@ -53,9 +53,10 @@ public final class Session {
     var front = Front.none
     /// When the last record was written, if the next one may go on with its sentence.
     var openSentence: UInt32? { didSet { if openSentence == nil { held = [] } } }
-    /// The record of a sentence that has only a number so far, or something like a password. It is written once the
-    /// sentence goes on with words.
+    /// The record of a number, or of something like a password. It is written once the sentence goes on with words.
     var held: [UInt8] = []
+    /// How many digits the text in front ends with.
+    var digits = 0
     /// The flag for the space that was typed since then.
     var space: UInt8 = 0
 
@@ -139,6 +140,7 @@ public final class Session {
     public func breakContext() {
         front = .none
         openSentence = nil
+        digits = 0
         if case .empty = stage { composition.followsWord = false }
     }
 

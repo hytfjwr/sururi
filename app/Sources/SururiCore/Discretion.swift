@@ -12,9 +12,19 @@ enum Discretion {
     }
 
     static func judge(_ text: some Collection<UInt8>) -> Verdict {
+        var digits = 0
+        return judge(text, behind: &digits)
+    }
+
+    /// `digits` is how many digits are right in front of the text, and then how many are at its end. The number of a
+    /// card is often typed in groups.
+    static func judge(_ text: some Collection<UInt8>, behind digits: inout Int) -> Verdict {
         let codes = String(decoding: text, as: UTF8.self).unicodeScalars.map(code)
         let words = codes.split { $0 >= kana || $0 == 0x20 }
-        if words.contains(where: isSecret) { return .secret }
+        let hasLongNumber = hasLongNumber(codes, words, behind: digits)
+        let end = codes.reversed().prefix(while: isInNumber)
+        digits = (end.count == codes.count ? digits : 0) + end.count(where: Ascii.isDigit)
+        if hasLongNumber || words.contains(where: isSecret) { return .secret }
         if codes.contains(other) { return .plain }
         guard codes.contains(kana) else { return words.allSatisfy(isPlain) ? .plain : .doubtful }
         // Nobody has converted this. It may be a password whose letters have become kana: a name with a number at the
@@ -60,9 +70,20 @@ enum Discretion {
         return zip(both, both.dropFirst()).count { Ascii.isDigit($0) != Ascii.isDigit($1) }
     }
 
-    /// The number of a card or of a person, a random mix of letters and digits, or an address with a password in it.
+    /// Digits, and what stands between groups of them.
+    private static func isInNumber(_ code: UInt8) -> Bool { Ascii.isDigit(code) || code == 0x2D || code == 0x20 }
+
+    /// Whether there is the number of a card or of a person. The address of a page or a file may have one as well.
+    private static func hasLongNumber(_ codes: [UInt8], _ words: [ArraySlice<UInt8>], behind digits: Int) -> Bool {
+        codes.split { !isInNumber($0) }.contains { number in
+            let count = number.count(where: Ascii.isDigit)
+            guard count > 0, count + (number.startIndex == 0 ? digits : 0) >= 12 else { return false }
+            return !words.contains { $0.indices.overlaps(number.indices) && $0.contains(where: Ascii.isLetter) && isAddress($0) }
+        }
+    }
+
+    /// A random mix of letters and digits, or an address with a password in it.
     private static func isSecret(_ word: ArraySlice<UInt8>) -> Bool {
-        if word.allSatisfy({ Ascii.isDigit($0) || $0 == 0x2D }) { return word.count(where: Ascii.isDigit) >= 12 }
         if word.split(whereSeparator: Ascii.isMark).contains(where: { $0.count >= 8 && turns($0) >= 4 }) { return true }
         guard let host = word.firstRange(of: Array("://".utf8))?.upperBound,
               let at = word[host...].prefix(while: { $0 != 0x2F }).lastIndex(of: 0x40) else { return false }
