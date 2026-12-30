@@ -30,7 +30,7 @@ const promised = ['README.md', 'README.en.md'].flatMap(file => {
 const days = ['kyouha', 'asita', 'kinou', 'asattemade']
 const lines = [...new Set([
   ...days,
-  ...readFileSync('tools/site/sentences.txt', 'utf8').split('\n').filter(l => l && !l.includes(' ')), ...shown, ...promised.map(row => row[0]),
+  ...readFileSync('tools/site/sentences.txt', 'utf8').split('\n').filter(Boolean), ...shown, ...promised.map(row => row[0]),
 ])]
 const typed = (engine, keys) => {
   const line = new Line(engine)
@@ -38,19 +38,25 @@ const typed = (engine, keys) => {
   return line
 }
 const converted = line => line.convert().map(p => p.choices[0]).join('')
-const ours = lines.flatMap(keys => {
+// What Meter writes for each sentence: the lines, and the first page of the list of each phrase.
+const ours = lines.map(keys => {
   const line = typed(engine, keys), choices = line.suggest(6).map(c => c.text + (c.corrected ? ' (corrected)' : '')).join('  ')
-  return [`typing       ${line.text}`, ...(choices ? [`choices      ${choices}`] : []), `conversion   ${line.convert().map(p => p.choices[0]).join('|')}`]
+  const phrases = line.convert()
+  return [
+    `typing       ${line.text}`, ...(choices ? [`choices      ${choices}`] : []), `conversion   ${phrases.map(p => p.choices[0]).join('|')}`,
+    ...phrases.map(p => `             ${p.choices[0]}: ${p.choices.slice(0, 9).join('  ')}`),
+  ].join('\n')
 })
 const meter = spawnSync(METER, ['try'], { input: lines.join('\n') + '\n', encoding: 'utf8', timeout: 60_000 })
 check(meter.status === 0, `Meter try ended with ${meter.status ?? meter.error}`)
-const theirs = (meter.stdout ?? '').split('\n').filter(l => /^(typing|choices|conversion|committed) /.test(l))
-check(theirs.length === ours.length, `the app wrote ${theirs.length} lines, and the page ${ours.length}`)
-ours.forEach((l, i) => check(l === theirs[i], `the page: ${l}\n   the app:  ${theirs[i]}`))
+const theirs = (meter.stdout ?? '').split('\n').filter(l => /^(typing|choices|conversion|committed| {12}) /.test(l))
+  .join('\n').split(/\n(?=typing )/)
+check(theirs.length === ours.length, `the app wrote ${theirs.length} sentences, and the page ${ours.length}`)
+ours.forEach((l, i) => check(l === theirs[i], `${lines[i]}\n the page:\n${l}\n the app:\n${theirs[i]}`))
 
 // The date that a word speaks of stands in the same place.
 for (const keys of days) {
-  const list = typed(engine, keys).convert()[0].choices.slice(0, 6).join('  ')
+  const list = typed(engine, keys).convert()[0].choices.slice(0, 9).join('  ')
   check(/\d+\/\d+\/\d+/.test(list) && meter.stdout?.includes(`: ${list}\n`), `the page offers ${list} for ${keys}, and the app does not`)
 }
 
@@ -76,6 +82,33 @@ for (const [keys, expected] of JSON.parse(readFileSync('tools/site/backspace.jso
   const line = new Line(engine)
   for (const key of keys) key === '<' ? line.backspace() : line.type(key.charCodeAt(0))
   check(line.text === expected, `${keys} shows ${line.text}, and the app ${expected}`)
+}
+
+// What a field of the page holds is given to the line at once. The keys that stay keep what they are.
+for (const [before, after] of [['sakura', 'sakuza'], ['sakura', 'sakurasaku'], ['Rustwo', 'Rubywo'], ['kakka', 'kakk'], ['ka', '']]) {
+  const line = typed(engine, before)
+  line.retype?.([...after].map(c => c.charCodeAt(0)))
+  const [a, b] = [line, typed(engine, after)].map(l => `${l.text} of ${l.keys.map(k => String.fromCharCode(k.key)).join('')}`)
+  check(a === b, `${before} changed to ${after} shows ${a}, and not ${b}`)
+}
+
+// The time of a conversion grows with the phrases times the kana, and not with the kana once more.
+{
+  let reads = 0
+  const counted = Object.create(engine)
+  counted.split = (...request) => {
+    const split = engine.split(...request)
+    for (const unit of split?.units ?? []) {
+      const { codes } = unit
+      Object.defineProperty(unit, 'codes', { get: () => (reads++, codes) })
+    }
+    return split
+  }
+  const line = typed(counted, 'kyouhaiitenkidesune'.repeat(10))
+  reads = 0
+  const phrases = line.convert()
+  const most = 10 * phrases.length * line.units.length
+  check(reads < most, `a conversion of ${line.units.length} kana into ${phrases.length} phrases reads them ${reads} times, more than ${most}`)
 }
 
 // The dictionary with fewer words has to do for the examples of the page.

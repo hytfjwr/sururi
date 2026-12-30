@@ -18,10 +18,10 @@ densyanookurede10punnhodookuremasu
 sumimasen,sukosimattekudasai.
 hontouni?yokatta!
 Dockernokontenawotateru
-SlackdeSRE nosoudanwosuru
+SlackdeSREnosoudanwosuru
 JSONnokatatiwokakunin
 gyuunyuutopannwokattekite
-nakanaka muzukasii
+nakanakamuzukasii
 kannsaibenndehanasu
 sinnyuusyainnnokensyuu
 onnnagakuhumiwoyomu
@@ -58,7 +58,7 @@ kk
 sy
 aaaaaa
 qwerty
-otukaresamadesu.saki ni kaerimasu
+otukaresamadesu.sakinikaerimasu
 syorihaatarasiiservernoueninokoru
 kaisyanotikakunoramenyaniittekita
 nihonngotoenglishwomazeteutu
@@ -74,3 +74,12 @@ hagaotiru
 hasiwowatattehasidetaberu
 atuihiniatuiotyawonomu
 amegahuttaraamewonameru
+!!!1
+123
+tabeta
+kaita
+1,234en
+demo
+Rustwo
+(1)to(2)
+"abc"to"def"

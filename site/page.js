@@ -85,7 +85,8 @@ function load(which) {
   loading = which
   Promise.all([program ?? unpack('sururi.wasm.gz', () => {}), unpack(which.file, n => { bar.value = Math.min(n, which.bytes) })])
     .then(async ([wasm, dictionary]) => {
-      const engine = await open(program = wasm, dictionary)
+      const engine = await open(wasm, dictionary)
+      program = wasm
       const next = new Line(engine)
       if (line) {
         next.keys = line.keys
@@ -181,7 +182,7 @@ function press(key) {
     else stage = 'typing'
     return refresh()
   }
-  if (key === ' ') [stage, at] = ['converting', 0]
+  if (key === ' ') { if (phrases.length) [stage, at] = ['converting', 0] }
   else if (key === 'ArrowDown') { if (list.length) [stage, at] = ['choosing', 0] }
   else if (key.length > 1) return
   else {
@@ -358,21 +359,36 @@ input.addEventListener('beforeinput', e => {
   take(keys)
 })
 
-/// Whatever else has changed the field: the difference to the keys it had.
+/// Whatever else has changed the field, such as a paste: it is taken as it is now.
 input.addEventListener('input', () => {
-  const old = line ? String.fromCharCode(...line.keys.map(k => k.key)) : waiting.join(''), now = input.value
-  let same = 0
-  while (same < old.length && old[same] === now[same]) same++
-  take([...Array(old.length - same).fill('Backspace'), ...now.slice(same)])
+  stopSample()
+  // Space converts, so one that is pasted is no key.
+  const keys = input.value.replace(/[\p{Cc} ]/gu, '')
+  if (/[^!-~]/.test(keys)) return refuse()
+  start()
+  notice.hidden = true
+  const typed = [...keys.slice(0, LONGEST)]
+  if (!line) {
+    waiting.splice(0, waiting.length, ...typed)
+    show(unread(waiting))
+    offer([])
+    return load(SMALL)
+  }
+  line.retype(typed.map(c => c.charCodeAt(0)))
+  stage = 'typing'
+  refresh()
 })
+
+/// Keys of another writing have come into the field, which goes back to what it had.
+function refuse() {
+  ask()
+  input.value = line ? String.fromCharCode(...line.keys.map(k => k.key)) : waiting.join('')
+}
 
 function take(keys) {
   stopSample()
-  if (keys.some(k => k.length === 1 && k > '~')) {
-    ask()
-    input.value = line ? String.fromCharCode(...line.keys.map(k => k.key)) : waiting.join('')
-    return
-  }
+  // An emoji is longer than one, as the name of a command is, so those are told by their names.
+  if (!keys.every(k => COMMANDS.includes(k) || /^[ -~]$/.test(k))) return refuse()
   for (const key of keys) press(key)
 }
 
