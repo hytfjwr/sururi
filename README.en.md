@@ -63,7 +63,7 @@ Choose 履歴を探す… in the input menu to find a sentence and paste it agai
 
 - **It cannot go online.** The app has no permission to use the network, and macOS enforces that.
 - **It is encrypted.** The key is wrapped by the Secure Enclave, so the files are useless on another Mac, even together with the key.
-- **Some things are never recorded:** passwords, and anything typed in the apps you exclude. You can also pause recording from the input menu.
+- **Some things are never recorded:** password fields, the apps you exclude, and anything by itself that is a number or looks like a password. You can also pause recording from the input menu.
 - **You can delete it:** one sentence, a period, or everything. You also choose how much is kept, and for how long.
 
 [The design (in Japanese)](docs/design.md#履歴の保護) explains how the history is protected, and where that protection ends.
@@ -100,15 +100,11 @@ Add them under 辞書 in the settings, or with 単語を登録… in the input m
 You need a Mac with Apple silicon and macOS 15 or later.
 
 ```sh
-brew install --cask hytfjwr/tap/sururi
+brew install --cask hytfjwr/tap/sururi &&
+open ~/Library/"Input Methods"/Sururi.app
 ```
 
-The first time, add it as an input source:
-
-1. Open System Settings, go to Keyboard, and click Edit… next to Input Sources.
-2. Click +, and choose Sururi (するり) under Japanese.
-
-If it is not in the list, log out and in again.
+When it is done, a window opens and shows you the rest, from adding Sururi to the input sources on.
 
 `brew upgrade` updates it.
 After an update, macOS asks once whether Sururi may use the key to its history.
