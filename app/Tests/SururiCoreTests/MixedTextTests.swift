@@ -1,5 +1,5 @@
 import Foundation
-import SururiCore
+@testable import SururiCore
 import Testing
 
 /// Sentences that mix both languages, typed key by key as a person does. How well they are told apart
@@ -180,7 +180,9 @@ import Testing
                 let what = "\(keys)\(moves)\(end): \(text)"
                 if end != "<space><enter>" { #expect(u.committed == text, "\(what)") }
                 let read = Record.read(u.rows).flatMap(\.segments).map(\.reading).joined()
-                #expect(read == Self.plain(text), "\(what)")
+                // What could be a password leaves no record.
+                let isKept = Discretion.judge(Array(u.committed.utf8)) == .plain
+                #expect(read == (isKept ? Self.plain(text) : ""), "\(what)")
             }
         }
     }

@@ -76,6 +76,20 @@ let dictionary = try! DictionaryFile(
         #expect(throws: EngineError.malformed) { try index.adding([1, 2, 3]) }
     }
 
+    /// What the person has registered stays, and so does what everybody has.
+    @Test func someOfThePastIsLeftOut() throws {
+        let index = try HistoryIndex.empty.adding(record("かいぎしつ", "会議室", at: now - 100)).adding(record("かいぎ", "会議4649", at: now - 90))
+        let table = try UserTable([UserWord(reading: "かいぎ", text: "懐疑4649", kind: .word, time: 1)])
+        let past = Past(main: .empty, recent: index, user: table)
+        var list = try dictionary.predict(Kana.encode("かいぎ")!, state: 0, typed: Array("kaigi".utf8), spans: [2, 1, 2], past: past, now: now)
+        let all = list.map(\.string)
+        #expect(["会議室", "会議4649", "懐疑4649"].allSatisfy(all.contains))
+        list.removeUsed { $0.contains(UInt8(ascii: "4")) }
+        #expect(list.map(\.string) == all.filter { $0 != "会議4649" } && list.count == all.count - 1)
+        list.removeUsed { _ in true }
+        #expect(list.contains { $0.string == "懐疑4649" } && !list.contains { $0.string == "会議室" })
+    }
+
     @Test func romaji() {
         let k = dictionary.step(0, UInt8(ascii: "k"))
         #expect(k.codes.isEmpty && dictionary.pending(k.state) == Array("k".utf8))

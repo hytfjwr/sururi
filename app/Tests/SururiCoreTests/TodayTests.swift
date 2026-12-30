@@ -104,19 +104,19 @@ import Testing
     /// What was chosen for きょう on one day is wrong on the next.
     @Test func aDateDoesNotComeBackForTheWord() throws {
         let t = typist("2026-12-29 09:05")
-        for _ in 0..<3 { t.type("kyou<space><space><down><enter>") }
-        #expect(t.committed == "2026/12/292026/12/292026/12/29")
+        for _ in 0..<3 { t.type("kyou<space><space><down><down><enter>") }
+        #expect(t.committed == "12月29日（火）12月29日（火）12月29日（火）")
         #expect(try t.sentences().joined() == t.committed)
         t.session.past = Past(main: .empty, recent: try HistoryIndex.empty.adding(t.rows))
         t.clock.time = Self.time("2026-12-30 09:05")
         t.type("kyou")
-        #expect(!t.choices.contains { $0.text.contains("2026/12/29") })
+        #expect(!t.choices.contains { $0.text.contains("29日") })
         t.type("<space><space>")
         #expect(t.choices.first?.text == "今日")
-        #expect(!t.choices.contains { $0.text.contains("2026/12/29") })
-        #expect(t.choices[2].text == "2026/12/30")
+        #expect(!t.choices.contains { $0.text.contains("29日") })
+        #expect(t.choices[3].text == "12月30日（水）")
         // Whoever begins to type the date itself gets it.
-        t.type("<esc><esc>2026/12/2")
-        #expect(t.choices.contains { $0.text == "2026/12/29" })
+        t.type("<esc><esc>12")
+        #expect(t.choices.contains { $0.text == "12月29日（火）" }, "\(t.choices.map(\.text))")
     }
 }

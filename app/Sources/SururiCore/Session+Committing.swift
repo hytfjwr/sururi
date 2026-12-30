@@ -73,16 +73,27 @@ extension Session {
         let lead = composition.lead(first.text)
         reply.commit = lead + String(decoding: segments.flatMap(\.text), as: UTF8.self)
         let time = now()
+        var rows: [UInt8] = []
         if records && !isPrivate && isKept {
             let goesOn = openSentence.map { time >= $0 && time - $0 <= 60 } ?? false
+            if !goesOn { held = [] }
             // A space is not a part of the words around it, but of the sentence.
             let between = lead.isEmpty ? space : Records.space
-            reply.rows = Records.rows(segments, time: time, flags: goesOn ? Records.continues | between : 0)
+            let verdict = Discretion.judge(segments.flatMap(\.text))
+            // Two numbers in a row are no sentence yet.
+            let begins = !goesOn || (verdict == .doubtful && !held.isEmpty)
+            if verdict != .secret { rows = Records.rows(segments, time: time, flags: begins ? 0 : Records.continues | between) }
+            if verdict == .doubtful && begins {
+                held = rows
+            } else if !rows.isEmpty {
+                reply.rows = held + rows
+                held = []
+            }
         }
         space = 0
         // A record must not go on from text that left none.
         let ended = reply.commit.unicodeScalars.last.map(Self.sentenceEnds.contains) ?? false
-        openSentence = reply.rows.isEmpty || ended ? nil : time
+        openSentence = rows.isEmpty || ended ? nil : time
         front = isPrivate ? .none : Front(reading: last.reading, text: last.text, rightID: rightID)
     }
 }

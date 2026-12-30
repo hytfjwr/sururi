@@ -95,7 +95,7 @@ public struct Candidate: Equatable, Sendable {
 /// Candidates as the engine wrote them. Each is read only when it is asked for.
 public struct Candidates: RandomAccessCollection, Sendable {
     private let bytes: [UInt8]
-    private let starts: [Int]
+    private var starts: [Int]
 
     init(_ bytes: [UInt8], from: Int, count: Int) {
         self.bytes = bytes
@@ -113,16 +113,21 @@ public struct Candidates: RandomAccessCollection, Sendable {
     public var endIndex: Int { starts.count }
 
     /// Whether one of them has this text, without reading them.
-    public func contains(text: [UInt8]) -> Bool {
-        starts.contains { at in
-            var from = at + 8 + Int(bytes[at + 3]) * 6
-            var count = 0
-            for p in stride(from: at + 8, to: from, by: 6) {
-                from += Int(bytes[p])
-                count += bytes.u16(p + 2)
-            }
-            return count == text.count && bytes[from..<from + count].elementsEqual(text)
+    public func contains(text: [UInt8]) -> Bool { starts.contains { self.text(at: $0).elementsEqual(text) } }
+
+    /// Takes away those that the person has used before, but not registered, if `isUnwanted` says so of their text.
+    public mutating func removeUsed(where isUnwanted: (ArraySlice<UInt8>) -> Bool) {
+        starts = starts.filter { bytes[$0 + 2] & 6 != 2 || !isUnwanted(text(at: $0)) }
+    }
+
+    private func text(at start: Int) -> ArraySlice<UInt8> {
+        var from = start + 8 + Int(bytes[start + 3]) * 6
+        var count = 0
+        for p in stride(from: start + 8, to: from, by: 6) {
+            from += Int(bytes[p])
+            count += bytes.u16(p + 2)
         }
+        return bytes[from..<from + count]
     }
 
     public subscript(i: Int) -> Candidate {
