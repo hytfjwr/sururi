@@ -1,5 +1,6 @@
 import Foundation
 import CSururi
+import Synchronization
 import Testing
 @testable import SururiEngine
 
@@ -144,6 +145,26 @@ let dictionary = try! DictionaryFile(
         try Data([1, 2, 3]).write(to: url)
         #expect(throws: DictionaryFile.Failure.damaged) { try DictionaryFile(url) }
         #expect(throws: DictionaryFile.Failure.unreadable) { try DictionaryFile(url.appending(path: "x")) }
+    }
+
+    /// If it gave its memory back twice, the second time could take what another thread has just got.
+    @Test func aDamagedFileGivesItsMemoryBackOnce() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([1, 2, 3]).write(to: url)
+        let lost = Atomic(0), page = Int(getpagesize())
+        DispatchQueue.concurrentPerform(iterations: 8) { worker in
+            for _ in 0..<1000 {
+                guard worker % 2 == 0 else {
+                    _ = try? DictionaryFile(url)
+                    continue
+                }
+                let mine = mmap(nil, page, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0)
+                // This fails if the page is not there any more.
+                if msync(mine, page, MS_ASYNC) == 0 { munmap(mine, page) } else { lost.add(1, ordering: .relaxed) }
+            }
+        }
+        #expect(lost.load(ordering: .relaxed) == 0)
     }
 
     /// A trap must not be taken for "nothing found", and must not stay behind for the next call.
