@@ -7,7 +7,7 @@
 
 Sururi is a Japanese input method for the Mac, with its conversion engine written in [Blood](https://blood-lang.org/).
 You can type a sentence that mixes Japanese with English words, names or URLs in one go, without switching between kana and letters.
-Speed and lightness come first: a key takes <!-- number:key -->0.09 ms<!-- /number --> (median) even with a million records in its history, and the app is <!-- number:app -->23 MB<!-- /number -->.
+Speed and lightness come first: a key takes <!-- number:key -->0.09 ms<!-- /number --> (median) even with a million records in its history, and the app is <!-- number:app -->27 MB<!-- /number -->.
 What you commit is encrypted and kept as a history on your Mac.
 The app never connects to the network.
 
@@ -80,18 +80,18 @@ Add them under 辞書 in the settings, or with 単語を登録… in the input m
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-en-dark.svg">
-  <img src="docs/images/numbers-en-light.svg" width="100%" alt="One key takes 0.09 ms (median, with 1,000,000 records in the history), a sliver of one refresh of a 60 Hz screen. The app is 23 MB in size and uses 43.2 MB of memory with 100,000 records.">
+  <img src="docs/images/numbers-en-light.svg" width="100%" alt="One key takes 0.09 ms (median, with 1,000,000 records in the history), a sliver of one refresh of a 60 Hz screen. The app is 27 MB in size and uses 47.9 MB of memory with 100,000 records.">
 </picture>
 
 | What | Result |
 | --- | --- |
 | Convert a sentence of about 60 characters | 99% within 1.8 ms |
-| Search a history of 1,000,000 records | 99% within 17.3 ms |
-| From starting up to the first conversion (history of 100,000 records) | 107 ms |
-| Memory with a history of 1,000,000 records | 97.9 MB |
+| Search a history of 1,000,000 records | 99% within 16.7 ms |
+| From starting up to the first conversion (history of 100,000 records) | 110 ms |
+| Memory with a history of 1,000,000 records | 96 MB |
 | Of 10,000 sentences written by people, converted without a wrong word | 91.3% |
-| After a typing mistake, the right word was among the first three choices | 85.4% |
-| Of sentences with English words in them, every word was told apart correctly | 93.3% |
+| After a typing mistake, the right word was among the first three choices | 85% |
+| Of sentences with English words in them, every word was told apart correctly | 93.8% |
 
 <!-- /numbers -->
 

@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "machine": { "ja": "MacBook Pro（M4 Pro、メモリ 48 GB）、macOS 27.3", "en": "MacBook Pro (M4 Pro, 48 GB of memory), macOS 27.3" },
   "groups": [
     {
@@ -7,11 +7,11 @@
       "ja": "速さ", "en": "Speed",
       "rows": [
         { "id": "key", "ja": "1 打鍵、履歴 100 万件", "en": "One key, history of 1,000,000", "unit": "ms",
-          "median": { "result": 0.09 }, "p99": { "result": 0.35 } },
+          "median": { "result": 0.09 }, "p99": { "result": 0.34 } },
         { "ja": "1 打鍵、履歴なし", "en": "One key, no history", "unit": "ms",
           "median": { "result": 0.04 }, "p99": { "result": 0.11 } },
         { "ja": "1 打鍵、アプリに渡す文字ができるまで（アプリとのやり取りと、候補の窓を描く時間は含まない）、履歴 10 万件", "en": "One key until the text for the app is ready (without handing it over, and without drawing the window of choices), history of 100,000", "unit": "ms",
-          "median": { "result": 0.24 }, "p99": { "result": 1.03 } },
+          "median": { "result": 0.26 }, "p99": { "result": 0.96 } },
         { "ja": "20 文字の変換", "en": "Converting 20 characters", "unit": "ms",
           "p99": { "result": 0.40 } },
         { "readme": { "ja": "約 60 文字の文を変換する", "en": "Convert a sentence of about 60 characters" },
@@ -21,10 +21,10 @@
           "p99": { "result": 0.004 } },
         { "readme": { "ja": "履歴 100 万件から文を探す", "en": "Search a history of 1,000,000 records" },
           "ja": "履歴 100 万件の文を検索する", "en": "Searching the text of 1,000,000", "unit": "ms",
-          "p99": { "result": 17.3 } },
+          "p99": { "result": 16.7 } },
         { "readme": { "ja": "起動してから最初の変換が出るまで（履歴 10 万件）", "en": "From starting up to the first conversion (history of 100,000 records)" },
           "ja": "起動から最初の変換まで、履歴 10 万件", "en": "Start to first conversion, history of 100,000", "unit": "ms",
-          "single": { "result": 107 } }
+          "single": { "result": 110 } }
       ]
     },
     {
@@ -32,14 +32,14 @@
       "ja": "軽さ", "en": "Size",
       "rows": [
         { "id": "memory", "ja": "メモリ、履歴 10 万件", "en": "Memory, history of 100,000", "unit": "MB",
-          "single": { "result": 43.2 } },
+          "single": { "result": 47.9 } },
         { "readme": { "ja": "メモリ（履歴 100 万件）", "en": "Memory with a history of 1,000,000 records" },
           "ja": "メモリ、履歴 100 万件", "en": "Memory, history of 1,000,000", "unit": "MB",
-          "single": { "result": 97.9 } },
+          "single": { "result": 96.0 } },
         { "id": "app", "ja": "アプリの大きさ", "en": "Size of the app", "unit": "MB",
-          "single": { "result": 23 } },
+          "single": { "result": 27 } },
         { "ja": "打っていない間の CPU", "en": "Processor while nobody types", "unit": "%",
-          "single": { "result": 0.09 } }
+          "single": { "result": 0.04 } }
       ]
     },
     {
@@ -53,10 +53,10 @@
           "single": { "result": 91.3 } },
         { "readme": { "ja": "打ち間違えたとき、正しい語が候補の 3 番目までに出た割合", "en": "After a typing mistake, the right word was among the first three choices" },
           "ja": "打ち間違いに対して、正しい語が 3 番目までに出た", "en": "After a mistake, the right word was among the first three", "unit": "%",
-          "single": { "result": 85.4 } },
+          "single": { "result": 85.0 } },
         { "readme": { "ja": "英単語の混ざった文のうち、日本語と英語をすべて正しく見分けた文", "en": "Of sentences with English words in them, every word was told apart correctly" },
           "ja": "英単語の混ざった文を、文全体で正しく見分けた", "en": "Mixed sentences told apart correctly as a whole", "unit": "%",
-          "single": { "result": 93.3 } },
+          "single": { "result": 93.8 } },
         { "ja": "日本語の文に入れた英単語を、英字のまま残せた", "en": "English words placed in Japanese sentences stayed in letters", "unit": "%",
           "single": { "result": 99.4 } },
         { "ja": "日本語が誤って英字になった", "en": "Japanese that wrongly turned into letters", "unit": "%",
