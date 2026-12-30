@@ -34,6 +34,10 @@ public final class Typing {
     private(set) var isActive = false
     /// Whether a text is being typed.
     var isTyping: Bool { !marked.isEmpty }
+    /// Told of every key of the session, and of what came of it.
+    var onKey: ((KeyPress.Key, Reply) -> Void)?
+    /// What a practice remembers, in place of the history.
+    private var practised = HistoryIndex.empty
     /// Counts what has been handed to the field. An app may move the focus while it takes something,
     /// and then the next call comes before the one before it is over.
     private var turns = 0
@@ -45,6 +49,9 @@ public final class Typing {
         case own
         /// The same for the reading of a word: nothing is to be made of the kana.
         case reading
+        /// The practice of the welcome, which is the same for everybody. It does not know the history, and what
+        /// is typed there comes back only there.
+        case practice
     }
 
     private struct Place {
@@ -80,6 +87,7 @@ public final class Typing {
         let keys = strayKeys
         let reply = session.handle(key)
         take(reply, keys)
+        onKey?(key.key, reply)
         return reply.handled
     }
 
@@ -166,18 +174,42 @@ public final class Typing {
         session.breakContext()
     }
 
+    /// What comes next has nothing to do with what is there now.
+    func startOver() {
+        commit()
+        session.breakContext()
+    }
+
+    /// Lets a practice remember what these keys would write in one go, and nothing else if it is `alone`.
+    func remember(_ keys: String, alone: Bool) {
+        let other = Session(dictionary: method.dictionary) { InputMethod.now }
+        other.settings.suggests = false
+        for key in keys.utf8 { _ = other.handle(KeyPress(.character(key))) }
+        _ = other.handle(KeyPress(.space))
+        if alone { practised = .empty }
+        practise(other.handle(KeyPress(.enter)).rows)
+    }
+
+    private func practise(_ rows: [UInt8]) { if let more = try? practised.adding(rows) { practised = more } }
+
     // MARK: To the field
 
     /// A key comes: takes over how things are now.
     private func prepare() {
         if marked.isEmpty {
-            session.settings = method.preferences.session
+            session.settings = use == .practice ? Settings() : method.preferences.session
             if use == .reading { session.settings.suggests = false }
             session.records = true
         }
         checkRecording()
         session.isPrivate = method.isSecure()
-        session.past = session.isPrivate ? .none : method.past
+        session.past = session.isPrivate ? .none : past
+    }
+
+    private var past: Past {
+        var past = method.past
+        if use == .practice { (past.main, past.recent) = (.empty, practised) }
+        return past
     }
 
     /// A text of which any part was typed where nothing may be recorded is not, whatever comes later.
@@ -185,7 +217,13 @@ public final class Typing {
         if session.records { session.records = mayRecord }
     }
 
-    private var mayRecord: Bool { use == .app && method.preferences.recordsHistory && obstacle == nil }
+    private var mayRecord: Bool {
+        switch use {
+        case .app: method.preferences.recordsHistory && obstacle == nil
+        case .practice: !method.isSecure()
+        case .own, .reading: false
+        }
+    }
 
     /// `keys` go to the field in place of what is committed.
     private func take(_ reply: Reply, _ keys: String? = nil) {
@@ -193,7 +231,7 @@ public final class Typing {
         let turn = turns
         // The system is told in any case, unless another call has changed the mode again.
         defer { if let mode = reply.mode, mode == session.mode { client.select(mode) } }
-        if !reply.rows.isEmpty { method.record(reply.rows) }
+        if !reply.rows.isEmpty { if use == .practice { practise(reply.rows) } else { method.record(reply.rows) } }
         if !reply.commit.isEmpty {
             // The key may have begun the next text. What holds for that is how things were when it came.
             let mayRecord = mayRecord

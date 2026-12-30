@@ -398,6 +398,68 @@ private final class Showing {
         #expect(it.showing?.soft?.frame.maxY == 1020 && it.showing?.light?.frame.maxY == 1020)
     }
 
+    /// A return or a click that comes just when the page turns was for the page before.
+    @Test(arguments: [false, true]) func thePageAfterIsNotSkipped(draws: Bool) async throws {
+        let it = try await Showing(.selected, moves: true, draws: draws, first: 12)
+        let panel = try #require(it.showing?.page), stage = try #require(it.course?.stage), root = try #require(panel.contentView)
+        let enter = try keyEvent("\r", code: 36)
+        #expect(it.page == .title)
+        for page in [WelcomePage.type, .short, .settings] {
+            let button = try #require(stage.sheet?.subviews.compactMap { $0 as? WelcomeButton }.first { !$0.isQuiet })
+            let middle = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: root)
+            // The field of the practice keeps its return to itself.
+            if it.page == .type { panel.makeFirstResponder(nil) }
+            #expect(root.hitTest(middle) === button)
+            panel.sendEvent(enter)
+            #expect(it.page == page)
+            for _ in 0..<4 {
+                if page != .type { panel.sendEvent(enter) }
+                #expect(!(root.hitTest(middle) is WelcomeButton))
+                it.pass(0.1)
+            }
+            #expect(it.page == page)
+            it.pass()
+        }
+    }
+
+    /// The practice ends by itself, but not once more after the person has gone on.
+    @Test func thePracticeTurnsThePageOnce() async throws {
+        let it = try await Showing(.selected)
+        func practise() throws {
+            let panel = try #require(it.showing?.page), sheet = try #require(it.course?.stage.sheet as? TypeSheet)
+            #expect(sheet.used == [] && sheet.field.string == "" && panel.firstResponder === sheet.field)
+            func type(_ keys: String) throws { for key in keys { panel.sendEvent(try keyEvent(String(key))) } }
+            func press(_ keys: (String, UInt16)...) throws { for (text, code) in keys { panel.sendEvent(try keyEvent(text, code: code)) } }
+            try type(TypeSheet.sentence.keys)
+            try press((" ", 49), ("\r", 36))
+            it.pass(3)
+            try type(TypeSheet.again.keys)
+            try press(("\t", 48), ("\r", 36))
+            #expect(sheet.used.count == 3 && it.page == .type)
+        }
+        try it.press("はじめる")
+        try practise()
+        it.pass()
+        #expect(it.page == .short)
+        // Whoever comes back begins anew.
+        try it.press("もどる")
+        #expect(it.page == .type)
+        try practise()
+        it.pass(1)
+        try #require(it.button("次へ")).performClick(nil)
+        #expect(it.page == .short)
+        it.pass()
+        #expect(it.page == .short)
+        try it.press("もどる")
+        try practise()
+        // Even in the corner it goes on only as far as this.
+        it.course?.pause()
+        it.pass()
+        it.course?.comeBack()
+        it.pass()
+        #expect(it.page == .short && it.ends == 0)
+    }
+
     /// The system brings a window that is clicked, or shown again, before all the others of its level. The blur would
     /// lie over the light and the words.
     @Test func theBlurStaysBehindTheWords() async throws {

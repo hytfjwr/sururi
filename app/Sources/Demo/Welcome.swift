@@ -302,15 +302,15 @@ private final class Desk {
         click(after: 3.6) { flow.select() }
         at(0.4) { self.point(button.x + 40, button.y + 60) }
         at(2.0) {}
-        for letter in TypeSheet.keys { at(0.085) { try self.press(String(letter), 0) } }
+        for letter in TypeSheet.sentence.keys { at(0.085) { try self.press(String(letter), 0) } }
         at(0.5) { try self.press(" ", 49) }
-        at(0.7) { try self.press("\r", 36) }
-        at(0.4) {}
-        for letter in "arigatou" { at(0.10) { try self.press(String(letter), 0) } }
-        at(0.8) { try self.press("\t", 48) }
-        at(0.7) { try self.press("\r", 36) }
-        click(after: 0.2) { flow.goOn() }
-        click(after: 4.6) { flow.goOn() }
+        at(0.8) { try self.press("\r", 36) }
+        // The practice goes on by itself, and in the end to the next page.
+        at(3.0) {}
+        for letter in TypeSheet.again.keys { at(0.16) { try self.press(String(letter), 0) } }
+        at(0.9) { try self.press("\t", 48) }
+        at(0.9) { try self.press("\r", 36) }
+        click(after: 5.6) { flow.goOn() }
         click(after: 6.6) { flow.goOn() }
         at(3.4) {}
         print("the film takes \(now) seconds")
@@ -345,10 +345,11 @@ private final class Desk {
         while course.flow.page != page { course.flow.goOn() }
         for _ in 0..<3 { pass(2) }
         guard page == .type else { return }
-        for letter in TypeSheet.keys { try press(String(letter), 0) }
+        for letter in TypeSheet.sentence.keys { try press(String(letter), 0) }
         try press(" ", 49)
         try press("\r", 36)
-        for letter in "arigatou" { try press(String(letter), 0) }
+        for _ in 0..<2 { pass(1) }
+        for letter in TypeSheet.again.keys { try press(String(letter), 0) }
         await settle()
         pass(1)
     }
