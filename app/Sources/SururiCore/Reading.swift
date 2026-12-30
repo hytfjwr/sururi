@@ -48,7 +48,7 @@ struct Reading {
         }
         for i in range where codes[i] < 0x80 {
             kana(upTo: i)
-            out.unicodeScalars.append(full[i] ? Ascii.fullWidth(codes[i]) : Unicode.Scalar(codes[i]))
+            out.unicodeScalars.append(full[i] ? Kana.fullWidth(codes[i]) : Unicode.Scalar(codes[i]))
             from = i + 1
         }
         kana(upTo: range.upperBound)

@@ -18,7 +18,7 @@ namespace hist.find
 pub const READING: u8 = 0
 /// The needle is a run of bytes in the surfaces.
 pub const SURFACE: u8 = 1
-/// Like `SURFACE` with ASCII case ignored. The needle is already lower case.
+/// Like `SURFACE` with the case of Latin letters ignored, of either width. The needle is already lower case.
 pub const SURFACE_LOWER: u8 = 2
 
 @derive(Copy)
@@ -179,11 +179,24 @@ fn mark(col: [u8], needle: [u8], mut stamp: Vec<u16>, k: u16) {
     }
 }
 
+/// Everything stays where it is, because a small letter is as long as its capital.
 fn lowercase(d: [u8]) -> Vec<u8> {
     let out: Vec<u8> = Vec.filled(d.len(), 0)
     for i in 0..d.len() {
         let c = d[i]
         out[i] = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+    }
+    // Ａ to Ｚ are EF BC A1 to BA, and ａ to ｚ are EF BD 81 to 9A.
+    let at: u64 = 0
+    loop {
+        at = std.bytes.find_byte(d, at, d.len(), 0xEF)
+        if at + 2 >= d.len() { break }
+        let c = d[at + 2]
+        if d[at + 1] == 0xBC && c >= 0xA1 && c <= 0xBA {
+            out[at + 1] = 0xBD
+            out[at + 2] = c - 0x20
+        }
+        at += 3
     }
     out
 }

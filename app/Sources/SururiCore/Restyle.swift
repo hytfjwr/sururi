@@ -31,7 +31,7 @@ enum Restyle {
         var half: Set<UInt8> = []
         for i in range where reading.codes[i] < 0x80 {
             let code = reading.codes[i]
-            if reading.full[i] { table[Unicode.Scalar(code)] = Ascii.fullWidth(code) } else { half.insert(code) }
+            if reading.full[i] { table[Unicode.Scalar(code)] = Kana.fullWidth(code) } else { half.insert(code) }
         }
         for code in half { table[Unicode.Scalar(code)] = nil }
         return table
@@ -62,8 +62,8 @@ enum Restyle {
     }
 
     private static let printable: ClosedRange<UInt8> = 0x20...0x7E
-    private static let toHalf = Dictionary(uniqueKeysWithValues: printable.map { (Ascii.fullWidth($0), Unicode.Scalar($0)) })
-    private static let toFull = Dictionary(uniqueKeysWithValues: printable.map { (Unicode.Scalar($0), Ascii.fullWidth($0)) })
+    private static let toHalf = Dictionary(uniqueKeysWithValues: printable.map { (Kana.fullWidth($0), Unicode.Scalar($0)) })
+    private static let toFull = Dictionary(uniqueKeysWithValues: printable.map { (Unicode.Scalar($0), Kana.fullWidth($0)) })
 
     /// The candidates of a phrase that has ASCII in its reading: in the widths of the reading,
     /// without the duplicates this makes, and with the first one in half and in full width.

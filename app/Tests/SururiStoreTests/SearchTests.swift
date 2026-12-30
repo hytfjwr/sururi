@@ -48,6 +48,43 @@ import Testing
         #expect(found.last.map { sentence in sentence.marks.map { String(sentence.text[$0]) } } == expected)
     }
 
+    private static let marksInEither: [(String, [Int])] = [
+        ("\"", [2]), ("”", [2]), ("＂", [2]), ("'", [3]), ("’", [3]), ("`", [3]), ("~", [4]), ("〜", [4]), ("～", [4]), ("\\", [5]), ("￥", [5]),
+        ("(", [6]), ("（", [6]),
+    ]
+    private static let lettersInEither: [(String, [Int])] = [
+        ("abc", [0]), ("ABC", [0]), ("aBc", [0]), ("ａｂｃ", [0]), ("ＡＢＣ", [0]), ("bC", [0]), ("xyz", [1]), ("ＸＹＺ", [1]), ("ｃｂａ", []),
+    ]
+
+    /// In either width, as they are typed and as other apps write them.
+    @Test(arguments: SearchTests.lettersInEither + SearchTests.marksInEither)
+    func widths(_ text: String, _ expected: [Int]) async throws {
+        let place = Place()
+        defer { place.remove() }
+        let texts = ["ＡｂＣ", "xYz", "”かっこ”", "‘a’", "A〜B", "￥100", "（笑）"]
+        await add(texts.enumerated().map { record($0.offset, "い", $0.element) }, to: place.store())
+        let found = try await find(text, in: place.store())
+        #expect(found.map { Int($0.time - baseTime) } == expected)
+    }
+
+    /// As in the names of some files.
+    @Test(arguments: ["か\u{3099}っこう", "カ\u{3099}ッコウ", "カ\u{3099}イト\u{3099}", "がっこう", "ガイド"])
+    func voiceMarksOnTheirOwn(_ text: String) async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add([record(0, "がっこう", "学校"), record(1, "い", "ガイド"), record(2, "かっこう", "格好")], to: place.store())
+        let found = try await find(text, in: place.store())
+        #expect(found.map(\.text) == [text.contains("イ") ? "ガイド" : "学校"])
+    }
+
+    @Test func aMarkIsWhereTheLettersAre() async throws {
+        let place = Place()
+        defer { place.remove() }
+        await add([record(0, "い", "！ＡＢＣ？ＡｂＣ"), record(1, "い", "ＡabcＢ")], to: place.store())
+        let found = try await find("bc", in: place.store())
+        #expect(found.map { sentence in sentence.marks.map { String(sentence.text[$0]) } } == [["bc"], ["ＢＣ", "ｂＣ"]])
+    }
+
     @Test func longTerms() {
         let kana = SearchQuery(String(repeating: "か", count: 400), dictionary: dictionary).bytes
         // 85 characters of 3 bytes in the text, 255 codes in the reading.

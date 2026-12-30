@@ -17,20 +17,19 @@ public struct SearchQuery: Sendable, Equatable {
             bytes += value
         }
         for (i, term) in text.split(whereSeparator: \.isWhitespace).prefix(255).enumerated() {
+            let given = term.unicodeScalars.map(Self.lowercased)
+            // Pasted text may have its voice marks apart, as the names of some files do.
+            let whole = term.precomposedStringWithCanonicalMapping.unicodeScalars.map(Self.lowercased)
             // Letters and marks are found in either width.
-            var surfaces = [Self.utf8(term.unicodeScalars)]
-            for width in [Self.half, Self.full] {
-                let surface = Self.utf8(term.unicodeScalars.map(width))
+            let half = whole.map(Self.half)
+            var surfaces: [[UInt8]] = []
+            for form in [given, whole, half, half.map(Self.full), half.map(Self.written)] {
+                let surface = Self.utf8(form)
                 if !surfaces.contains(surface) { surfaces.append(surface) }
             }
-            for surface in surfaces {
-                if surface.contains(where: Self.isLetter) {
-                    needle(i, .surfaceLower, surface.map { Self.lowercased($0) })
-                } else {
-                    needle(i, .surface, surface)
-                }
-            }
-            if let codes = Self.reading(term, dictionary) { needle(i, .reading, Array(codes.prefix(Self.maxNeedle))) }
+            let kind = given.contains(where: Self.isLetter) ? Kind.surfaceLower : .surface
+            for surface in surfaces { needle(i, kind, surface) }
+            if let codes = Self.reading(whole, dictionary) { needle(i, .reading, Array(codes.prefix(Self.maxNeedle))) }
         }
         self.bytes = bytes
     }
@@ -54,19 +53,38 @@ public struct SearchQuery: Sendable, Equatable {
     }
 
     private static func half(_ c: Unicode.Scalar) -> Unicode.Scalar {
-        (0x21 + widening...0x7E + widening).contains(c.value) ? Unicode.Scalar(c.value - widening) ?? c : c
+        if let c = typed[c] { return c }
+        return (0x21 + widening...0x7E + widening).contains(c.value) ? Unicode.Scalar(c.value - widening) ?? c : c
     }
 
-    private static func isLetter(_ c: UInt8) -> Bool { (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c) }
+    /// Some marks have another full-width form where they are typed, such as ” for ".
+    private static func written(_ c: Unicode.Scalar) -> Unicode.Scalar {
+        (0x21...0x7E).contains(c.value) ? Kana.fullWidth(UInt8(c.value)) : c
+    }
 
-    private static func lowercased(_ c: UInt8) -> UInt8 { (0x41...0x5A).contains(c) ? c + 32 : c }
+    /// What was typed for a full-width character.
+    private static let typed = Dictionary(uniqueKeysWithValues: (0x21...0x7E).map { (Kana.fullWidth($0), Unicode.Scalar($0)) })
+
+    /// Of either width.
+    private static func isLetter(_ c: Unicode.Scalar) -> Bool {
+        switch half(c) {
+        case "A"..."Z", "a"..."z": true
+        default: false
+        }
+    }
+
+    private static func lowercased(_ c: Unicode.Scalar) -> Unicode.Scalar {
+        switch c {
+        case "A"..."Z", "Ａ"..."Ｚ": Unicode.Scalar(c.value + 0x20) ?? c
+        default: c
+        }
+    }
 
     /// The codes to look for in readings, if the term is kana, a number or romaji that gives kana.
-    private static func reading(_ term: Substring, _ dictionary: DictionaryFile) -> [UInt8]? {
-        let scalars = term.unicodeScalars
-        if scalars.allSatisfy(isKana) {
+    private static func reading(_ term: [Unicode.Scalar], _ dictionary: DictionaryFile) -> [UInt8]? {
+        if term.allSatisfy(isKana) {
             var hiragana = String.UnicodeScalarView()
-            for c in scalars {
+            for c in term {
                 // Katakana is 0x60 above hiragana.
                 if (0x30A1...0x30F6).contains(c.value), let lower = Unicode.Scalar(c.value - 0x60) {
                     hiragana.append(lower)
@@ -76,8 +94,8 @@ public struct SearchQuery: Sendable, Equatable {
             }
             return Kana.encode(String(hiragana))
         }
-        let keys = Array(term.utf8)
-        guard keys.allSatisfy({ (0x21...0x7E).contains($0) }) else { return nil }
+        guard term.allSatisfy({ (0x21...0x7E).contains($0.value) }) else { return nil }
+        let keys = term.map { UInt8($0.value) }
         // A number is typed as it is, whatever its digits look like in the text.
         if keys.allSatisfy({ (0x30...0x39).contains($0) || [0x2C, 0x2D, 0x2E].contains($0) }), keys.contains(where: { $0 >= 0x30 }) {
             return keys
@@ -85,7 +103,7 @@ public struct SearchQuery: Sendable, Equatable {
         var state: UInt8 = 0
         var codes: [UInt8] = []
         for key in keys {
-            let step = dictionary.step(state, lowercased(key))
+            let step = dictionary.step(state, key)
             state = step.state
             codes += step.codes
         }
