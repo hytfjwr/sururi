@@ -1,0 +1,30 @@
+namespace tools.letters
+
+const RULES: str = "a\tあ\ni\tい\nu\tう\no\tお\nka\tか\nsa\tさ\nsi\tし\nzi\tじ\nta\tた\nto\tと\nna\tな\nni\tに\nno\tの\nhu\tふ\nn\tん\nnn\tん\n"
+
+/// A name in each of the ways to write it.
+priv fn ways(reading: str) -> str fails { tools.source.Bad } {
+    let romaji = tools.romaji.section(tools.romaji.parse_rules(RULES)?)?
+    let key = base.kana.encode(reading) ?? []
+    let out = ""
+    for way in 0..WAYS {
+        if way > 0 { out.push(" ") }
+        out.push(tools.source.owned(name(romaji, 0, key, way)))
+    }
+    out
+}
+
+test "names as they are typed and as they are in a passport" {
+    assert ways("さとう")? == "Satou Sato Satou"
+    assert ways("おおさか")? == "Oosaka Osaka Oosaka"
+    assert ways("ふじた")? == "Huzita Fujita Fujita"
+}
+
+test "ん loses its second n, and keeps that of the next kana" {
+    assert ways("しん")? == "Sinn Shin Shin"
+    assert ways("しんた")? == "Sinta Shinta Shinta"
+    assert ways("しんに")? == "Sinnni Shinni Shinni"
+    assert ways("かんの")? == "Kannno Kanno Kanno"
+    assert ways("あんな")? == "Annna Anna Anna"
+    assert ways("じんいさ")? == "Zinnisa Jinisa Jinisa"
+}
