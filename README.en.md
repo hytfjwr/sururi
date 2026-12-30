@@ -38,8 +38,7 @@ Sururi works out from the keys which parts are which.
 
 | You type | You get | Meaning |
 | --- | --- | --- |
-| `konoapurike-syonharustdekaite` | このアプリケーションはRustで書いて | write this application in Rust |
-| `konoenjinhaBlooddekaita` | このエンジンはBloodで書いた | this engine is written in Blood |
+| `konoapurike-syonhaBlooddekakareteimasu.` | このアプリケーションはBloodで書かれています。 | this application is written in Blood |
 | `pullrequestworebyu-site` | Pull Requestをレビューして | review the pull request |
 | `kaigihaZoomde15:00karadesu` | 会議はZoomで15:00からです | the meeting is on Zoom from 15:00 |
 | `README.mdwonaosita` | README.mdを直した | fixed README.md |

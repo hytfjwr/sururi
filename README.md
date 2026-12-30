@@ -34,8 +34,7 @@
 
 | 打つキー | 変換した文 |
 | --- | --- |
-| `konoapurike-syonharustdekaite` | このアプリケーションはRustで書いて |
-| `konoenjinhaBlooddekaita` | このエンジンはBloodで書いた |
+| `konoapurike-syonhaBlooddekakareteimasu.` | このアプリケーションはBloodで書かれています。 |
 | `pullrequestworebyu-site` | Pull Requestをレビューして |
 | `kaigihaZoomde15:00karadesu` | 会議はZoomで15:00からです |
 | `README.mdwonaosita` | README.mdを直した |
