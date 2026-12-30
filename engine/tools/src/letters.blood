@@ -70,12 +70,13 @@ pub const WAYS: u64 = 3
 /// Fujita, and 2 the same with every long vowel, as Satou.
 pub fn name(romaji: [u8], at: u64, key: [u8], way: u64) -> Vec<u8> {
     let out: Vec<u8> = []
+    let left_out = false
     for k in keys(romaji, at, key, way > 0) {
         let last: u8 = if out.is_empty() { 0 } else { out[out.len() - 1] }
         if way == 1 && ((k == 'u' && (last == 'o' || last == 'u')) || (k == 'o' && last == 'o')) { continue }
-        // Nobody writes the second n of しん.
-        if way > 0 && k == 'n' && last == 'n' { continue }
-        out.push(k)
+        // Nobody writes the second n of しん. The third one of かんの is that of の.
+        left_out = way > 0 && k == 'n' && last == 'n' && !left_out
+        if !left_out { out.push(k) }
     }
     if !out.is_empty() && base.kana.is_alpha(out[0]) { out[0] = out[0] - 32 }
     out
