@@ -55,7 +55,7 @@ final class WelcomeShowing: NSObject {
         blur.blendingMode = .behindWindow
         blur.state = .active
         blur.setAccessibilityElement(false)
-        let soft = WelcomePanel(blur, look, takesKeys: false)
+        let soft = WelcomePanel(blur, look, .soft)
         soft.alphaValue = 0
         soft.onTouch = { [weak self] in
             self?.touched()
@@ -66,9 +66,9 @@ final class WelcomeShowing: NSObject {
         let cut = NSView(frame: sky.frame)
         cut.addSubview(sky)
         cut.setAccessibilityElement(false)
-        let light = WelcomePanel(cut, look, takesKeys: false)
+        let light = WelcomePanel(cut, look, .light)
         light.ignoresMouseEvents = true
-        let page = WelcomePanel(Enlarged(course.stage), look, takesKeys: true)
+        let page = WelcomePanel(Enlarged(course.stage), look, .page)
         page.alphaValue = 0
         page.onEscape = { [weak self] in self?.close() }
         page.onTouch = { [weak self] in self?.hurries() ?? false }
@@ -191,12 +191,12 @@ final class WelcomeShowing: NSObject {
             sky.hold(Self.picture(of: course.stage, scale: screen.scale * screen.zoom))
             page.orderOut(nil)
         }
-        if course.spot != .page, course.glow.softness < 0.002 { soft.orderOut(nil) }
+        if course.spot != .page, course.glow.softness < 0.002, soft.isVisible { soft.orderOut(nil) }
 
         if let view = course.small, course.spot == .corner {
             if (small?.contentView as? Enlarged)?.page !== view {
                 small?.close()
-                let panel = WelcomePanel(Enlarged(view), course.look, takesKeys: true)
+                let panel = WelcomePanel(Enlarged(view), course.look, .page)
                 panel.onEscape = { [weak self] in self?.close() }
                 panel.alphaValue = 0
                 small = panel
