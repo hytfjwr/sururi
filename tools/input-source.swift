@@ -17,7 +17,8 @@ if arguments[1] == "register" {
     }
 }
 
-let filter = [kTISPropertyBundleID as String: id] as CFDictionary
+// Its mode counts as enabled from the start. The app itself only does once it has been added.
+let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
 let sources = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] ?? []
 let isAdded = sources.contains { source in
     guard let value = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled) else { return false }
