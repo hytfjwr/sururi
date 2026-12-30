@@ -5,7 +5,7 @@ test "rank and select agree with counting" (seed: u64) {
     let state = seed * 2654435761 + 12345
     let ones: Vec<u64> = []
     let zeros: Vec<u64> = []
-    // Sparse, dense and mixed stretches, so that both samples have to skip words.
+    // Sparse, dense and mixed stretches, so that the samples have to skip words.
     for i in 0..5000 {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
         let r = (state >> 40) % 100
@@ -15,16 +15,13 @@ test "rank and select agree with counting" (seed: u64) {
     }
     let words = b.words_le()
     let ranks = b.ranks_le()
-    let s1 = b.samples_le(true)
-    let s0 = b.samples_le(false)
+    let s1 = b.samples_le()
     let d: Vec<u8> = []
     d.append_copy(words)
     let ranks_at = d.len()
     d.append_copy(ranks)
     let s1_at = d.len()
     d.append_copy(s1)
-    let s0_at = d.len()
-    d.append_copy(s0)
     let bad: u64 = 0
     for k in 0..ones.len() {
         if select1(d, 0, s1_at, k) != ones[k] { bad += 1 }
@@ -32,7 +29,6 @@ test "rank and select agree with counting" (seed: u64) {
         if !get(d, 0, ones[k]) { bad += 1 }
     }
     for k in 0..zeros.len() {
-        if select0(d, 0, s0_at, k) != zeros[k] { bad += 1 }
         if get(d, 0, zeros[k]) { bad += 1 }
     }
     assert bad == 0

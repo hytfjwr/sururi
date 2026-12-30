@@ -5,7 +5,7 @@ namespace base.kana
 pub const NONE: u8 = 0
 /// U+3041 ぁ. The hiragana block follows in Unicode order up to U+3096 ゖ.
 pub const KANA_FIRST: u8 = 0x80
-pub const KANA_LAST: u8 = 0xD5
+const KANA_LAST: u8 = 0xD5
 pub const LONG: u8 = 0xD6
 const SYMBOL_FIRST: u8 = 0xD6
 /// ー 、 。 「 」 『 』 ・ 〜 … ‥ ← ↓ ↑ → ヵ ヶ
@@ -63,7 +63,7 @@ pub fn is_alpha(k: u8) -> bool {
 }
 
 /// Like `to_char`, with hiragana turned into full-width katakana.
-pub fn to_katakana(k: u8) -> u32 {
+fn to_katakana(k: u8) -> u32 {
     let c = to_char(k)
     if is_hiragana(k) { c + 0x60 } else { c }
 }

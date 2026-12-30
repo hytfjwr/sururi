@@ -315,10 +315,7 @@ struct How {
 fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8], how: How)
     needs { std.sys.Stdio } fails { std.sys.IoError }
 {
-    let shapes: Vec<tools.source.Span> = []
-    for l in tools.source.lines(frames) {
-        if !tools.source.is_comment(frames[l.from..l.to]) { shapes.push(l) }
-    }
+    let shapes = shapes_of(frames)
     let good: u64 = 0
     let total: u64 = 0
     let shown: u64 = 0
@@ -341,18 +338,13 @@ fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8
         let sure = how.raised || !both_ways(x, d, word)
         if how.raised && word[0] >= 'a' && word[0] <= 'z' { word[0] = word[0] - 32 }
         for i in 0..shapes.len() {
-            let f = frames[shapes[i].from..shapes[i].to]
-            let hole = std.bytes.find_byte(f, 0, f.len(), '@')
-            let reading: Vec<u8> = f[0..hole].to_vec()
-            reading.push('|')
-            reading.append_copy(word)
-            reading.push('|')
             if sure {
-                let front = typed(x, d, reading, count + i)
+                let f: [u8] = shapes[i]
+                let hole = std.bytes.find_byte(f, 0, f.len(), '@')
+                let front = placed(x, d, f[0..std.num.min(hole + 1, f.len())], word, count + i)
                 at_once += if split(x, d, w, front.keys, false).text == front.want { 1 } else { 0 }
             }
-            if hole < f.len() { reading.push_bytes(f[hole + 1..]) }
-            let line = typed(x, d, reading, count + i)
+            let line = placed(x, d, shapes[i], word, count + i)
             let r = settled(x, d, w, line.keys)
             total += 1
             sure_total += if sure { 1 } else { 0 }
@@ -368,7 +360,7 @@ fn pairs(x: base.dic.Dic, d: [u8], w: conv.mix.Weights, words: [u8], frames: [u8
         }
     }
     for i in 0..shapes.len() {
-        std.sys.Stdio.write_out("${tools.source.owned(frames[shapes[i].from..shapes[i].to])}: ${bench.typo.percent(by_frame[i], count)}\n")?
+        std.sys.Stdio.write_out("${tools.source.owned(shapes[i])}: ${bench.typo.percent(by_frame[i], count)}\n")?
     }
     let both = total - sure_total
     let of_both = bench.typo.percent(good - sure_good, both)

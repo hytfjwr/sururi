@@ -10,14 +10,14 @@ namespace base.romaji
 
 pub const KEY_FIRST: u8 = 0x20
 pub const KEYS: u64 = 95
-pub const STATE_BYTES: u64 = 48
-pub const STATES_AT: u64 = 8
+const STATE_BYTES: u64 = 48
+const STATES_AT: u64 = 8
 pub const STATES_MAX: u64 = 255
 /// Codes of output for one key, keys that are still pending, and keys that spell one character.
 pub const OUTPUT_MAX: u64 = 6
 pub const PENDING_MAX: u64 = 7
 pub const SPELL_MAX: u64 = 3
-pub const SPELL_BYTES: u64 = 4
+const SPELL_BYTES: u64 = 4
 const SPELLINGS: u64 = base.kana.CODE_END - base.kana.KANA_FIRST.to_u64()
 
 /// What one key does: the next state and the codes that come out.

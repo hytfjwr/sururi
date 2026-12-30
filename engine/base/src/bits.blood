@@ -1,12 +1,12 @@
 /// Bit vectors that live inside a byte slice as little-endian 64-bit words.
 ///
 /// `at` is always the byte offset of the first word. A select sample holds the position of
-/// every 64th set (or clear) bit, and a rank sample holds the count before each word, both as `u32`.
+/// every 64th set bit, and a rank sample holds the count before each word, both as `u32`.
 namespace base.bits
 
 const LOW: u64 = 0x0101010101010101
 const HIGH: u64 = 0x8080808080808080
-pub const SELECT_STEP: u64 = 64
+const SELECT_STEP: u64 = 64
 
 @inline
 pub fn get(d: [u8], at: u64, i: u64) -> bool {
@@ -39,12 +39,12 @@ pub fn select_in_word(w: u64, k: u64) -> u64 {
     shift + x.trailing_zeros()
 }
 
-/// Position of the `k`-th bit equal to 1 (`flip` 0) or to 0 (`flip` all ones).
+/// Position of the `k`-th set bit, counting from 0.
 @inline
-fn select(d: [u8], at: u64, samples: u64, k: u64, flip: u64) -> u64 {
+pub fn select1(d: [u8], at: u64, samples: u64, k: u64) -> u64 {
     let from = std.bytes.load_u32_le(d, samples + k / SELECT_STEP * 4).to_u64()
     let w = from / 64
-    let word = (std.bytes.load_u64_le(d, at + w * 8) ^ flip) & (0xFFFFFFFFFFFFFFFF << (from % 64))
+    let word = std.bytes.load_u64_le(d, at + w * 8) & (0xFFFFFFFFFFFFFFFF << (from % 64))
     let left = k % SELECT_STEP
     loop {
         let n = word.popcount()
@@ -53,18 +53,8 @@ fn select(d: [u8], at: u64, samples: u64, k: u64, flip: u64) -> u64 {
         }
         left -= n
         w += 1
-        word = std.bytes.load_u64_le(d, at + w * 8) ^ flip
+        word = std.bytes.load_u64_le(d, at + w * 8)
     }
-}
-
-@inline
-pub fn select1(d: [u8], at: u64, samples: u64, k: u64) -> u64 {
-    select(d, at, samples, k, 0)
-}
-
-@inline
-pub fn select0(d: [u8], at: u64, samples: u64, k: u64) -> u64 {
-    select(d, at, samples, k, 0xFFFFFFFFFFFFFFFF)
 }
 
 /// Collects bits while a file is being built.
@@ -109,13 +99,13 @@ pub fn Builder.ranks_le(b: Builder) -> Vec<u8> {
     out
 }
 
-/// Samples for `select1` (`ones` true) or `select0`.
-pub fn Builder.samples_le(b: Builder, ones: bool) -> Vec<u8> {
+/// Samples for `select1`.
+pub fn Builder.samples_le(b: Builder) -> Vec<u8> {
     let out: Vec<u8> = []
     let n: u64 = 0
     for i in 0..b.len {
         let bit = (b.words[i / 64] >> (i % 64)) & 1 == 1
-        if bit == ones {
+        if bit {
             if n % SELECT_STEP == 0 {
                 out.push_u32_le(i.to_u32())
             }

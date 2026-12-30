@@ -1,7 +1,7 @@
 /// A LOUDS trie: two bits per node for the shape plus one label per node.
 ///
 /// Nodes are numbered in breadth-first order with the root as 0. A node's children are
-/// consecutive and sorted by label, so a step down is one `select0` and one scan of labels.
+/// consecutive and sorted by label. `heads` or `zeros` says where they are, then their labels are scanned.
 /// A key ends at a "terminal" node, and keys are numbered in the order of those nodes.
 namespace base.trie
 

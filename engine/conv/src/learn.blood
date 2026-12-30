@@ -20,7 +20,7 @@ pub fn apply(
     p.exact(main, recent, key, hist.index.SEGMENT | hist.index.CONTENT, mut olds)
     keep_strongest(mut olds)
     if !chosen.is_empty() && find(out, chosen) == out.list.len() {
-        add(key, chosen, key.len(), chosen.len(), mut out)
+        add(chosen, key.len(), chosen.len(), mut out)
         marks.push(conv.past.NEVER)
     }
     for o in olds {
@@ -32,9 +32,9 @@ pub fn apply(
             let home = o.home(main, recent)
             // A segment that is a phrase of its own as well may have been cut up since.
             if e.segment_count == 1 {
-                add(key, text, home[e.segments + 1].to_u64(), home[e.segments + 3].to_u64(), mut out)
+                add(text, home[e.segments + 1].to_u64(), home[e.segments + 3].to_u64(), mut out)
             } else {
-                add(key, text, key.len(), text.len(), mut out)
+                add(text, key.len(), text.len(), mut out)
             }
             marks.push(o.strength)
         } else {
@@ -144,7 +144,7 @@ fn find(c: conv.nbest.Cands, text: [u8]) -> u64 {
     c.list.len()
 }
 
-fn add(key: [u8], text: [u8], key_head: u64, head: u64, mut out: conv.nbest.Cands) {
+fn add(text: [u8], key_head: u64, head: u64, mut out: conv.nbest.Cands) {
     let at = out.text.len()
     out.text.push_bytes(text)
     out.list.push(conv.nbest.Cand {

@@ -126,28 +126,23 @@ fn Filter.judge(
         }
     }
     // An English spelling can only be followed by particles.
-    let english = f.is_english(l, key, words, text, c, 0)
+    let english = f.is_english(l, key, words, text, 0)
     for i in 1..words.len() {
-        if f.is_english(l, key, words, text, c, i) { return .Drop }
+        if f.is_english(l, key, words, text, i) { return .Drop }
         if english && x.pos(d, l.nodes[words[i].to_u64()].lid) & base.dic.POS_FUNCTIONAL == 0 { return .Drop }
     }
 
-    let top_cost = max(MIN_COST, f.top.cost)
-    let top_joints = max(MIN_COST, f.top.joints)
+    let top_cost = std.num.max(MIN_COST, f.top.cost)
+    let top_joints = std.num.max(MIN_COST, f.top.joints)
     if f.top_entry && count < 3 && c.cost < top_cost + 2302 && c.joints < COST_GAP { return .Keep }
     // Personal names are shown however rare they are.
     let name = c.lid == x.last_name_id || c.lid == x.first_name_id
     if !name && c.cost > top_cost + COST_GAP && c.joints > top_joints + SMALL_JOINT_GAP {
         return if count < ENOUGH { .Drop } else { .Stop }
     }
-    if c.joints > max(top_joints, SMALL_JOINT_GAP) + JOINT_GAP { return .Drop }
+    if c.joints > std.num.max(top_joints, SMALL_JOINT_GAP) + JOINT_GAP { return .Drop }
     if f.numbers(l, key, words, text) >= 2 { return .Drop }
     .Keep
-}
-
-@inline
-fn max(a: i32, b: i32) -> i32 {
-    if a > b { a } else { b }
 }
 
 /// Whether a word read in kana became a number: に → 2.
@@ -227,7 +222,7 @@ fn Filter.word(f: Filter, text: [u8], i: u64) -> [u8] from { text } {
 
 /// Whether word `i` is an English spelling for a reading in kana.
 fn Filter.is_english(
-    f: Filter, l: conv.lattice.Lattice, key: [u8], words: [u32], text: [u8], c: conv.nbest.Cand, i: u64,
+    f: Filter, l: conv.lattice.Lattice, key: [u8], words: [u32], text: [u8], i: u64,
 ) -> bool {
     let v = l.nodes[words[i].to_u64()]
     base.kana.is_kana(key[v.start.to_u64()]) && conv.text.is_english(f.word(text, i))

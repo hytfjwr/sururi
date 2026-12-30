@@ -2,7 +2,7 @@
 namespace tools.links
 
 /// The cost to and from a special id, except next to id 0.
-pub const SPECIAL_COST: u16 = 30000
+const SPECIAL_COST: u16 = 30000
 
 pub struct Links {
     ids: u64

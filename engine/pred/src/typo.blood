@@ -54,8 +54,6 @@ pub struct Fix {
     keys: [u8; 2]
 }
 
-pub const NO_FIX: Fix = Fix { at: 0, drop: 0, count: 0, keys: [0, 0] }
-
 /// One way to read the keys.
 @derive(Copy)
 pub struct Guess {

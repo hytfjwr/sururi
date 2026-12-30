@@ -27,7 +27,7 @@ public struct UserWord: Equatable, Hashable, Sendable {
     /// In codes.
     public static let maxReading = 60
     /// In bytes.
-    public static let maxWord = 255
+    private static let maxWord = 255
     public static let maxText = 4000
 
     /// A reading as it is looked up: in hiragana, or in small letters of half width. Nil if there is

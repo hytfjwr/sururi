@@ -5,7 +5,7 @@ import SururiCore
 public struct TextPlace: Equatable {
     /// As high as its line, or as wide if the line is vertical. The other side may be 0.
     public var rect: NSRect
-    public var isVertical: Bool
+    var isVertical: Bool
 
     public init(_ rect: NSRect, isVertical: Bool = false) {
         self.rect = rect

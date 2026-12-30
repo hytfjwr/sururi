@@ -90,8 +90,6 @@ pub const NAME: u16 = 8
 pub const POS_FUNCTIONAL: u32 = 0x1
 pub const POS_NUMBER: u32 = 0x2
 pub const POS_KANJI_NUMBER: u32 = 0x4
-pub const POS_FIRST_NAME: u32 = 0x8
-pub const POS_LAST_NAME: u32 = 0x10
 pub const POS_WEAK_NOUN_PREFIX: u32 = 0x20
 pub const POS_WEAK_VERB_PREFIX: u32 = 0x40
 pub const POS_WEAK_FILLER: u32 = 0x80
@@ -107,7 +105,6 @@ pub const POS_TE_SUFFIX: u32 = 0x10000
 pub const POS_VERB_SUFFIX: u32 = 0x20000
 pub const POS_KA_TA_VERB: u32 = 0x40000
 pub const POS_WA_RENYO_VERB: u32 = 0x80000
-pub const POS_PRONOUN: u32 = 0x100000
 /// It can stand behind a name that nobody has heard of, as は, です, する and さん can.
 pub const POS_FOLLOWS: u32 = 0x200000
 
@@ -337,18 +334,13 @@ pub fn Dic.words_of(x: Dic, d: [u8], key: u64) -> (u64, u64) {
     let from = first + 1
     let w = std.bytes.load_u64_le(d, x.word_first + from / 8) >> (from % 8)
     if w != 0 {
-        return (first, min(from + w.trailing_zeros(), x.word_count))
+        return (first, std.num.min(from + w.trailing_zeros(), x.word_count))
     }
     let end = from
     while end < x.word_count && !base.bits.get(d, x.word_first, end) {
         end += 1
     }
     (first, end)
-}
-
-@inline
-fn min(a: u64, b: u64) -> u64 {
-    if a < b { a } else { b }
 }
 
 /// The six bytes of a word of `S_WORDS`, as the low bits.

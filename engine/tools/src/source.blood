@@ -214,13 +214,12 @@ pub fn parse_aux(text: str) -> Vec<AuxRow> fails { Bad } {
 pub struct CorrectionRow {
     surface: str
     wrong: str
-    right: str
 }
 
 pub fn parse_corrections(text: str) -> Vec<CorrectionRow> fails { Bad } {
     let out: Vec<CorrectionRow> = []
     for r in table(text, "reading_correction.tsv", 3)? {
-        out.push(CorrectionRow { surface: r[0].clone(), wrong: r[1].clone(), right: r[2].clone() })
+        out.push(CorrectionRow { surface: r[0].clone(), wrong: r[1].clone() })
     }
     out
 }

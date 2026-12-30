@@ -5,9 +5,9 @@
 namespace tools.words
 
 /// Added to the cost of a word offered for a wrong reading.
-pub const CORRECTION_COST: i32 = 2302
+const CORRECTION_COST: i32 = 2302
 /// Symbols start here, above any single kanji of the same reading.
-pub const SYMBOL_COST: i32 = 16384
+const SYMBOL_COST: i32 = 16384
 /// The only label a line of the dictionary may carry.
 const LABEL: [u8; 19] = b"SPELLING_CORRECTION"
 

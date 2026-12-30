@@ -148,10 +148,6 @@ priv fn parents(t: base.trie.Built) -> Vec<u32> {
     out
 }
 
-priv fn lower(a: u8, b: u8) -> u8 {
-    if a < b { a } else { b }
-}
-
 /// `S_KEY_BEST`: per node, the lowest cost of a word at or below it that may be predicted.
 pub fn best(x: tools.words.Lexicon, b: Book, keys: base.trie.Built) -> Vec<u8> {
     let nodes = keys.labels.len()
@@ -168,7 +164,7 @@ pub fn best(x: tools.words.Lexicon, b: Book, keys: base.trie.Built) -> Vec<u8> {
             let e = x.list[b.order[at].to_u64()]
             if e.flags & hidden == 0 {
                 let v = std.num.min(cost_of(e) / base.dic.BEST_UNIT, base.dic.BEST_MAX.to_u64().to_i32())
-                out[node] = lower(out[node], v.to_u8())
+                out[node] = std.num.min(out[node], v.to_u8())
             }
         }
     }
@@ -178,7 +174,7 @@ pub fn best(x: tools.words.Lexicon, b: Book, keys: base.trie.Built) -> Vec<u8> {
     while node > 1 {
         node -= 1
         let p = up[node].to_u64()
-        out[p] = lower(out[p], out[node])
+        out[p] = std.num.min(out[p], out[node])
     }
     out
 }

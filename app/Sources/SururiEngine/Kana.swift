@@ -59,7 +59,7 @@ public enum Kana {
     }
 
     /// ぁ to ゖ.
-    public static func isHiragana(_ code: UInt8) -> Bool {
+    private static func isHiragana(_ code: UInt8) -> Bool {
         guard let c = characters[Int(code)] else { return false }
         return (0x3041...0x3096).contains(c.value)
     }
