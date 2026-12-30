@@ -53,6 +53,29 @@ func keys(_ text: String) -> [KeyPress] { text.utf8.map { KeyPress(.character($0
         #expect("一\r\n二\u{2028}三\n".inOneLine == "一 ⏎ 二 ⏎ 三 ⏎ " && "一".inOneLine == "一" && "".inOneLine.isEmpty)
     }
 
+    /// An app may answer with anything when it is asked for its window and its text.
+    @Test func whateverAnAppAnswers() {
+        let menu = NSWindow.Level.popUpMenu.rawValue, highest = Int(CGWindowLevelForKey(.maximumWindow))
+        #expect(CandidateWindow.level(above: 0).rawValue == menu && CandidateWindow.level(above: menu + 5).rawValue == menu + 6)
+        #expect(CandidateWindow.level(above: .max).rawValue == highest && CandidateWindow.level(above: .min).rawValue == menu)
+
+        #expect(NSRange(location: 5, length: 0).character(3) == NSRange(location: 8, length: 1))
+        #expect(NSRange(location: 0, length: 9).character(0) == NSRange(location: 0, length: 1))
+        for (location, index) in [(NSNotFound, 0), (NSNotFound, 1), (NSNotFound - 1, 1), (.max, .max), (.min, 0), (-1, 0), (.min, .min)] {
+            #expect(NSRange(location: location, length: 0).character(index) == nil, "\(location) \(index)")
+        }
+
+        let screens = [NSRect(x: 0, y: 0, width: 1000, height: 800)]
+        func isOn(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 1, _ height: CGFloat = 20) -> Bool {
+            TextPlace(NSRect(x: x, y: y, width: width, height: height)).isOn(screens)
+        }
+        #expect(isOn(500, 400) && isOn(-1, 801) && !isOn(-3, 400) && !isOn(500, 900) && !isOn(500, 400, 1, 0))
+        for bad in [CGFloat.nan, .infinity, -.infinity] {
+            #expect(!isOn(bad, 400) && !isOn(500, bad) && !isOn(500, 400, bad) && !isOn(500, 400, 1, bad), "\(bad)")
+        }
+        #expect(!TextPlace(NSRect(x: 500, y: 400, width: 1, height: 20)).isOn([]))
+    }
+
     /// The head of the band stands where Tab goes, which is not the first row if that is what was typed.
     @Test func theRowThatTabTakes() throws {
         func content(_ keys: [KeyPress]) throws -> CandidateView.Content { try #require(CandidateWindow.content(panel(keys))).0 }

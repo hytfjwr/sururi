@@ -89,22 +89,32 @@ public final class InputMethod {
 
     // MARK: The menu
 
+    /// What the menu can ask for. The controller has a method for each.
+    public enum Action: String, CaseIterable {
+        case openHistory, registerWord, toggleRecording, openSettings, openWelcome, openAbout
+
+        var selector: Selector { Selector(rawValue + ":") }
+
+        public static func has(_ selector: Selector?) -> Bool { allCases.contains { $0.selector == selector } }
+    }
+
     public func toggleRecording() { preferences.recordsHistory.toggle() }
 
     /// `obstacle` is why nothing is recorded in the field that has the focus.
     func menu(_ obstacle: Typing.Obstacle?) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: "履歴を探す…", action: Selector(("openHistory:")), keyEquivalent: "")
-        menu.addItem(withTitle: "単語を登録…", action: Selector(("registerWord:")), keyEquivalent: "")
-        let records = menu.addItem(withTitle: "確定した文を記録する", action: Selector(("toggleRecording:")), keyEquivalent: "")
+        func add(_ title: String, _ action: Action) -> NSMenuItem { menu.addItem(withTitle: title, action: action.selector, keyEquivalent: "") }
+        _ = add("履歴を探す…", .openHistory)
+        _ = add("単語を登録…", .registerWord)
+        let records = add("確定した文を記録する", .toggleRecording)
         records.state = preferences.recordsHistory ? .on : .off
         if let note = note(obstacle) {
             menu.addItem(withTitle: note, action: nil, keyEquivalent: "").isEnabled = false
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "設定…", action: Selector(("openSettings:")), keyEquivalent: "")
-        menu.addItem(withTitle: "使い方…", action: Selector(("openWelcome:")), keyEquivalent: "")
-        menu.addItem(withTitle: "するりについて", action: Selector(("openAbout:")), keyEquivalent: "")
+        _ = add("設定…", .openSettings)
+        _ = add("使い方…", .openWelcome)
+        _ = add("するりについて", .openAbout)
         return menu
     }
 

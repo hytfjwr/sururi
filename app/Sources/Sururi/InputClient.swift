@@ -24,16 +24,12 @@ final class InputClient: TextClient {
         var rect = NSRect.zero
         let attributes = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
         var place = TextPlace(rect, orientation: attributes?[IMKTextOrientationName])
-        if !Self.isOnScreen(place) {
-            let marked = client.markedRange()
-            guard marked.location != NSNotFound else { return nil }
-            place.rect = client.firstRect(forCharacterRange: NSRange(location: marked.location + index, length: 1), actualRange: nil)
+        let screens = NSScreen.screens.map(\.frame)
+        if !place.isOn(screens) {
+            guard let character = client.markedRange().character(index) else { return nil }
+            place.rect = client.firstRect(forCharacterRange: character, actualRange: nil)
         }
-        return Self.isOnScreen(place) ? place : nil
-    }
-
-    private static func isOnScreen(_ place: TextPlace) -> Bool {
-        place.isKnown && NSScreen.screens.contains { $0.frame.insetBy(dx: -2, dy: -2).contains(place.rect.origin) }
+        return place.isOn(screens) ? place : nil
     }
 
     var selection: String? {

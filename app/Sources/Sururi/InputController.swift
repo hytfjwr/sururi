@@ -71,6 +71,11 @@ final class InputController: IMKInputController {
         return menu
     }
 
+    /// The name of the action comes from the app in front. InputMethodKit would call any method with that name.
+    override func doCommand(by selector: Selector!, command info: [AnyHashable: Any]!) {
+        if InputMethod.Action.has(selector) { super.doCommand(by: selector, command: info) }
+    }
+
     // InputMethodKit sends the actions of the menu here.
     @objc func openHistory(_ sender: Any?) { main { $0.openHistory() } }
     @objc func registerWord(_ sender: Any?) { main { $0.registerWord() } }
