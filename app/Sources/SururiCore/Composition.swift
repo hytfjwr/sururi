@@ -394,9 +394,11 @@ struct Composition {
     /// same when those change. An n is enough for ん in front of a consonant, a letter, and at the end.
     /// It goes backwards, because the new keys of one can be what the one in front of it leans on.
     private mutating func respell() {
-        for i in units.indices.reversed() where !units[i].isEnglish && !units[i].isWaiting {
-            let first = units[..<i].reduce(0) { $0 + $1.keys }
-            let next = first + units[i].keys
+        var first = keys.count
+        for i in units.indices.reversed() {
+            let next = first
+            first -= units[i].keys
+            if units[i].isEnglish || units[i].isWaiting { continue }
             let state = keys[first..<next].reduce(0) { dictionary.step($0, $1.typed).state }
             if state == 0 { continue }
             if next < keys.count, keys[next].kept == nil, !units[i + 1].isEnglish {
@@ -493,13 +495,7 @@ struct Composition {
         guard cursor > 0, !units[cursor - 1].isEnglish, !units[cursor - 1].isWaiting else { return }
         let unit = units[cursor - 1]
         let place = place
-        var state: UInt8 = 0
-        var codes: [UInt8] = []
-        for key in keys[place - unit.keys..<place] {
-            let step = dictionary.step(state, key.typed)
-            state = step.state
-            codes += step.codes
-        }
+        let state = keys[place - unit.keys..<place].reduce(0) { dictionary.step($0, $1.typed).state }
         if state == 0 || (inFrontOfLetter && dictionary.flush(state) == unit.codes) { return }
         replace(cursor - 1, with: unit.codes)
         // The one in front may have leaned on the key that is gone now, like the first of two っ.

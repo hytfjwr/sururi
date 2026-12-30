@@ -31,7 +31,7 @@ final class InputSources: WelcomeHost {
             clock?.invalidate()
             clock = nil
             guard onSourceChange != nil else { return }
-            last = (source, other)
+            last = now
             let clock = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.look() }
             }
@@ -42,20 +42,24 @@ final class InputSources: WelcomeHost {
     }
 
     private func look() {
-        let now = (source, other)
+        let now = now
         guard now != last else { return }
         last = now
         onSourceChange?()
     }
 
     var source: InputSourceState {
-        guard isSet(parent, kTISPropertyInputSourceIsEnabled), isSet(mode, kTISPropertyInputSourceIsEnabled) else { return .absent }
+        let all = all
+        guard isSet(parent(all), kTISPropertyInputSourceIsEnabled), isSet(mode(all), kTISPropertyInputSourceIsEnabled) else { return .absent }
         return all.contains { isSet($0, kTISPropertyInputSourceIsSelected) } ? .selected : .added
     }
 
-    var other: String? {
-        guard let known, source == .absent, let other = added.first(where: { !known.contains(name($0) ?? "") }) else { return nil }
-        return text(other, kTISPropertyLocalizedName)
+    var other: String? { now.1 }
+
+    private var now: (InputSourceState, String?) {
+        let source = source
+        guard let known, source == .absent, let other = added.first(where: { !known.contains(name($0) ?? "") }) else { return (source, nil) }
+        return (source, text(other, kTISPropertyLocalizedName))
     }
 
     var words: SettingsWords {
@@ -68,13 +72,13 @@ final class InputSources: WelcomeHost {
     func openSystemSettings() {
         // The app was opened before it was in the folder of the input methods, so it is missing in its own list and
         // would not see that it has been added.
-        if parent == nil { TISRegisterInputSource(bundle.bundleURL as CFURL) }
+        if parent(all) == nil { TISRegisterInputSource(bundle.bundleURL as CFURL) }
         known = Set(added.compactMap(name))
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")!)
     }
 
     func selectSource() {
-        if let mode { TISSelectInputSource(mode) }
+        if let mode = mode(all) { TISSelectInputSource(mode) }
         look()
     }
 
@@ -100,8 +104,8 @@ final class InputSources: WelcomeHost {
         return all.filter { text($0, kTISPropertyInputSourceType) != kTISTypeKeyboardInputMethodModeEnabled as String }
     }
 
-    private var parent: TISInputSource? { all.first { name($0) == id } }
-    private var mode: TISInputSource? { all.first { name($0) == id + ".Japanese" } }
+    private func parent(_ all: [TISInputSource]) -> TISInputSource? { all.first { name($0) == id } }
+    private func mode(_ all: [TISInputSource]) -> TISInputSource? { all.first { name($0) == id + ".Japanese" } }
 
     private func name(_ source: TISInputSource) -> String? { text(source, kTISPropertyInputSourceID) }
 

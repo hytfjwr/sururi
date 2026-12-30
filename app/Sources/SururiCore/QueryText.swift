@@ -26,13 +26,11 @@ public struct QueryText {
 
     public var isEmpty: Bool { pieces.isEmpty && current.isEmpty }
 
-    /// The line as it is shown.
-    public var shown: String { finishedText + currentText.text }
+    public var shown: String { line.text }
+    public var cursor: Int { line.cursor }
 
-    /// The cursor in `shown`, in UTF-16 units.
-    public var cursor: Int { finishedText.utf16.count + currentText.cursor }
-
-    private var finishedText: String {
+    /// The line as it is shown, and the cursor in it, in UTF-16 units.
+    public var line: (text: String, cursor: Int) {
         var out = ""
         for piece in pieces {
             switch piece {
@@ -41,12 +39,9 @@ public struct QueryText {
             case .character(let c): out.append(c)
             }
         }
-        return out
-    }
-
-    /// The composition with its waiting keys half width, unlike in a text that is being written.
-    private var currentText: (text: String, cursor: Int) {
-        current.display(Self.width, katakana: false, waiting: .half)
+        // Its waiting keys are half width, unlike in a text that is being written.
+        let typed = current.display(Self.width, katakana: false, waiting: .half)
+        return (out + typed.text, out.utf16.count + typed.cursor)
     }
 
     // MARK: Editing
