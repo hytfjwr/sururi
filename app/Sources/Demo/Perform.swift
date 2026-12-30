@@ -5,28 +5,6 @@ import SururiEngine
 import SururiStore
 @testable import SururiUI
 
-/// One step of demo.json. The form is described in main.swift.
-private struct Step: Encodable {
-    struct Part: Encodable { var text: String, style: String }
-    struct Choices: Encodable {
-        struct Row: Encodable { var text: String, mark: String? }
-        var kind: String, selected: Int?, count: Int, rows: [Row]
-    }
-    struct Search: Encodable {
-        struct Row: Encodable { var text: String, date: String, found: [[Int]] }
-        var shown: String, keys: String, selected: Int?, rows: [Row]
-    }
-    var scene: String, at: Int, `for`: Int, key: String, committed: String, text: String
-    var marked: [Part], choices: Choices?, search: Search?
-}
-
-private struct Record: Encodable {
-    struct Scene: Encodable { var id: String, caption: [String: String], meaning: [String: String] }
-    var duration = 0
-    var scenes: [Scene]
-    var steps: [Step] = []
-}
-
 /// A key that lives as long as the process.
 final class OneKey: KeyKeeper {
     private let key = DataKey.random()
@@ -65,7 +43,8 @@ private final class Performance {
     let dictionary: DictionaryFile
     let folder: URL
     private var search: HistoryWindow?
-    private(set) var record: Record
+    /// How many pictures the animation has been given, and how long they take in milliseconds.
+    private var steps = 0, duration = 0
 
     init(_ dictionary: DictionaryFile, _ store: HistoryStore, _ preferences: Preferences, into folder: URL) {
         self.dictionary = dictionary
@@ -75,10 +54,6 @@ private final class Performance {
         let words = WordStore(file: folder.appending(path: "words"), sealer: EnclaveSealer())
         method = InputMethod(dictionary, store, words, preferences, choices: stage.choices, isSecure: { false }, front: { nil })
         typing = Typing(method, stage.field)
-        record = Record(scenes: story.map { scene in
-            .init(id: scene.id, caption: Dictionary(uniqueKeysWithValues: scene.caption.map { ($0.key.rawValue, $0.value) }),
-                  meaning: ["en": scene.meaning])
-        })
     }
 
     func play() async throws {
@@ -87,13 +62,13 @@ private final class Performance {
         for scene in story {
             stage.scene = scene
             stage.keys = []
-            try take(nil, for: 350)
+            try take(for: 350)
             for beat in scene.beats {
                 for (i, key) in beat.keys.enumerated() {
                     stage.keys.append(key)
                     try await press(key)
                     let isLast = i == beat.keys.count - 1
-                    try take(key, for: isLast ? beat.rest : beat.pace)
+                    try take(for: isLast ? beat.rest : beat.pace)
                     // Where English and Japanese stand side by side, before the conversion.
                     if scene.id == "mixed", isLast, case .character = key { try keepStill() }
                     if scene.id == "history", isLast, key == .down { try keepWindow() }
@@ -108,7 +83,6 @@ private final class Performance {
                 guard !typing.handle(try event(.enter)) else { throw Failure(what: "Enter was taken") }
                 stage.field.view.insertNewline(nil)
                 lines = [lines.joined(separator: "\n")]
-                stage.field.committed = ""
             }
         }
     }
@@ -161,11 +135,10 @@ private final class Performance {
         return try Movie.draw(stage)
     }
 
-    private func take(_ key: Key?, for milliseconds: Int) throws {
+    private func take(for milliseconds: Int) throws {
         for print in Print.all { try print.movie.add(draw(print), milliseconds: milliseconds) }
-        record.steps.append(step(key, milliseconds))
-        record.duration += milliseconds
-        stage.field.committed = ""
+        steps += 1
+        duration += milliseconds
     }
 
     private func keepStill() throws {
@@ -175,51 +148,11 @@ private final class Performance {
     /// The window that searches the history by itself, for the site.
     private func keepWindow() throws {
         guard let search else { throw Failure(what: "the history is not open") }
-        for print in Print.all where print.language == .ja {
+        for print in Print.all where print.language == .ja && print.look == "dark" {
             stage.appearance = print.appearance
             search.view.redraw()
             try Movie.png(Movie.draw(search.view)).write(to: folder.appending(path: "history-\(print.look).png"))
         }
-    }
-
-    private func step(_ key: Key?, _ milliseconds: Int) -> Step {
-        let field = stage.field
-        let marked = field.marked.segments.map { segment in
-            let style = switch segment.style {
-            case .typing: "typing"
-            case .phrase: "phrase"
-            case .focused: "focused"
-            }
-            return Step.Part(text: segment.text, style: style)
-        }
-        return Step(
-            scene: stage.scene.id, at: record.duration, for: milliseconds, key: key?.name ?? "", committed: field.committed,
-            text: field.text, marked: marked, choices: choices, search: found)
-    }
-
-    private var choices: Step.Choices? {
-        let (kind, count): (String, Int)
-        switch stage.choices.panel {
-        case nil, .hidden: return nil
-        case .suggestions(let list, _, _): (kind, count) = ("suggestions", list.count)
-        case .candidates(let list, _): (kind, count) = ("candidates", list.count)
-        }
-        let content = stage.choices.view.content
-        return .init(kind: kind, selected: content.selected, count: count, rows: content.rows.map { row in
-            .init(text: row.text, mark: row.tag.map { $0 == .correction ? "correction" : "used" })
-        })
-    }
-
-    private var found: Step.Search? {
-        guard let search, search.isOpen else { return nil }
-        let list = search.view.list
-        return .init(
-            shown: search.model.query.shown, keys: search.model.query.query, selected: search.model.selection,
-            rows: search.model.sentences.map { sentence in
-                .init(
-                    text: sentence.text, date: list.date(sentence).spoken,
-                    found: sentence.marks.map { [$0.lowerBound, $0.upperBound].map { $0.utf16Offset(in: sentence.text) } })
-            })
     }
 
     func write() throws {
@@ -228,10 +161,7 @@ private final class Performance {
             try data.write(to: folder.appending(path: "demo-" + print.name))
             Swift.print("demo-\(print.name): \(print.movie.count) frames, \(data.count / 1000) KB")
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(record).write(to: folder.appending(path: "demo.json"))
-        Swift.print("\(record.steps.count) steps in \(Double(record.duration) / 1000) seconds")
+        Swift.print("\(steps) steps in \(Double(duration) / 1000) seconds")
     }
 }
 

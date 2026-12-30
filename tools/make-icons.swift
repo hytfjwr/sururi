@@ -138,7 +138,6 @@ func picture(_ side: Int, ground: CGFloat, corner: CGFloat, _ url: URL) throws {
 
 // MARK: The app
 
-@discardableResult
 func run(_ arguments: [String]) throws -> Bool {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -258,7 +257,6 @@ func makeWeb(_ folder: URL) throws {
     try save("name-ja.svg", svg(around(kana), title: "するり", kana, "currentColor"))
     try save("name-en.svg", svg(around(letters), title: "Sururi", letters, "currentColor"))
     for look in [light, dark] {
-        try save("mark-\(look.name).svg", svg(square, title: "Sururi", ground: plate(look.ground), mark, look.line))
         let inside = "<g fill=\"none\" stroke=\"\(look.line)\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\(mark[0].svg)</g>\n"
         try save("logo-\(look.name).svg", svg(
             around(beside).union(square), title: "するり Sururi", ground: plate(look.ground) + inside, beside, look.text))
