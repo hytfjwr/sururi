@@ -204,8 +204,13 @@ extension Session {
                 suggestsTyped = !list.isEmpty
                 if suggestsTyped { list = [typed] + list.prefix(8) }
             }
-            suggestions = ChoiceList(list)
-            suggestions.add(registeredInKana(input), at: suggestsTyped ? 1 : 0)
+            // As many as the engine gives for a reading, and all together no more than it was asked for.
+            var words: [Candidate] = []
+            for word in registeredInKana(input).prefix(5) where !(list + words).contains(where: { $0.text == word.text }) {
+                words.append(word)
+            }
+            list.insert(contentsOf: words, at: suggestsTyped ? 1 : 0)
+            suggestions = ChoiceList(Array(list.prefix(9)))
         } else {
             suggestions = ChoiceList(found)
         }

@@ -79,6 +79,19 @@ import Testing
         #expect(t.committed == Self.greeting)
     }
 
+    @Test(arguments: ["oseose", "seo"])
+    func thereAreNoMoreThanFiveOfThem(keys: String) throws {
+        let reading = keys == "seo" ? "せお" : "おせおせ"
+        let t = Typist()
+        t.session.past.user = try UserTable((1...12).map { UserWord(reading: reading, text: "定型文\($0)", kind: .text, time: 100 - $0) })
+        t.type(keys)
+        #expect(t.choices.prefix(5).map(\.text) == (1...5).map { "定型文\($0)" })
+        #expect(t.choices.count(where: \.isRegistered) == 5 && t.choices.count <= 9)
+        // A conversion has them all.
+        t.type("<space><space>")
+        #expect(t.choices.count(where: \.isRegistered) == 12)
+    }
+
     /// The lines that come with the commit would move everything around the text while one is choosing.
     @Test func aLongTextIsShownInShort() throws {
         let long = String(repeating: "あ", count: 200)
