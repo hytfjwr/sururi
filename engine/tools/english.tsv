@@ -21,9 +21,9 @@
 .eslintrc	4	eslintrc
 .exe	3
 .gif	3
+.git	3
 .gitconfig	4	gitconfig
 .gitignore	3	gitignore
-.git	3
 .go	3
 .gz	3
 .heic	3
@@ -121,6 +121,7 @@ ABBA	4
 ABEJA	4
 ABEMA	2
 ABI	4
+Ableton Live	4
 ABM	3
 about	3
 absolute	4
@@ -146,6 +147,7 @@ ACME	4
 Acrobat	2
 across	4
 action	2
+actionlint	4
 Actions	4
 ActionScript	4
 active	4
@@ -210,6 +212,7 @@ agency	4
 agenda	2
 agent	3
 AgentCore	4
+agentic	3
 AGENTS.md	4	agentsmd
 AGI	3
 agile	3
@@ -227,6 +230,7 @@ AIDS	3
 AIIB	4
 aim	4
 AIO	4
+aiohttp	4
 air	4
 Airbnb	2
 Airbus	4
@@ -236,6 +240,8 @@ AirDrop	2
 Airflow	3
 AirPlay	3
 AirPods	1
+AirPods Max	4
+AirPods Pro	3
 airport	4
 Airtable	3
 AirTag	2
@@ -274,6 +280,8 @@ Alipay	4
 alive	4
 all	2
 all right	3	allright
+all-hands	4
+allowlist	3
 AlloyDB	4
 AlmaLinux	3
 alone	4
@@ -350,6 +358,7 @@ ANOVA	3
 ANSI	4
 Ansible	3
 answer	4
+Ant Design	4
 Anthos	4
 Anthropic	2
 Anua	4
@@ -383,6 +392,7 @@ App Engine	3	appengine
 App Runner	4	apprunner
 App Service	4	appservice
 App Store	1	appstore
+App Store Connect	3
 app.js	4	appjs
 App.tsx	4	apptsx
 AppArmor	4
@@ -395,6 +405,7 @@ Appium	4
 AppKit	4
 Apple	1
 Apple ID	2	appleid
+Apple Intelligence	3
 Apple Music	2	applemusic
 Apple Pay	2	applepay
 Apple Pencil	2	applepencil
@@ -403,8 +414,11 @@ Apple TV	3	appletv
 Apple Watch	1	applewatch
 apply	3
 approve	3
+approved	3
+approver	4
 AppSheet	4
 AppSync	3
+Appwrite	4
 Apr	2
 April	2
 apt	3
@@ -435,7 +449,9 @@ ARIB	4
 ARIMA	4
 Arista	4
 ARIYA	4
+Ark UI	4
 Arknights	4
+ArkType	4
 Arm	2
 ARM64	3
 Armani	4
@@ -488,12 +504,16 @@ ASS	4
 Assembly	3
 assert	4
 assign	3
+assignee	3
+assignees	4
 assist	4
 assume	4
 AssumeRole	4
 AST	3
 Aston Martin	4	astonmartin
+Astra	3
 Astro	3
+AstroNvim	4
 ASUS	2
 async	3
 async/await	3	asyncawait
@@ -520,6 +540,7 @@ attention	4
 attitude	4
 ATX	4
 au	1
+au PAY	3
 AUC	3
 Audacity	4
 Audi	2
@@ -529,6 +550,7 @@ audio-technica	3	audiotechnica
 Aug	2
 August	2
 Aurora	3
+Auth.js	4
 Auth0	3
 author	4
 Authorization	4
@@ -537,10 +559,12 @@ Autify	4
 auto	4
 AutoCAD	3
 AutoGen	4
+AutoGPT	4
 automate	3
 AUTOMATIC1111	4
 automation	2
 AutoML	4
+autoscaler	4
 autoscaling	3
 Autotools	4
 autovacuum	4
@@ -588,11 +612,14 @@ B2C	2
 B5	3
 Babel	3
 baby	2
+Babylon.js	4
 BABYMETAL	3
 BABYMONSTER	4
 back	3
 back number	3	backnumber
+back-end	3
 Backbone.js	4	backbonejs
+backend	2
 Backlog	2
 backoff	4
 backprop	4
@@ -692,6 +719,7 @@ BERT	3
 beside	4
 best	1
 beta	2
+BetterTouchTool	4
 between	4
 beyond	4
 BeyondCorp	4
@@ -706,6 +734,7 @@ BicCamera	4
 Bicep	4
 bid	4
 big	4
+Big Sur	4
 BIGBANG	4
 bigint	4
 BigLake	4
@@ -738,10 +767,12 @@ bitrate	3
 Bitrise	4
 bitter	4
 Bitwarden	3
+BizDev	3
 BIZREACH	3
 Black	4
 BlackBerry	4
 Blackboard	4
+blacklist	3
 BLACKPINK	2
 Blade	4
 BLAKE3	4
@@ -783,6 +814,7 @@ body	2
 Boeing	4
 boilerplate	4
 BOJ	3
+Bokeh	4
 bold	4
 BOM	3
 bomb	4
@@ -814,6 +846,7 @@ boss	4
 BOTANIST	4
 both	4
 bother	4
+Boto3	4
 Bottega Veneta	4	bottegaveneta
 bottle	4
 bottom	4
@@ -842,6 +875,7 @@ breath	4
 breed	4
 Breitling	4
 brew	3
+Brewfile	4
 brick	4
 BRICS	3
 bride	4
@@ -877,6 +911,7 @@ Btrfs	4
 BTS	2
 BTW	3
 bubble	4
+Buck2	4
 bucket	4
 buddy	4
 budget	3
@@ -886,6 +921,7 @@ buffer	3
 buffet	3
 bug	2
 Bugatti	4
+bugfix	3
 Bugsnag	4
 build	2
 build.gradle	4	buildgradle
@@ -898,6 +934,7 @@ buildx	4
 bulk	4
 bullet	4
 Bulls	4
+Bulma	4
 Bumble	4
 BUMP OF CHICKEN	3	bumpofchicken
 Bun	3
@@ -934,6 +971,7 @@ cable	4
 CAC	3
 cache	2
 Cache-Control	4	cachecontrol
+Cacoo	4
 Cacti	4
 CAD	3
 Caddy	3
@@ -950,6 +988,7 @@ call	3
 Call of Duty	4	callofduty
 Callaway	4
 callback	3
+callbacks	3
 calm	4
 Caltech	4
 CAM	3
@@ -959,6 +998,7 @@ camp	4
 campaign	4
 CAMPFIRE	3
 Camtasia	4
+Camunda	4
 can	2
 can't	3
 Canada Goose	4	canadagoose
@@ -972,6 +1012,7 @@ Canon	1
 Canva	2
 Canvas	4
 cap	4
+cap table	4
 capable	4
 Capacitor	4
 capacity	4
@@ -1009,6 +1050,7 @@ cast	4
 castle	4
 casual	3
 cat	3
+Catalina	4
 catalog	4
 CatBoost	4
 catch	3
@@ -1042,11 +1084,13 @@ Celeron	3
 Celery	4
 CELINE	4
 cell	4
+Celonis	4
 Celtics	4
 center	4
 CentOS	3
 CEO	1
 Ceph	4
+Cerebras	4
 CERN	3
 certbot	4
 CES	4
@@ -1073,6 +1117,8 @@ CHANEL	2
 change	4
 CHANGELOG	3
 CHANGELOG.md	4	changelogmd
+changeset	3
+changesets	4
 channel	4
 chaos	4
 chapter	3
@@ -1088,13 +1134,17 @@ chart	4
 Chart.js	4	chartjs
 chase	4
 chat	3
+chatbot	3
+chatbots	4
 ChatGPT	1
 Chatwork	2
 cheap	4
 cheat	4
+cheatsheet	3
 check	1
 check-in	3	checkin
 check-out	3	checkout
+checklist	3
 checkout	3
 Checkov	4
 Checkstyle	4
@@ -1109,6 +1159,7 @@ cherry	4
 cherry-pick	3	cherrypick
 chest	4
 Chevrolet	3
+chezmoi	4
 chgrp	4
 chicken	4
 chief	4
@@ -1155,6 +1206,7 @@ circuit	4
 CIS	4
 CISA	4
 Cisco	3
+CISO	3
 CISSP	4
 CITIZEN	2
 Citrix	4
@@ -1163,6 +1215,7 @@ city	4
 CIVIC	4
 civil	4
 Civilization	4
+Civitai	4
 cjs	4
 CKD	3
 claim	4
@@ -1183,6 +1236,8 @@ clay	4
 CLDR	4
 clean	4
 CleanMyMac	4
+CleanShot	4
+CleanShot X	4
 clear	4
 clearTimeout	4
 clever	4
@@ -1200,6 +1255,7 @@ Clinique	4
 CLIO	4
 CLion	4
 CLIP	4
+Clip Studio	4
 CLIP STUDIO PAINT	3	clipstudiopaint
 Clippy	3
 clock	4
@@ -1207,7 +1263,9 @@ Clojure	3
 clone	2
 close	1
 closed	4
+closed-source	4
 closure	3
+closures	4
 cloth	4
 cloud	2
 Cloud Armor	4	cloudarmor
@@ -1225,6 +1283,7 @@ Cloud Tasks	4	cloudtasks
 cloud-init	4	cloudinit
 Cloud9	4
 Cloudflare	2
+Cloudflare Workers	3
 CloudFormation	3
 CloudFront	3
 CloudFront Functions	4	cloudfrontfunctions
@@ -1261,6 +1320,7 @@ COBOL	3
 Coca-Cola	2	cocacola
 CockroachDB	4
 CocoaPods	3
+Cocos2d-x	4
 code	1
 code review	3	codereview
 CodeArtifact	4
@@ -1272,9 +1332,13 @@ CodeDeploy	3
 Codeforces	4
 codegen	4
 CodeIgniter	4
+Codeium	4
+CodeMirror	4
+codemod	4
 CODEOWNERS	4
 CodePen	4
 CodePipeline	3
+CodeQL	3
 CodeSandbox	4
 Codespaces	4
 Codewars	4
@@ -1291,6 +1355,7 @@ Colab	3
 cold	4
 Coldplay	3
 Coleman	3
+Colima	3
 collapse	4
 collect	4
 collectd	4
@@ -1332,6 +1397,7 @@ Composer	3
 composer.json	4	composerjson
 compound	4
 Comprehend	4
+Compute Engine	3
 computed	4
 Conan	4
 CONCACAF	4
@@ -1346,6 +1412,7 @@ confidential	4
 config	2
 config.toml	4	configtoml
 ConfigMap	3
+configs	3
 confirm	2
 conflict	3
 Confluence	2
@@ -1403,17 +1470,22 @@ CoreDNS	4
 COREDO	4
 coredump	4
 Corepack	4
+CoreWeave	4
 Cornell	4
 corner	4
 Corolla	4
 Corona	4
 Coroutine	4
+coroutines	4
 correct	4
+Corretto	4
 CORS	3
 Corsair	4
 cos	3
 Cosense	4
+cosign	4
 Cosmos DB	3	cosmosdb
+cosplay	4
 cost	3
 Costco	2
 CoT	3
@@ -1457,6 +1529,7 @@ crash	4
 CrashLoopBackOff	4
 Crashlytics	4
 crate	3
+crates.io	4
 crazy	4
 CRC	3
 CRC32	4
@@ -1489,6 +1562,7 @@ CronJob	3
 crontab	3
 crop	4
 cross	4
+cross-sell	4
 Crossplane	4
 crowd	4
 CrowdStrike	4
@@ -1528,6 +1602,8 @@ Cubase	4
 cube	4
 Cubs	4
 CUDA	3
+CUI	3
+CUID	4
 cultural	4
 culture	4
 cup	4
@@ -1550,6 +1626,7 @@ CVR	3
 CVS	4
 CVSS	3
 CWPP	4
+CX	3
 CX-30	4	cx30
 CX-5	4	cx5
 CXL	4
@@ -1562,6 +1639,7 @@ Cygames	4
 Cygwin	4
 Cypress	3
 D1	3
+D2	4
 D2C	3
 D3.js	4	d3js
 Da-iCE	4	daice
@@ -1655,6 +1733,7 @@ December	2
 decide	4
 decimal	4
 deck	3
+deck.gl	4
 decline	4
 decode	3
 decoder	4
@@ -1699,12 +1778,15 @@ Deno	3
 DENSO	3
 Dentsu	4
 deny	4
+denylist	3
 depart	4
 depend	4
 Dependabot	3
 deploy	2
 Deployment	3
 deposit	4
+deprecate	4
+deprecated	3
 depth	4
 deputy	4
 derive	4
@@ -1734,6 +1816,7 @@ DGX	4
 DHC	3
 DHCP	3
 DHL	4
+diagrams.net	4
 dialog	4
 diamond	4
 diary	4
@@ -1749,6 +1832,7 @@ diet	4
 diff	3
 differ	4
 difficult	4
+Diffusers	4
 Dify	3
 dig	3
 Digdag	4
@@ -1761,6 +1845,7 @@ DIMM	4
 Diners Club	3	dinersclub
 dinner	2
 Dior	2
+Dioxus	4
 Diptyque	4
 direct	4
 Direct Connect	4	directconnect
@@ -1797,6 +1882,7 @@ DKIM	3
 DLL	3
 DLNA	4
 DLP	4
+DLsite	4
 DM	2
 DMA	4
 DMARC	3
@@ -1849,12 +1935,15 @@ Domino's	3	dominos
 don't	3
 donate	4
 done	2
+Doom Emacs	4
 door	4
 Doorkeeper	4
 Doritos	4
 DoS	3
 dose	4
 DoT	4
+dotenv	3
+dotfiles	2
 double	3
 doubt	4
 dough	4
@@ -1862,6 +1951,7 @@ DOUTOR	3
 Dove	4
 down	2
 download	1
+downstream	3
 downtime	3
 dozen	4
 DPC	3
@@ -1880,6 +1970,7 @@ drastic	4
 draw	4
 draw.io	4	drawio
 dream	2
+DreamBooth	4
 DREAMS COME TRUE	3	dreamscometrue
 DreamWorks	4
 dress	4
@@ -1898,6 +1989,7 @@ Drupal	4
 DRX	4
 DRY	4
 dry run	4	dryrun
+dry-rb	4
 DS-Lite	4	dslite
 DSD	4
 DSM	3
@@ -1911,6 +2003,7 @@ Ducati	3
 duck	4
 DuckDB	3
 due	3
+due diligence	4
 dumb	4
 dump	3
 Dune	4
@@ -1969,6 +2062,7 @@ ECC	4
 ECDH	4
 ECDSA	4
 ECG	3
+ECharts	4
 echo	3
 Eclipse	3
 ECMA	4
@@ -2019,6 +2113,7 @@ elegant	4
 element	4
 elevator	4
 ElevenLabs	4
+Eleventy	4
 elif	4
 ELISA	3
 elite	4
@@ -2028,10 +2123,13 @@ Elm	4
 Eloquent	4
 else	3
 ELT	3
+Elysia	4
+ELYZA	4
 Emacs	3
 email	3
 embark	4
 embedding	3
+embeddings	3
 Ember.js	4	emberjs
 embody	4
 embrace	4
@@ -2053,6 +2151,7 @@ encode	3
 encoder	4
 encrypt	3
 end	4
+end-to-end	3
 endless	4
 EndNote	4
 endorse	4
@@ -2078,15 +2177,19 @@ Entra ID	3	entraid
 entrance	4
 entry	3
 enum	3
+enums	3
 env	2
 envelope	4
 Envoy	3
+envrc	4
 Enzyme	4
 EOD	3
 EOM	3
 EOS	4
 EPA	3
+epic	4
 Epic Games	4	epicgames
+epics	4
 episode	4
 EPL	4
 EPO	4
@@ -2200,6 +2303,7 @@ export	2
 export default	3	exportdefault
 expose	4
 Express	3
+Express.js	4
 ext4	4
 extend	4
 extends	3
@@ -2220,12 +2324,15 @@ Facebook	1
 FaceTime	2
 factory	4
 FactoryBot	4
+failback	4
 failover	3
 failure	4
 Fairphone	4
+FAISS	3
 faith	4
 fake	4
 Falco	4
+fallback	2
 false	2
 family	2
 FamilyMart	3
@@ -2233,6 +2340,7 @@ FANBOX	4
 FANCL	3
 Fanta	4
 Fantia	4
+FANUC	4
 FAO	4
 FAQ	1
 FAQs	3
@@ -2242,6 +2350,7 @@ fast	4
 fast-forward	4	fastforward
 FastAPI	3
 Fastify	3
+Fastlane	4
 Fastly	3
 fastText	4
 FAT32	4
@@ -2267,6 +2376,7 @@ feedback	3
 Feedly	4
 feel	4
 feet	4
+FeliCa	4
 Felo	4
 Fender	4
 FENDI	4
@@ -2278,6 +2388,7 @@ few-shot	4	fewshot
 FF14	3
 FFI	4
 FFmpeg	3
+ffprobe	4
 FGO	4
 FHD	3
 FHIR	3
@@ -2307,7 +2418,9 @@ FiNC	4
 find	3
 Finder	3
 findIndex	4
+Findy	4
 fine	4
+fine-tune	4	finetune
 fine-tuning	3	finetuning
 finetune	3
 finger	4
@@ -2337,6 +2450,7 @@ Fivetran	3
 fix	2
 FIXME	4
 fixture	3
+FL Studio	4
 FLAC	3
 flag	4
 Flake8	4
@@ -2356,11 +2470,13 @@ float	3
 FLOPS	3
 flow	4
 flower	4
+Flowise	4
 Fluent Bit	3	fluentbit
 Fluentd	3
 flumpool	4
 Flutter	3
 Flux	4
+Flux CD	4
 FLV	3
 fly	4
 Fly.io	4	flyio
@@ -2368,11 +2484,13 @@ Flyway	4
 FMV	3
 Fn	2
 FNATIC	4
+fnm	4
 FNN	4
 FNS	4
 FOD	4
 folder	2
 follow	3
+FOMC	4
 food	2
 foot	4
 footer	2
@@ -2415,6 +2533,7 @@ FreeBSD	3
 FREED	4
 freedom	4
 freee	2
+freemium	4
 FreeRTOS	4
 fresh	4
 Freshdesk	4
@@ -2426,6 +2545,8 @@ fripSide	4
 from	2
 FromSoftware	4
 front	4
+front-end	3
+frontend	2
 Frozen	4
 FRUITS ZIPPER	3	fruitszipper
 FSA	4
@@ -2444,7 +2565,9 @@ FUJIFILM	2
 Fujitsu	2
 Fujiya	4
 full	4
+full-stack	3
 full-time	4	fulltime
+fullstack	3
 func	3
 function	2
 function calling	4	functioncalling
@@ -2452,12 +2575,14 @@ funnel	4
 FURLA	4
 Fusion 360	4	fusion360
 future	4
+FX	3
 FYI	2
 FYR	3
 fzf	4
 G-SHOCK	2	gshock
 G-Tune	4	gtune
 G20	2
+G2B	4
 G7	2
 G8	4
 GA4	3
@@ -2523,6 +2648,7 @@ getServerSideProps	4
 getStaticProps	4
 GeV	3
 GFP	3
+GGML	4
 ggplot2	4
 GGUF	4
 gh	4
@@ -2554,17 +2680,20 @@ git pull	4	gitpull
 git push	4	gitpush
 git rebase	4	gitrebase
 git status	4	gitstatus
+gitattributes	4
 GitBook	4
 Gitea	4
 Gitflow	4
 GitGuardian	4
 GitHub	2
 GitHub Actions	3	githubactions
+GitHub CLI	3
 GitHub Copilot	3	githubcopilot
 GitHub Enterprise	4	githubenterprise
 GitHub Pages	4	githubpages
 GitKraken	4
 GitLab	2
+GitLab CI	3
 gitleaks	4
 gitmoji	4
 GitOps	3
@@ -2639,11 +2768,14 @@ Google Play	1	googleplay
 Google Scholar	4	googlescholar
 Google Sheets	2	googlesheets
 Google Slides	2	googleslides
+Google Tag Manager	3
 Google Workspace	2	googleworkspace
 GoogleTest	4
 GOP	4
 GoPro	2
+GORM	4
 goroutine	4
+goroutines	4
 got	4
 goto	4
 gov	4
@@ -2659,6 +2791,7 @@ GPT-5	4	gpt5
 GPU	2
 GPUs	3
 GR86	4
+GraalVM	4
 Grab	4
 grad	3
 Gradio	4
@@ -2669,7 +2802,10 @@ Grand Seiko	3	grandseiko
 GRANRODEO	4
 grape	4
 graph	3
+Graphcore	4
 GraphQL	3
+GraphRAG	4
+graphviz	4
 gray	4
 GRE	3
 great	4
@@ -2681,7 +2817,9 @@ Greenpeace	4
 Gregory	4
 grep	3
 Grok	3
+gron	4
 Groovy	3
+Groq	3
 grounding	4
 group	2
 GROUP BY	3	groupby
@@ -2697,6 +2835,7 @@ GT/s	4	gts
 GTA	4
 GTEC	3
 GTM	3
+GTX	4
 GU	1
 GuardDuty	4
 guardrail	4
@@ -2706,6 +2845,7 @@ GUI	2
 GUID	4
 guide	3
 guideline	3
+guidelines	3
 Guinness	4
 Gulp	4
 gumi	4
@@ -2729,6 +2869,7 @@ H2O	3
 Haagen-Dazs	3	haagendazs
 HACK	4
 Hacker News	4	hackernews
+HackerRank	4
 had	4
 hadn't	4
 Hadoop	3
@@ -2739,6 +2880,7 @@ hair	4
 Hakuhodo	4
 Halloween	4
 hallucination	4
+Hammerspoon	4
 Hanami	4
 hand	4
 HandBrake	4
@@ -2789,11 +2931,15 @@ HDR10	4
 he's	4
 HEAD	3
 header	2
+headless	3
+Headless UI	4
 Headspace	4
 health	2
+healthcheck	3
 heap	3
 heapdump	4
 heart	4
+heartbeat	3
 Hearthstone	4
 heavy	4
 HEIC	2
@@ -2804,6 +2950,7 @@ Helix	4
 hello	1
 Hello World	4	helloworld
 Helm	3
+Helmfile	4
 help	4
 helper	4
 HENNGE	4
@@ -2818,12 +2965,15 @@ HERSHEY'S	4	hersheys
 Hetzner	4
 HEVC	2
 HEX	4
+hexyl	4
 Hey! Say! JUMP	3	hey!say!jump,heysayjump
+HeyGen	4
 HHKB	3
 Hi-STANDARD	4	histandard
 Hibernate	4
 Hidemaru	4
 high	4
+Highcharts	4
 Hightouch	4
 Hikarie	4
 Hilt	4
@@ -2842,6 +2992,7 @@ HLS	4
 HLSL	4
 HMAC	3
 HMR	4
+HNSW	4
 Hobonichi	4
 Hogwarts Legacy	4	hogwartslegacy
 HOKA	3
@@ -2850,6 +3001,7 @@ holiday	2
 Hollister	4
 hololive	4
 home	1
+Home Manager	4
 Homebrew	3	brew
 HomePod	3
 Honda	1
@@ -2866,6 +3018,7 @@ hot reload	4	hotreload
 hotel	2
 Hotels.com	4	hotelscom
 hotfix	3
+Hotjar	4
 Hotwire	4
 Houdini	4
 hour	4
@@ -2882,6 +3035,7 @@ HPV	3
 HR	2
 HRBP	3
 HSK	3
+HSL	4
 HSRP	4
 HSTS	3
 HTC	4
@@ -2904,6 +3058,7 @@ Hugging Face	3	huggingface
 Huion	4
 Hulu	2
 human	3
+HumanEval	4
 husband	4
 husky	4
 Hustler	4
@@ -2914,6 +3069,7 @@ Hyper	4
 Hyper-Threading	4	hyperthreading
 Hyper-V	3	hyperv
 Hyperdrive	4
+hyperfine	4
 HyperX	4
 Hypothesis	4
 Hyundai	3
@@ -2955,6 +3111,7 @@ ICE	4
 Iceberg	4
 ICF	3
 iCloud	1
+iCloud Drive	3
 ICLR	4
 ICML	4
 ICMP	3
@@ -2989,6 +3146,7 @@ IFTTT	3
 IGA	4
 IHADA	4
 IHG	4
+IIJ	4
 IIJmio	3
 IINA	4
 IIS	3
@@ -3005,10 +3163,12 @@ ImageMagick	4
 Imagen	4
 ImagePullBackOff	4
 IMAP	3
+IME	2
 iMessage	3
 IMF	2
 IMHO	3
 immediate	4
+Immer	4
 IMO	3
 impact	3
 impl	3
@@ -3039,6 +3199,7 @@ inf	3
 inference	3
 InfiniBand	4
 infinite	3
+influencer	4
 InfluxDB	4
 info	2
 Info.plist	4	infoplist
@@ -3066,6 +3227,7 @@ Insomnia	4
 Inspector	4
 Insta360	3
 Instagram	1
+Instagrammer	4
 install	1
 Instana	4
 instance	3
@@ -3124,6 +3286,7 @@ IPsec	3
 iptables	4
 IPv4	3
 IPv6	3
+IPython	4
 IQ	2
 IR	2
 IRB	3
@@ -3145,6 +3308,7 @@ ISO9001	3
 isort	4
 ISP	3
 ISR	4
+ISS	3
 ISSN	3
 issue	2
 Istio	3
@@ -3155,7 +3319,11 @@ Itamae	4
 Itanium	4
 item	2
 itemize	4
+iterable	4
 iteration	2
+iterator	3
+iterators	4
+iTerm	3
 iTerm2	3
 ITF	4
 ITmedia	4
@@ -3208,8 +3376,10 @@ JDK	3
 JEDEC	4
 Jeep	3
 JEITA	4
+Jekyll	4
 Jenkins	3
 Jest	3
+JetBrains	3
 Jetpack Compose	3	jetpackcompose
 JETRO	3
 Jetson	4
@@ -3259,9 +3429,11 @@ JRA	3
 JRE	3
 JS	2
 JSConf	4
+jsconfig	4
 JSFiddle	4
 JSON	2
 JSON-LD	3	jsonld
+JSON-RPC	4	jsonrpc
 JSON.parse	4	jsonparse
 JSON.stringify	4	jsonstringify
 jsonl	4
@@ -3281,12 +3453,14 @@ June	2
 Juniper	4
 JUnit	3
 Jupyter	3
+JupyterLab	3
 just	4
 Juventus	4
 JVM	3
 JVN	4
 Jw_cad	4	jwcad
 JWE	4
+JWK	4
 JWKS	4
 JWS	4
 JWT	3
@@ -3296,6 +3470,7 @@ k-means	4	kmeans
 k3s	4
 k6	4
 k8s	3
+k9s	4
 KADOKAWA	4
 Kafka	3
 Kaggle	3
@@ -3314,6 +3489,7 @@ Karabiner	3
 Karabiner-Elements	4	karabinerelements
 Karma	4
 Karpenter	4
+KARTE	4
 Kaspersky	4
 KATE	4
 Kaunet	4
@@ -3345,6 +3521,7 @@ kernel	3
 keV	3
 Kewpie	4
 key	2
+Key Vault	4
 Keychron	4
 Keycloak	4
 KEYENCE	3
@@ -3365,6 +3542,7 @@ KiB	2
 Kibana	3
 Kibela	4
 Kick	4
+kick-off	3
 kickoff	3
 Kickstarter	4
 kids	2
@@ -3392,10 +3570,12 @@ KitKat	3
 KITTE	4
 kitty	4
 KLab	4
+Kling	4
 KLM	4
 km	1
 KMS	3
 Knative	4
+Knex	4
 kNN	4
 know	4
 known_hosts	4	knownhosts
@@ -3414,6 +3594,7 @@ Konsole	4
 Korean	4
 KORG	4
 KOSE	4
+Kotest	4
 Kotlin	2
 kPa	3
 KPI	2
@@ -3433,17 +3614,21 @@ kubeadm	4
 KubeCon	4
 kubeconfig	4
 kubectl	3
+kubectx	4
 Kubeflow	4
 kubelet	4
+kubens	4
 Kubernetes	3
 kurashiru	4
 Kustomize	4
 KVM	3
 kW	2
+kwargs	4
 kWh	2
 Kyash	4
 KYC	3
 KYOCERA	3
+Kysely	4
 Kyverno	4
 L	1
 L&D	3	ld
@@ -3464,6 +3649,7 @@ Lambda@Edge	4	lambdaedge
 Lamborghini	3
 LAMY	4
 LAN	1
+LanceDB	4
 Lancet	4
 Lancome	4
 Land Cruiser	4	landcruiser
@@ -3473,6 +3659,7 @@ Langfuse	4
 LangGraph	4
 LangSmith	4
 LANSCOPE	4
+LAPRAS	4
 Laravel	3
 last	2
 LastPass	3
@@ -3493,7 +3680,9 @@ LayerX	4
 layout.tsx	4	layouttsx
 Lazada	4
 lazy load	4	lazyload
+lazydocker	4
 lazygit	4
+LazyVim	4
 LB	3
 LBO	3
 LC-MS	3	lcms
@@ -3527,6 +3716,7 @@ lemon	4
 Lemon8	4
 Lenovo	2
 Leonardo.Ai	4	leonardoai
+Leptos	4
 Lerna	4
 less	3
 let	3
@@ -3595,7 +3785,9 @@ Lit	4
 LiteLLM	4
 live	2
 Live2D	4
+Liveblocks	4
 livenessProbe	4
+livestream	4
 LL	3
 Llama	3
 llama.cpp	3	llamacpp
@@ -3603,14 +3795,17 @@ LlamaIndex	3
 LLDB	4
 LLL	3
 LLM	2
+LLMO	4
 LLMOps	3
 LLMs	2
 LLVM	3
+LM Studio	3
 LMS	3
 local	2
 localhost	3
 localStorage	4
 lock	4
+lockfile	3
 Locust	4
 Lodash	4
 LOEWE	4
@@ -3634,6 +3829,7 @@ LOHACO	4
 LOI	3
 Loki	4
 Lollapalooza	4
+Lombok	4
 long	4
 Longines	4
 look	4
@@ -3659,6 +3855,7 @@ ls	3
 lsblk	4
 LSI	3
 lsof	4
+LSP	3
 LSTM	4
 Ltd	3
 LTE	2
@@ -3666,6 +3863,7 @@ ltrace	4
 LTV	3
 Lua	3
 Lucasfilm	4
+Lucene	4
 Lucidchart	4
 luck	4
 lucky	4
@@ -3674,10 +3872,12 @@ Lululemon	4
 Luminar	4
 LUMINE	3
 LUMIX	4
+LUNA SEA	4
 lunch	2
 LUSH	3
 LUUP	4
 lux	3
+Luxon	4
 Lyft	4
 LZ4	4
 LZMA	4
@@ -3692,11 +3892,13 @@ M3	3
 M365	3
 M4	3
 M4A	3
+M5	3
 M5Stack	4
 MaaS	3
 mabl	4
 Mac	1
 Mac mini	2	macmini
+Mac OS X	4
 Mac Pro	3	macpro
 Mac Studio	3	macstudio
 MacBook	1
@@ -3723,6 +3925,7 @@ MagSafe	3
 mAh	2
 mail	2
 Mailchimp	3
+Mailgun	4
 main	2
 main.go	3	maingo
 main.py	3	mainpy
@@ -3737,6 +3940,7 @@ Makuake	3
 malware	3
 man	3
 manaba	4
+manaca	4
 manage	3
 manager	2
 Manchester United	4	manchesterunited
@@ -3749,8 +3953,10 @@ Manus	4
 many	4
 map	3
 MAP-E	4	mape
+Mapbox	3
 MAPE	4
 Mapion	4
+MapLibre	4
 MAPPA	4
 MAQuillAGE	4
 March	2
@@ -3808,6 +4014,7 @@ ME:I	3	mei
 measure	3
 meat	4
 MeCab	4
+MECE	3
 media	3
 median	3
 MediaTek	4
@@ -3854,6 +4061,7 @@ MetaHuman	4
 Metal	3
 METAL GEAR	4	metalgear
 Metallica	4
+MetaMask	4
 Metasploit	4
 method	2
 METI	4
@@ -3878,6 +4086,8 @@ microk8s	4
 Micron	4
 Micronaut	4
 microSD	4
+microservice	3
+microservices	3
 Microsoft	1
 Microsoft 365	2	microsoft365
 Microsoft Edge	4	microsoftedge
@@ -3910,10 +4120,12 @@ Mini-ITX	4	miniitx
 Miniconda	4
 minify	4
 minikube	4
+MiniMax	4
 minimize	3
 MinIO	4
 minne	4
 MINON	4
+Mintlify	4
 minus	2
 minute	4
 minutes	3
@@ -3924,6 +4136,7 @@ Mirrativ	4
 mise	3
 miss	4
 mission	3
+Misskey	4
 Mister Donut	3	misterdonut
 Mistral	3
 MIT	2
@@ -3933,11 +4146,13 @@ MITSUBISHI	2
 MIU404	4
 mixi	3
 Mixpanel	4
+Mixtral	4
 Mizkan	4
 Mizuho	3
 MIZUNO	2
 mjs	4
 mkdir	3
+MkDocs	4
 MKV	3
 mL	1
 ML-KEM	4	mlkem
@@ -3950,6 +4165,7 @@ MLS	4
 MLX	4
 mm	1
 mmhmm	4
+MMLU	4
 mmol	3
 MMU	4
 MNO	4
@@ -3958,6 +4174,8 @@ MobX	4
 Mocha	3
 mock	3
 Mockito	4
+mockup	3
+mockups	4
 mod	4
 mod.rs	4	modrs
 Modbus	4
@@ -3988,14 +4206,17 @@ MongoDB	3
 MONGOL800	4
 monitoring	3
 mono	4
+monolith	3
 monorepo	4
 MonotaRO	4
 Monster Energy	3	monsterenergy
 Monster Hunter	4	monsterhunter
 mont-bell	3	montbell
 Montblanc	4
+Monterey	4
 month	4
 MOOC	3
+moodboard	4
 Moodle	4
 moon	4
 mora	4
@@ -4007,6 +4228,7 @@ MOSFET	3
 most	4
 MOT	3
 mother	4
+MotherDuck	4
 motion	3
 motivation	4
 MotoGP	4
@@ -4062,7 +4284,9 @@ much	4
 MUFG	2
 MUI	4
 MUJI	2
+multi-tenant	4	multitenant
 multicast	4
+multimodal	3
 Munin	4
 Muse	4
 music	2
@@ -4091,6 +4315,7 @@ N+1	4
 N-BOX	3	nbox
 N-ONE	4	none
 N/A	3	na
+n8n	3
 NACK	3
 NACL	4
 Nagios	3
@@ -4135,6 +4360,7 @@ needs	3
 NEET	2
 negative	3
 NEJM	4
+Nemotron	4
 Neo4j	4
 NEON	4
 Neovim	3
@@ -4164,20 +4390,27 @@ New Relic	3	newrelic
 NewJeans	3
 news	1
 NEWS23	4
+newsletter	3
 NewsPicks	3
+NewSQL	4
 Newsweek	4
 NEXCO	3
 next	1
 next.config.js	4	nextconfigjs
 Next.js	2	nextjs
+NextAuth	4
 nextest	4
+Nextra	4
+NextUI	4
 NFC	2
 NFD	4
 NFKC	4
 NFKD	4
 NFL	2
 NFS	4
+NFT	3
 nftables	4
+NFTs	4
 NG	1
 NGFW	4
 nginx	3
@@ -4215,6 +4448,7 @@ nit	4
 NITORI	4
 NIVEA	4
 Nix	3
+nix-darwin	4
 NixOS	4
 NiziU	2
 NJPW	4
@@ -4231,6 +4465,7 @@ node	3
 Node.js	2	nodejs
 node_modules	3	nodemodules
 nodemon	4
+nodenv	4
 nohup	4
 noise	4
 Nojima	4
@@ -4277,8 +4512,10 @@ NTP	3
 NTT	1
 NTT DATA	3	nttdata
 NuGet	3
+Nulab	4
 null	2
 nullable	4
+nullish	4
 nullptr	4
 NUMA	4
 number	2
@@ -4286,9 +4523,11 @@ Number_i	3	numberi
 Numbers	3
 NumPy	3
 NURO	3
+nushell	4
 Nutanix	4
 Nuxt	3
 Nuxt.js	3	nuxtjs
+NvChad	4
 NVD	4
 NVENC	4
 NVIDIA	2
@@ -4301,10 +4540,12 @@ NYSE	3
 NYT	4
 o'clock	4
 O'Reilly	4	oreilly
+o11y	4
 O2O	3
 Oakley	4
 Oasis	3
 OAuth	2
+OAuth 2.0	3
 OAuth2	4
 OB	2
 OBIC	4
@@ -4313,6 +4554,8 @@ Object.keys	4	objectkeys
 Objective-C	3	objectivec,objc
 OBS	4
 OBS Studio	4	obsstudio
+observability	3
+observable	4
 Obsidian	4
 OCaml	3
 OCCT	4
@@ -4336,12 +4579,16 @@ OEM	3
 of	1
 OFDMA	4
 off	1
+offboarding	4
 offer	3
 Office	1
+Office 365	4
 official	4
 offline	2
+offsite	4
 OG	2
 OGG	3
+OGP	3
 Oh My Zsh	4	ohmyzsh
 OIDC	3
 OIST	4
@@ -4349,6 +4596,7 @@ OJT	2
 OK	1
 OkHttp	4
 OKI	4
+OKLCH	4
 OKR	2
 Okta	3
 OLAP	4
@@ -4362,10 +4610,14 @@ OMEGA	2
 Omiai	4
 Omit	4
 Omni	4
+omnichannel	4
 OMO	3
 Omoinotake	4
 OMRON	3
 on	1
+on-call	3
+on-premise	4
+on-premises	4
 onboarding	3
 oncall	3
 one	2
@@ -4388,6 +4640,8 @@ OPA	4
 OPEC	3
 open	1
 open source	3	opensource
+Open WebUI	4
+open-source	3	opensource
 OpenAI	2
 OpenAPI	4
 OpenBSD	4
@@ -4395,6 +4649,7 @@ OpenCV	3
 opened	4
 OpenGL	3
 OpenID	3
+OpenJDK	4
 OPENREC	4
 OpenRouter	4
 OpenSearch	3
@@ -4416,6 +4671,7 @@ Opsgenie	4
 option	2
 optional	4
 OPTIONS	4
+Optuna	3
 Opus	3
 or	1
 Oracle	2
@@ -4423,6 +4679,7 @@ oral	3
 Oral-B	4	oralb
 orange	4
 ORBIS	4
+OrbStack	3
 ORC	4
 ORCID	4
 order	3
@@ -4437,10 +4694,12 @@ original	4
 ORIX	3
 ORM	3
 OS	1
+OS X	4
 OSCE	4
 OSI	4
 OSPF	3
 OSS	2
+OTel	3
 otf	4
 other	4
 OTOTOY	4
@@ -4465,11 +4724,14 @@ Overwatch	3
 OWASP	3
 owner	3
 ownership	4
+Oxc	4
 Oxfam	4
 Oxford	3
 Oxlint	4
 p-value	3	pvalue
 P.A.WORKS	4	paworks
+P2P	3
+p5.js	4
 p50	4
 p95	4
 p99	4
@@ -4497,18 +4759,23 @@ Palworld	4
 PAM	4
 Panasonic	1
 panda	4
+PandaCSS	4
 pandas	3
+pandoc	4
 Pandora	4
 Panerai	4
 panic	4
 paper	3
 Papertrail	4
 Parallels	4
+param	3
 Parameter Store	4	parameterstore
 Paramount	4
+params	2
 Paravi	4
 Parcel	3
 PARCO	3
+Pardot	4
 park	4
 Parker	4
 parking	4
@@ -4527,6 +4794,7 @@ PASMO	1
 Pasona	4
 passive	4
 passkey	3
+passkeys	4
 PassMark	4
 passwd	4
 password	1
@@ -4538,9 +4806,11 @@ PATCH	3
 path	2
 Patreon	4
 pause	3
+PAY.JP	4
 payload	4
 PayPal	2
 PayPay	1
+paywall	4
 PB	2
 PBKDF2	4
 PBL	3
@@ -4563,6 +4833,8 @@ peace	4
 peach	4
 Pearl	4
 Peatix	3
+peco	4
+PEFT	4
 pem	4
 pending	3
 PENTAX	3
@@ -4593,6 +4865,7 @@ pH	2
 phase	3
 Phaser	4
 PhD	2
+PHEV	4
 Phi	4
 Philips	4
 phishing	3
@@ -4601,6 +4874,7 @@ photo	2
 Photoshop	2
 PHP	2
 phpMyAdmin	4
+PHPStan	4
 PhpStorm	4
 PHPUnit	3
 PiB	4
@@ -4640,11 +4914,13 @@ PKSHA	4
 PL/BS	3	plbs
 PL/SQL	4	plsql
 place	4
+PLaMo	4
 plan	1
 plane	4
 PlanetScale	4
 PlantUML	4
 play	4
+playbook	3
 Playmobil	4
 PlayStation	1
 Playwright	3
@@ -4658,6 +4934,7 @@ plus	2
 PM	1
 PM2	4
 PMDA	3
+PMF	3
 PMI	3
 PMO	3
 PMS	2
@@ -4667,9 +4944,12 @@ pnpm	3
 pnpm-lock.yaml	4	pnpmlockyaml
 PoC	2
 Pocket	4
+PocketBase	4
 Pococha	4
 pod	3
+podcast	3
 Podcasts	4
+Podfile	4
 Podman	3
 PoE	3
 Poetry	3
@@ -4695,6 +4975,7 @@ pork	4
 Porsche	2
 port	2
 PORTER	4
+POS	3
 position	4
 positive	3
 POSIX	4
@@ -4704,6 +4985,7 @@ poster	3
 PostGIS	4
 Postgres	3
 PostgreSQL	2
+PostHog	4
 Postman	3
 postmortem	3
 PostScript	4
@@ -4730,8 +5012,10 @@ PRADA	2
 pray	4
 pre-commit	4	precommit
 pre-order	3	preorder
+pre-training	4	pretraining
 Preact	4
 Prefect	4
+Preferred Networks	4
 Premiere Pro	3	premierepro
 premium	3
 present	2
@@ -4757,6 +5041,7 @@ private	2
 PrivateLink	4
 problem	4
 process	3
+Procfile	4
 Procreate	3
 prod	2
 product	4
@@ -4764,6 +5049,7 @@ Product Hunt	4	producthunt
 production	2
 profile	3
 profiler	4
+profiling	3
 Progate	3
 project	2
 Prolog	3
@@ -4771,11 +5057,13 @@ Prometheus	3
 Promise	3
 Promise.all	4	promiseall
 prompt	3
+prompts	3
 PRONTO	4
 Prophet	4
 proposal	3
 props	3
 ProRes	4
+ProseMirror	4
 Protobuf	4
 Protocol Buffers	4	protocolbuffers
 Protractor	4
@@ -4793,6 +5081,7 @@ PSG	4
 psi	3
 PSM	4
 PSU	4
+PSVR	4
 pt	2
 PTA	2
 PTAL	4
@@ -4849,6 +5138,7 @@ Qiita	3
 Qiskit	4
 QLC	4
 QLDB	4
+QLoRA	4
 QNAP	4
 QOL	3
 Qoo10	3
@@ -4889,6 +5179,7 @@ radiko	2
 Radiohead	4
 RADIUS	4
 Radix	4
+Radix UI	3
 RADWIMPS	3
 RAG	2
 RAID	3
@@ -4900,6 +5191,7 @@ Raize	4
 Rakuten	4
 Ralph Lauren	3	ralphlauren
 RAM	2
+Ramda	4
 Rancher	4
 Random Forest	4	randomforest
 range	2
@@ -4934,6 +5226,7 @@ re:Invent	4	reinvent
 React	2
 React Hook Form	4	reacthookform
 React Native	3	reactnative
+React Query	3
 React Router	4	reactrouter
 reactive	4
 read	4
@@ -4948,6 +5241,7 @@ Real Madrid	4	realmadrid
 REALFORCE	3
 really	4
 realme	4
+RealmSwift	4
 Reaper	4
 reason	4
 rebase	3
@@ -4975,11 +5269,13 @@ Redux	3
 Reebok	3
 ref	4
 refactor	2
+refactoring	2
 RefCell	4
 reference	3
 Referer	4
 reflog	4
 regex	3
+regexp	3
 register	3
 registry	4
 Regus	4
@@ -5008,7 +5304,9 @@ replica	3
 ReplicaSet	4
 Replit	4
 reply	2
+repo	2
 report	2
+repos	3
 repository	2
 request	2
 Requests	4
@@ -5039,7 +5337,9 @@ resume	3
 retain	4
 retention	4
 retrieval	4
+retro	3
 Retrofit	4
+retrospective	3
 retry	3
 Retty	4
 return	3
@@ -5050,6 +5350,7 @@ revenue	3
 revert	3
 review	2
 reviewer	3
+reviewers	4
 revision	2
 Revit	4
 revoke	2
@@ -5059,6 +5360,7 @@ RFI	3
 RFID	3
 RFP	3
 RGB	2
+RGBA	4
 RHEL	3
 Rhinoceros	4
 Rhodia	4
@@ -5093,6 +5395,7 @@ road	4
 roadmap	3
 ROADSTER	4
 ROAS	3
+RoBERTa	4
 Robinhood	4
 Roblox	3
 Roborock	4
@@ -5113,10 +5416,12 @@ ROLEX	2
 rollback	3
 Rollbar	4
 Rolldown	4
+rollout	3
 Rolls-Royce	4	rollsroyce
 Rollup	3
 ROM	2
 rom&nd	4	romand
+Roo Code	4	roocode
 room	4
 Roomba	3
 Roomy	4
@@ -5144,8 +5449,10 @@ rs	4
 RS-232C	4	rs232c
 RSA	3
 RSA-2048	4	rsa2048
+Rsbuild	4
 Rspack	4
 RSpec	3
+RSS	3
 RST	4
 RStudio	4
 RSV	3
@@ -5171,16 +5478,22 @@ run	2
 runbook	4
 runc	4
 runner	4
+RunPod	4
 runtime	3
 Runway	4
 Rush	4
 Rust	2
 rustfmt	3
+RustRover	4
 rustup	3
+RWKV	4
 RwLock	4
+RxJS	3
 Rye	4
 Ryzen	3
 S	1
+S&P 500	3	sp500
+S&P500	3
 S.M.A.R.T.	4	smart
 S.PELLEGRINO	4	spellegrino
 S.RIDE	4	sride
@@ -5196,6 +5509,7 @@ SAGAWA	4
 SageMaker	3
 SAI	4
 SAINT LAURENT	4	saintlaurent
+Sakana AI	3
 sakanaction	4
 sake	4
 salad	4
@@ -5206,6 +5520,7 @@ Salomon	4
 salt	3
 SaltStack	4
 SAM	4
+SambaNova	4
 same	4
 SameSite	4
 SAML	3
@@ -5241,6 +5556,7 @@ SBI	2
 SBOM	4
 SCA	4
 scaffold	4
+scaffolding	3
 Scala	3
 scan	3
 SCANDAL	4
@@ -5252,6 +5568,7 @@ Scheme	4
 Schoo	4
 school	4
 science	4
+scikit-image	4
 scikit-learn	3	scikitlearn,sklearn
 SCIM	4
 SciPy	3
@@ -5264,6 +5581,10 @@ Scrapbox	4
 Scrapy	4
 Scratch	3
 screen	4
+screencast	4
+ScreenFlow	4
+screenshot	3
+screenshots	3
 script	2
 scrum	3
 scrypt	4
@@ -5277,6 +5598,7 @@ SDK	2
 SDKMAN	4
 SDKs	3
 SDXC	4
+SDXL	4
 SEA	3
 seaborn	4
 Seagate	4
@@ -5288,6 +5610,7 @@ seccomp	4
 SECOM	3
 second	4
 Secret	3
+Secret Manager	3
 Secrets Manager	3	secretsmanager
 section	3
 Security Group	4	securitygroup
@@ -5308,9 +5631,11 @@ SELECT	3
 Selenium	3
 self	3
 self-attention	4	selfattention
+self-hosted	3	selfhosted
 SELinux	4
 SEM	2
 semaphore	4
+Semgrep	4
 seminar	3
 SemVer	4
 send	2
@@ -5326,6 +5651,7 @@ separate	3
 September	2
 Sequel Ace	4	sequelace
 Sequelize	4
+Sequoia	4
 serde	4
 Serena	4
 Seria	3
@@ -5368,14 +5694,17 @@ shadcn/ui	4	shadcnui,shadcn
 Shake Shack	4	shakeshack
 shape	3
 shard	3
+sharding	3
 share	1
 SharePoint	2
 SHARP	2
+Shazam	4
 she	4
 she's	4
 shebang	4
 sheet	3
 SHEIN	2
+sheldon	4
 shell	3
 ShellCheck	4
 Sheraton	4
@@ -5397,6 +5726,7 @@ Shopee	4
 Shopify	3
 shopping	2
 short	4
+Shottr	4
 shouldn't	4
 SHOWROOM	4
 Shueisha	4
@@ -5413,6 +5743,7 @@ SIGMA	4
 sign	3
 Signal	4
 signup	3
+Sigstore	4
 silver	4
 SIM	2
 SimCity	4
@@ -5439,9 +5770,14 @@ Skaffold	4
 Skeb	4
 Sketch	3
 SketchUp	3
+SketchyBar	4
+skhd	4
 skill	3
+SKILL.md	4
 skin	4
 Skitch	4
+Skopeo	4
+SKU	3
 sky	4
 SKYLINE	4
 Skymark	4
@@ -5461,6 +5797,7 @@ slide	3
 SLM	3
 SLO	3
 slow	4
+SLSA	4
 small	4
 Smalltalk	4
 SMAP	2
@@ -5507,6 +5844,7 @@ Sofmap	4
 soft	4
 SoftBank	1
 softmax	4
+Solana	4
 Solaris	4
 sold out	2	soldout
 sold-out	3	soldout
@@ -5517,6 +5855,7 @@ SolidWorks	4
 Solr	4
 solution	3
 some	4
+SonarCloud	4
 SonarQube	3
 Sonnet	3
 SONY	1
@@ -5537,6 +5876,7 @@ Sourcetree	3
 SOW	3
 SPA	3
 Spacelift	4
+Spacemacs	4
 SpaceX	3
 Spacia	4
 spaCy	4
@@ -5548,6 +5888,7 @@ speaker	4
 spec	3
 special	3
 Specialized	4
+SpecKit	4
 SPECT	3
 speed	4
 SPF	3
@@ -5570,6 +5911,7 @@ Spotlight	3
 spring	2
 Spring Boot	3	springboot
 sprint	3
+sprintf	4
 Sprite	4
 SPSS	3
 SPV	3
@@ -5577,6 +5919,7 @@ SPYAIR	4
 SQL	2
 SQL Server	3	sqlserver
 SQLAlchemy	4
+sqlc	4
 sqldef	4
 SQLFluff	4
 SQLite	2
@@ -5621,9 +5964,12 @@ staff-only	4
 staging	2
 stairs	4
 stakeholder	3
+stakeholders	3
 stand	4
+stand-up	4
 stand.fm	4	standfm
 standard	3
+standup	3
 Stanford	3
 Stanley	4
 star	4
@@ -5632,18 +5978,24 @@ Starbucks	2
 Stardew Valley	4	stardewvalley
 StarFlyer	4
 Starlette	4
+Starlink	3
 starship	4
 start	1
 STARTO	4
 STARTTLS	4
+startup	3
+startups	3
 stash	3
 stat	4
 Stata	3
 state	3
+stateful	3
 StatefulSet	3
+stateless	3
 static	3
 station	4
 StatsD	4
+Statsig	4
 statsmodels	4
 status	2
 Statuspage	4
@@ -5653,6 +6005,7 @@ stdin	3
 stdio	4
 stdout	3
 Steam	2
+Steam Deck	4
 SteamOS	4
 SteelSeries	4
 Steep	4
@@ -5666,12 +6019,14 @@ still	4
 Stimulus	4
 Stitch	4
 STM32	4
+stock option	4
 stone	4
 stop	1
 Stoplight	4
 stopPropagation	4
 STORES	3
 story	4
+storyboard	4
 Storybook	3
 STP	3
 strace	4
@@ -5688,6 +6043,7 @@ string	2
 Stripe	3
 strong	4
 struct	3
+structs	4
 STS	4
 STT	3
 stub	3
@@ -5707,14 +6063,18 @@ SUBARU	2
 Sublime Text	3	sublimetext
 submit	3
 submodule	3
+submodules	3
 subnet	3
 Substack	4
+subtask	3
+subtasks	4
 Subversion	4
 Subway	3
 success	4
 SuccessFactors	4
 such	4
 Sudachi	4
+SudachiPy	4
 sudo	3
 sugar	4
 Suica	1
@@ -5742,6 +6102,7 @@ Supreme	4
 SUQQU	4
 sure	4
 Surface	2
+SurveyMonkey	4
 SUSE	4
 Suspense	4
 Suunto	4
@@ -5760,6 +6121,7 @@ swap	4
 Swarovski	4
 Swatch	4
 SWC	3
+SWE-bench	4	swebench
 sweet	4
 SWG	4
 Swift	2
@@ -5781,6 +6143,7 @@ SYN	4
 Synapse	4
 sync	2
 Synology	4
+Synthesia	4
 syscall	4
 system	2
 system prompt	4	systemprompt
@@ -5800,6 +6163,7 @@ table	2
 Tableau	3
 TableCheck	4
 TablePlus	4
+Tabnine	4
 Taco Bell	4	tacobell
 Taft	4
 tag	2
@@ -5815,6 +6179,7 @@ talk	4
 TAMA	4
 TAMRON	4
 tan	3
+TanStack	3
 TanStack Query	4	tanstackquery
 Tanto	4
 Taobao	4
@@ -5856,11 +6221,13 @@ TEL	2
 TELASA	4
 Telegraf	4
 Telegram	4
+telemetry	3
 tell	4
 TEM	3
 temperature	4
 template	2
 template literal	4	templateliteral
+templates	3
 Tempo	4
 Temu	2
 Tencent	4
@@ -5868,9 +6235,11 @@ TENET	4
 TensorBoard	4
 TensorFlow	3
 TensorRT	4
+Tenstorrent	4
 tentative	4
 TEPCO	2
 term	3
+term sheet	4
 terminal	2
 Terraform	3
 Terragrunt	4
@@ -5935,6 +6304,7 @@ THREE	4
 Three.js	4	threejs
 Thrift	4
 throttle	4
+throttling	3
 through	4
 throughput	3
 throw	3
@@ -5942,9 +6312,11 @@ throws	3
 Thu	2
 Thunderbolt	3
 Thursday	2
+Thymeleaf	4
 THz	3
 TiB	4
 ticket	2
+TickTick	4
 TIDAL	4
 TiDB	4
 tidyverse	4
@@ -5953,6 +6325,7 @@ Tiffany	3
 tig	4
 tiger	4
 TikTok	1
+TikToker	4
 Tilt	4
 Timberland	4
 time	1
@@ -5967,6 +6340,7 @@ timestamp	4
 Timestream	4
 timezone	2
 Tinder	4
+Tiptap	4
 TIS	4
 Tissot	4
 Titanic	4
@@ -5979,6 +6353,7 @@ tl;dv	4	tldv
 TLB	4
 TLC	4
 TLD	3
+tldraw	4
 TLPT	4
 TLS	2
 tmp	4
@@ -5988,15 +6363,19 @@ tmux	3
 to	1
 TOB	3
 Toblerone	4
+ToC	4
 today	4
 TODO	1
+Todoist	3
 TOEFL	2
 TOEI	4
 TOEIC	1
 TOHO	4
+TOICA	4
 toil	4
 toilet	4
 token	2
+tokenize	4
 tokenizer	4
 TOKIO	3
 Tokyo Electron	4	tokyoelectron
@@ -6036,6 +6415,7 @@ TPU	3
 TQM	3
 trace	3
 traceroute	3
+tracing	3
 TrackPoint	4
 trademark	4
 Traefik	4
@@ -6057,10 +6437,13 @@ TREASURE	4
 Treasure Data	4	treasuredata
 tree	3
 tree shaking	4	treeshaking
+tree-sitter	4
+Treesitter	4
 TREK	4
 Trello	2
 trend	3
 TRF	4
+triage	3
 trial	2
 TRICK	4
 TRIGGER	4
@@ -6075,6 +6458,7 @@ TROCCO	3
 trouble	4
 tRPC	4
 true	2
+TruffleHog	4
 TRUNCATE	3
 truth	4
 try	3
@@ -6102,12 +6486,14 @@ Tumblr	4
 TUMI	4
 tune	3
 tuple	4
+tuples	4
 Turbo	4
 Turbopack	3
 Turborepo	3
 TURN	4
 Turnitin	4
 Turnstile	4
+Turso	4
 TV	1
 TVer	2
 tvOS	3
@@ -6128,8 +6514,11 @@ TXT	2
 type	2
 Type-C	2	typec
 typedef	4
+Typeform	4
 typeof	4
+TypeORM	4
 TypeScript	2
+Typesense	4
 typo	2
 U-Net	4	unet
 U-NEXT	2	unext
@@ -6201,6 +6590,7 @@ unittest	4
 Unity	3
 UNIX	3
 unknown	4
+UnoCSS	4
 UNODC	4
 Unreal Engine	3	unrealengine
 UNRWA	4
@@ -6212,7 +6602,9 @@ update	1
 upload	1
 UPnP	4
 UPS	3
+upsell	4
 upsert	4
+Upstash	4
 upstream	3
 uptime	3
 UptimeRobot	4
@@ -6227,9 +6619,12 @@ US	1
 USA	1
 usage	2
 USB	1
+USB Type-C	3
 USB-A	2	usba
 USB-C	2	usbc
 USCPA	3
+USDC	4
+USDT	4
 use	4
 useActionState	4
 useCallback	3
@@ -6268,6 +6663,7 @@ utils	4
 UTM	3
 UTokyo	4
 UUID	4
+UUIDs	4
 UUUM	4
 UV	1
 UVERworld	4
@@ -6290,6 +6686,7 @@ Valgrind	4
 Valibot	4
 Valkey	4
 VALORANT	3
+Valtio	4
 value	2
 values.yaml	4	valuesyaml
 Valve	4
@@ -6300,6 +6697,7 @@ Vaseline	4
 Vault	4
 VBA	3
 VBR	4
+VC	3
 VCCI	4
 vCenter	4
 vcpkg	4
@@ -6309,6 +6707,7 @@ Vector	4
 VectorDB	4
 Vectorworks	4
 Vellfire	4
+velocity	4
 venue	4
 venv	3
 Veo	4
@@ -6345,6 +6744,7 @@ virtualenv	3
 Visa	2
 Visee	4
 vision	3
+Vision Pro	3
 visionOS	3
 Visual Basic	3	visualbasic
 Visual Studio	2	visualstudio
@@ -6352,6 +6752,7 @@ Visual Studio Code	3	visualstudiocode
 ViT	4
 Vite	3
 vite.config.ts	4	viteconfigts
+VitePress	3
 Vitest	3
 VIVANT	4
 vivo	4
@@ -6359,6 +6760,7 @@ VLAN	3
 VLC	4
 vLLM	4
 VLM	3
+vlog	4
 VM	3
 VMs	3
 vmstat	4
@@ -6383,6 +6785,7 @@ VP9	3
 VPA	4
 VPC	3
 VPN	1
+VPoE	3
 VR	2
 VRAM	3
 Vrbo	4
@@ -6392,10 +6795,14 @@ VRRP	4
 vs	1
 VS Code	2	vscode
 VSCode	2
+VSCodium	4
 vSphere	4
 VSPO!	4	vspo
+VTuber	3
+VTubers	4
 Vue	2
 Vue.js	2	vuejs
+VuePress	4
 Vuetify	4
 Vuex	4
 Vulkan	3
@@ -6410,6 +6817,7 @@ wait	4
 wake	4
 WAL	4
 walk	4
+walkthrough	4
 Walmart	4
 WAN	3
 wandb	4
@@ -6438,6 +6846,7 @@ way	4
 Waze	4
 WBC	2
 WBS	2
+WCAG	3
 we'll	4
 we're	3
 we've	4
@@ -6457,13 +6866,16 @@ Webflow	4
 WebGL	3
 WebGPU	3
 Webhook	3
+webhooks	3
 webinar	3
+webinars	4
 WebM	3
 WebP	2
 webpack	3
 WebPageTest	4
 WebRTC	4
 WebSocket	3
+websockets	4
 WebStorm	3
 WebVTT	4
 WEC	4
@@ -6504,12 +6916,16 @@ while	3
 Whimsical	4
 Whisper	3
 white	4
+whitelist	3
+whitepaper	4
 WHO	2
 who's	4
 whoami	4
 whois	4
 why	2
 Wi-Fi	1	wifi
+Wi-Fi 6	4	wifi6
+Wi-Fi 7	4	wifi7
 wide	4
 wife	4
 Wii	2
@@ -6535,6 +6951,8 @@ winter	2
 WIP	2
 WIPO	4
 WIRED	4
+wireframe	3
+wireframes	4
 WireGuard	3
 Wireshark	4
 Wise	4
@@ -6558,6 +6976,7 @@ Word	1
 Word2Vec	4
 WordPress	3
 work	2
+workaround	3
 Workato	4
 Workday	4
 worker	3
@@ -6566,6 +6985,7 @@ workflow	3
 WORKMAN	2
 workshop	3
 worktree	3
+worktrees	3
 world	4
 World Series	4	worldseries
 wouldn't	4
@@ -6598,7 +7018,9 @@ x264	4
 x265	4
 x64	3
 x86	3
+x86_64	3
 XaaS	3
+xAI	3
 Xamarin	4
 xargs	3
 Xbox	2
@@ -6619,8 +7041,10 @@ XML	2
 XMP	4
 Xperia	2
 XPPen	4
+XR	3
 XRD	3
 XSS	3
+XState	4
 XXE	4
 XXL	3
 XXX	4
@@ -6628,6 +7052,7 @@ xz	4
 Y!mobile	2	ymobile
 YAGNI	4
 Yahoo	1
+Yahoo!	2
 Yale	4
 Yamada	4
 Yamaha	2
@@ -6648,6 +7073,7 @@ yet	4
 YETI	4
 YG	4
 yield	3
+Yjs	4
 yml	3
 YOASOBI	2
 Yodobashi.com	4	yodobashicom
@@ -6666,7 +7092,10 @@ your	2
 YouTube	1
 YouTube Music	2	youtubemusic
 YouTube Premium	3	youtubepremium
+YouTube Shorts	4
+YouTuber	3
 yq	4
+yt-dlp	4
 YugabyteDB	4
 yum	3
 Yup	4
@@ -6681,6 +7110,7 @@ Zebra	4
 Zed	3
 Zeiss	4
 Zelda	3
+Zellij	4
 Zendesk	3
 Zenith	4
 Zenly	4
@@ -6697,10 +7127,12 @@ ZFS	4
 Zig	3
 Zigbee	4
 Zildjian	4
+zinit	4
 ZIP	1
 ZIP!	4	zip
 ZIPAIR	4
 Zipkin	4
+zizmor	4
 Zod	4
 Zoff	3
 Zoho	4

@@ -40,7 +40,8 @@ cp build/icons/AppIcon.icns build/icons/hiragana.pdf build/icons/katakana.pdf bu
 [ ! -f build/icons/Assets.car ] || cp build/icons/Assets.car "$APP/Contents/Resources/"
 
 # Parts of the engine follow mozc's program. The dictionary comes from mozc's data, the word lists of
-# SCOWL and the sentences of Tatoeba, and the runtime and standard library of Blood are linked in.
+# SCOWL and the sentences of Tatoeba, and the runtime and standard library of Blood are linked in. The names
+# from Wikidata are in the public domain and need no notice.
 cp LICENSE "$APP/Contents/Resources/Licenses/Sururi.txt"
 cp licenses/mozc.txt "$APP/Contents/Resources/Licenses/mozc-program.txt"
 cp "$MOZC/LICENSE" "$APP/Contents/Resources/Licenses/mozc.txt"

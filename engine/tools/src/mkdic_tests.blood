@@ -44,6 +44,8 @@ priv fn inputs() -> Inputs {
         english: tools.english.Texts {
             own: "# comment\nRust\t2\nWi-Fi\t1\twifi,wi_fi\nMA\t1\n",
             common: [tools.english.Common { text: b"rust\nrusts\nrust's\nx\ncaf\xE9\nCrate\ncrates\nmas\n".to_vec(), cost: 8200 }],
+            rare: [tools.english.Common { text: b"crate\nrusty\nrusty's\nkaka\nastra\n".to_vec(), cost: 9600 }],
+            names: "# comment\nAstra\t1\nKakaa\t2\nRust\t1\nWi\t3\n",
         },
     }
 }
@@ -105,6 +107,28 @@ test "English words are found in small letters, and the own list comes first" {
     // Nor behind two letters.
     assert words_of(d, "ma") == "MA:4300:0 " && words_of(d, "mas") == "mas:8200:0 "
     assert words_of(d, "crate") == "Crate:8200:0 " && words_of(d, "crates") == "crates:8200:0 "
+}
+
+test "rare words and names are only what the other lists do not have" {
+    let c = compose(inputs())?
+    let d = c.file.view_of()
+    // No suggestion offers them.
+    let hidden = base.dic.NO_PREDICT
+    assert words_of(d, "astra") == "Astra:8200:$hidden " && words_of(d, "wi") == "Wi:9800:$hidden "
+    assert words_of(d, "rusty") == "rusty:9600:$hidden "
+    assert words_of(d, "rust") == "Rust:5000:0 rust:8200:0 " && words_of(d, "crate") == "Crate:8200:0 "
+    // かか and かかあ are what their keys mean, unless there is a capital.
+    let named = hidden | base.dic.NAME
+    assert words_of(d, "kakaa") == "Kakaa:9000:$named " && words_of(d, "kaka") == "kaka:9600:$named "
+    assert c.counts.contains("rare words and names 5")
+}
+
+test "a list of names with a mistake is refused" {
+    for names in ["Astra\n", "Astra\t0\n", "Astra\t4\n", "Astra\t1\tastra\n", "12\t1\n", "錆\t1\n", "Astra Zeneca\t1\n"] {
+        let i = inputs()
+        i.english.names = names.clone()
+        assert (try compose(i)).is_err()
+    }
 }
 
 test "words that go together are counted, and those that are missing too" {

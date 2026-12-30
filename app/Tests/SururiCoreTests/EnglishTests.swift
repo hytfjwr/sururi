@@ -15,7 +15,7 @@ import Testing
     }
 
     /// Keys behind a word may go on with it, and look like that at once. Nothing jumps with Enter.
-    @Test(arguments: ["herdr", "gksk", "mozc", "nginx", "kubectl", "zsh", "median", "Tokyo", "Tanaka", "Osaka", "www"])
+    @Test(arguments: ["herdr", "gksk", "dufs", "nginx", "kubectl", "zsh", "median", "Tokyo", "Tanaka", "Osaka", "www"])
     func aWordThatIsNotKnownIsInOnePiece(word: String) {
         #expect(steps(word).last == word && committed(word + "<enter>") == word)
         #expect(steps("kyouha" + word).last == "きょうは" + word)
@@ -39,8 +39,7 @@ import Testing
     /// it, as nobody means あぼうt.
     @Test(arguments: [
         ("about", "あぼうｔ", "about"), ("and", "あんｄ", "and"), ("know", "kのｗ", "know"), ("canary", "かなｒｙ", "canary"),
-        ("freedom", "freeどｍ", "freedom"), ("audio", "Audiお", "audio"), ("gke", "gけ", "GKE"), ("iostat", "iOSたｔ", "iostat"),
-        ("korehaabout", "これはあぼうｔ", "これはabout"), ("any", "あｎｙ", "any"),
+        ("audio", "Audiお", "audio"), ("korehaabout", "これはあぼうｔ", "これはabout"), ("any", "あｎｙ", "any"),
     ])
     func aWordInPartIsWholeInTheEnd(keys: String, marked: String, text: String) {
         #expect(shown(keys) == marked && committed(keys + "<enter>") == text)

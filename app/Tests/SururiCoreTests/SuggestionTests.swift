@@ -19,7 +19,7 @@ import Testing
 
     /// The panel says beforehand which one Tab and the down key select. A word that nobody knows is
     /// shown already, so that the second one is next.
-    @Test(arguments: [("arigatou", 0), ("arigatpu", 0), ("mozc", 1), ("korehamozc", 1)], ["<tab>", "<down>"])
+    @Test(arguments: [("arigatou", 0), ("arigatpu", 0), ("dufs", 1), ("korehadufs", 1)], ["<tab>", "<down>"])
     func theNextOneIsKnown(typed: (keys: String, next: Int), key: String) {
         let t = Typist()
         t.type(typed.keys)
@@ -93,7 +93,7 @@ import Testing
 
     @Test func aNumberWithoutASuggestionDoesNothing() {
         let t = Typist()
-        t.type("mozc<tab>")
+        t.type("dufs<tab>")
         #expect(t.choices.count < 9 && t.selected == 1)
         t.type("9")
         #expect(t.selected == 1 && t.committed.isEmpty)
@@ -116,7 +116,7 @@ import Testing
     // MARK: What was typed
 
     /// A word that nobody knows looks like a mistake. What it could have been comes after it.
-    @Test(arguments: [("mozc", "mozc"), ("korehamozc", "これはmozc"), ("arigatp", "arigatp"), ("mozcwotukattamozc", "mozcをつかったmozc")])
+    @Test(arguments: [("dufs", "dufs"), ("korehadufs", "これはdufs"), ("arigatp", "arigatp"), ("dufswotukattadufs", "dufsをつかったdufs")])
     func whatWasTypedComesFirst(keys: String, text: String) throws {
         let t = Typist()
         t.type(keys)
@@ -138,9 +138,9 @@ import Testing
 
     @Test func whatWasTypedCanBeClicked() {
         let t = Typist()
-        t.type("mozc")
+        t.type("dufs")
         t.take(t.session.pick(0))
-        #expect(t.committed == "mozc" && t.marked.isEmpty && Record.read(t.rows).map(\.flags) == [0])
+        #expect(t.committed == "dufs" && t.marked.isEmpty && Record.read(t.rows).map(\.flags) == [0])
     }
 
     /// It would only say again what is there: one letter is a slip, and the others are no mistake.
@@ -154,9 +154,9 @@ import Testing
     @Test func whatWasTypedInKatakana() {
         let t = Typist()
         t.take(t.session.select(.katakana))
-        t.type("korehamozc")
-        #expect(t.marked == "コレハmozc")
-        if t.choices.first?.isCorrection == false { #expect(t.choices[0].text == "コレハmozc") }
+        t.type("korehadufs")
+        #expect(t.marked == "コレハdufs")
+        if t.choices.first?.isCorrection == false { #expect(t.choices[0].text == "コレハdufs") }
     }
 
     @Test func typingCommitsAndGoesOn() {

@@ -167,5 +167,6 @@ The full texts are in `Contents/Resources/Licenses` inside the app.
 | --- | --- | --- |
 | Dictionary data and parts of the program of [mozc](https://github.com/google/mozc) | Conversion | [BSD 3-Clause](licenses/mozc.txt), and the terms of the sources of the dictionary, such as IPAdic |
 | [SCOWL](http://wordlist.aspell.net/) | English words | The terms in SCOWL’s copyright notice |
+| A table made from [Wikidata](https://www.wikidata.org) | Names of people, places, products and others | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | A table made from the sentences of [Tatoeba](https://tatoeba.org) | Words that often go together | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | Standard library of [Blood](https://blood-lang.org/) | The engine | MIT, and the terms of what it includes, such as Zstandard |
