@@ -192,6 +192,6 @@ final class WelcomeCourse {
     var corner: Standing {
         let come = Ease.both(near)
         // It comes from the same edge as its light.
-        return Standing(alpha: come, below: moves ? (1 - come) * (glow.place.isHigh(side) ? -12 : 12) : 0)
+        return Standing(alpha: come, below: moves ? (1 - come) * (glow.place.isHigh ? -12 : 12) : 0)
     }
 }

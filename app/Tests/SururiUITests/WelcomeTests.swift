@@ -257,7 +257,7 @@ private final class Showing {
     /// The thread has a window of its own, under the one with the words. AppKit has its own mind about where the
     /// layer of a view begins.
     @Test(arguments: [false, true], [WelcomeSurroundings.Screen.usual, .large]) func theThreadLiesUnderItsWords(draws: Bool, screen: WelcomeSurroundings.Screen) async throws {
-        let it = try await Showing(moves: draws, draws: draws, on: screen, first: 15)
+        let it = try await Showing(moves: draws, draws: draws, isSeen: true, on: screen, first: 15)
         guard !draws || it.course?.stage.loom != nil else { return }
         let page = try #require(it.showing?.page), zoom = screen.zoom, lift = screen.place.lift
         let around = draws ? WelcomeSky.margin : Point(0, 0)
@@ -265,28 +265,33 @@ private final class Showing {
         let thread = try it.lies(size)
         #expect(thread.minX == page.frame.minX - CGFloat(around.x) * zoom && thread.maxY == page.frame.maxY + CGFloat(around.y) * zoom)
         #expect(thread.size == CGSize(width: size.width * zoom, height: size.height * zoom))
-        it.course?.pause()
-        it.pass()
-        #expect(try it.lies(WelcomeAside.size) == it.showing?.small?.frame)
-    }
-
-    /// The last button to press in the system settings would be under the lower corner there.
-    @Test(arguments: [false, true]) func theWayIsInTheUpperCornerOfANarrowScreen(draws: Bool) async throws {
-        let it = try await Showing(moves: draws, draws: draws, isSeen: true, on: .narrow, first: 15)
-        guard !draws || it.course?.stage.loom != nil else { return }
         it.course?.flow.goOn()
         it.course?.flow.add()
         it.pass()
-        let size = WelcomeAside.size
-        #expect(it.showing?.small?.frame == NSRect(origin: NSPoint(x: 1280 - 4 - size.width, y: 800 - 38 - size.height), size: size))
-        #expect(try it.lies(WelcomeAside.size) == it.showing?.small?.frame)
+        #expect(try it.lies(WelcomeAside.size(.adding)) == it.showing?.small?.frame)
+    }
+
+    /// The last button to press in the system settings would be under the lower corner there.
+    @Test(arguments: [false, true]) func theSmallPagesAreInTheUpperCornerOfANarrowScreen(draws: Bool) async throws {
+        let it = try await Showing(moves: draws, draws: draws, isSeen: true, on: .narrow, first: 15)
+        guard !draws || it.course?.stage.loom != nil else { return }
+        func corner(_ side: WelcomeAside.Side) -> NSRect {
+            let size = WelcomeAside.size(side)
+            return NSRect(origin: NSPoint(x: 1280 - 4 - size.width, y: 800 - 38 - size.height), size: size)
+        }
+        it.course?.flow.goOn()
+        it.course?.flow.add()
+        it.pass()
+        #expect(it.showing?.small?.frame == corner(.adding))
+        #expect(try it.lies(WelcomeAside.size(.adding)) == it.showing?.small?.frame)
         try it.press("もどる")
         #expect(it.page == .add && it.course?.spot == .page && it.showing?.small == nil)
-        // What waits for the person to come back is where it is on every other screen.
+        // The person may also go to the system settings without waiting to be told how.
         it.course?.pause()
         it.pass()
-        #expect(it.showing?.small?.frame.origin == NSPoint(x: 1280 - 20 - size.width, y: 20))
-        #expect(try it.lies(WelcomeAside.size) == it.showing?.small?.frame)
+        #expect(it.showing?.small?.frame == corner(.later))
+        // The end of a thread would peep out at its edge.
+        #expect(it.course?.small?.loom == nil)
     }
 
     /// The person may choose another size for the screen while the way is told.
@@ -298,7 +303,7 @@ private final class Showing {
         it.screen = .usual
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
         it.pass()
-        #expect(it.showing?.small?.frame.origin == NSPoint(x: 1680 - WelcomeAside.size.width - 20, y: 20))
+        #expect(it.showing?.small?.frame.origin == NSPoint(x: 1680 - WelcomeAside.size(.adding).width - 20, y: 20))
         #expect(it.course?.glow.frames(with: nil).map(\.place.w) == [0])
     }
 
@@ -539,7 +544,7 @@ private final class Showing {
         it.course?.pause()
         it.pass()
         let small = try #require(it.showing?.small)
-        #expect(small.frame == NSRect(x: -720, y: 140, width: 680, height: 584))
+        #expect(small.frame == NSRect(x: -720, y: 140, width: 680, height: 320))
         // The person asks for it again, at the other screen.
         it.screen = .usual
         it.window.show()
@@ -668,6 +673,8 @@ private final class Showing {
     private static let states: [(WelcomePage, WelcomeAside.Side?)] = WelcomePage.allCases.map { ($0, nil) } + [(.add, .adding), (.add, .later)]
     private static let usual = WelcomePlace(screen: CGSize(width: 1680, height: 1050), lift: 84)
     private static let narrow = WelcomePlace(screen: CGSize(width: 1280, height: 800), lift: 76, bar: 30)
+    private static let places: [(WelcomePage, WelcomeAside.Side?, WelcomePlace)] =
+        states.map { ($0, $1, usual) } + [(.add, .adding, narrow), (.add, .later, narrow)]
 
     /// The light alone, as it lies over whatever is behind it.
     private func light(_ course: WelcomeCourse, _ painter: Painter?) throws -> CGImage {
@@ -713,8 +720,7 @@ private final class Showing {
         let desk = Desk(), look = isDark ? WelcomeLook.dark : .light
         var lowest = 21.0
         // Without the graphics processor it is much slower, and the pages are much the same.
-        let states = Self.states.map { ($0, $1, Self.usual) } + [(.add, .adding, Self.narrow)]
-        for (page, side, place) in states where draws || page == .title || page == .type || side == .adding {
+        for (page, side, place) in Self.places where draws || page == .title || page == .type || side == .adding || place == Self.narrow {
             let course = course(look, page, side, painter: painter, desk, on: place)
             // The light drifts, so not only at one moment.
             for _ in 0..<(draws ? 2 : 1) {
@@ -766,23 +772,25 @@ private final class Showing {
         let sizes: [(CGFloat, CGFloat)] = [(1024, 768), (1280, 800), (1440, 900)] + (draws ? [(1147, 745), (1280, 1024), (1352, 878), (1512, 982), (1728, 1117)] : [])
         for (width, height) in sizes {
             let place = WelcomePlace(screen: CGSize(width: width, height: height), lift: 76, bar: 30)
-            let course = course(.light, .add, .adding, painter: painter, desk, on: place)
             let left = (width - 723) / 2, top = (place.bar + height - place.lift - 625) / 2
-            for _ in 0..<(draws ? 3 : 1) {
-                let image = try light(course, painter), data = [UInt8](try #require(image.dataProvider?.data as Data?))
-                for (name, rect) in Self.presses {
-                    let part = rect.offsetBy(dx: left, dy: top)
-                    var sum = 0
-                    for y in Int(part.minY)..<Int(part.maxY) { for x in Int(part.minX)..<Int(part.maxX) { sum += Int(data[y * image.bytesPerRow + x * 4 + 3]) } }
-                    let cover = Double(sum) / Double(255 * Int(part.width) * Int(part.height))
-                    #expect(cover < 0.25 && !part.intersects(course.smallRect), "\(name) at \(width) x \(height)")
+            for side in [WelcomeAside.Side.adding, .later] {
+                let course = course(.light, .add, side, painter: painter, desk, on: place)
+                for _ in 0..<(draws ? 3 : 1) {
+                    let image = try light(course, painter), data = [UInt8](try #require(image.dataProvider?.data as Data?))
+                    for (name, rect) in Self.presses {
+                        let part = rect.offsetBy(dx: left, dy: top)
+                        var sum = 0
+                        for y in Int(part.minY)..<Int(part.maxY) { for x in Int(part.minX)..<Int(part.maxX) { sum += Int(data[y * image.bytesPerRow + x * 4 + 3]) } }
+                        let cover = Double(sum) / Double(255 * Int(part.width) * Int(part.height))
+                        #expect(cover < 0.25 && !part.intersects(course.smallRect), "\(name) at \(width) x \(height), \(side)")
+                    }
+                    for _ in 0..<30 { course.advance(by: 0.1) }
                 }
-                for _ in 0..<30 { course.advance(by: 0.1) }
             }
         }
     }
 
-    /// The light at the upper edge is there only while the way is told, and takes no work before and after.
+    /// The light at the upper edge is there only while the small page is, and takes no work before and after.
     @Test(arguments: [false, true]) func theUpperLightComesAndGoes(moves: Bool) {
         let desk = Desk(), host = FakeWelcomeHost()
         func hangs(_ course: WelcomeCourse, after seconds: Double) -> [Bool] {
@@ -798,6 +806,10 @@ private final class Showing {
         #expect(hangs(course, after: 4) == [true] && course.glow.still.place.w == 1 && course.glow.softness == 0)
         course.flow.goBack()
         #expect(Set(hangs(course, after: 0.3)) == [false, true] && course.glow.still.place.w == 0)
+        #expect(hangs(course, after: 4) == [false])
+        course.pause()
+        #expect(hangs(course, after: 4) == [true])
+        course.comeBack()
         #expect(hangs(course, after: 4) == [false])
         course.flow.add()
         #expect(hangs(course, after: 4) == [true])
@@ -835,8 +847,7 @@ private final class Showing {
         let desk = Desk(), painter = Painter()
         for (look, name, desktop) in [(WelcomeLook.light, NSAppearance.Name.aqua, 0.86), (.dark, .darkAqua, 0.12)] {
             for (canvas, suffix) in [(painter, ""), (nil, "-still")] where canvas != nil || suffix != "" {
-                let states = Self.states.map { ($0, $1, Self.usual) } + [(.add, .adding, Self.narrow)]
-                for (page, side, place) in states where suffix == "" || page == .title || page == .settings || place == Self.narrow {
+                for (page, side, place) in Self.places where suffix == "" || page == .title || page == .settings || place == Self.narrow {
                     let course = course(look, page, side, painter: canvas, desk, on: place), size = place.screen
                     let view = NSView(frame: NSRect(origin: .zero, size: size)), sky = NSImageView(frame: view.bounds)
                     sky.image = NSImage(cgImage: try light(course, canvas), size: size)

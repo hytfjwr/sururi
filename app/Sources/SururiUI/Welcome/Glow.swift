@@ -15,11 +15,11 @@ struct WelcomePlace: Equatable {
     /// lower right. On a screen narrower than this the light would lie over that button.
     private static let narrow: CGFloat = 1425
     /// Whether the small page is in the upper corner, not in the lower one.
-    func isHigh(_ side: WelcomeAside.Side) -> Bool { side == .adding && screen.width < Self.narrow }
+    var isHigh: Bool { screen.width < Self.narrow }
     /// The small page in the corner.
     func corner(_ side: WelcomeAside.Side) -> CGRect {
-        let size = WelcomeAside.size
-        if isHigh(side) { return CGRect(origin: CGPoint(x: screen.width - size.width - 4, y: bar + 8), size: size) }
+        let size = WelcomeAside.size(side)
+        if isHigh { return CGRect(origin: CGPoint(x: screen.width - size.width - 4, y: bar + 8), size: size) }
         return CGRect(origin: CGPoint(x: screen.width - size.width - 20, y: screen.height - size.height - 20), size: size)
     }
 }
@@ -122,13 +122,14 @@ final class Glow {
 
     /// What becomes of one of the two lights. Its heights are over the edge that it comes from.
     private func shape(_ spot: Spot, isHigh: Bool) -> Shape {
-        var side = WelcomeAside.Side.later
-        if case .corner(let now) = spot { side = now }
-        let spot = place.isHigh(side) == isHigh ? spot : .gone
+        var side = WelcomeAside.Side.later, isAside = false
+        if case .corner(let now) = spot { (side, isAside) = (now, true) }
+        let spot = (isAside && place.isHigh) == isHigh ? spot : .gone
         // Under the edge, where nothing of them is seen.
         func sunk(_ body: Frame.Color) -> Frame.Color { Frame.Color(body.x, body.y, -330, body.w) }
-        let small = place.corner(isHigh ? .adding : .later)
-        let corner = Frame.Color(Float(small.midX + 5), 185, Float((isHigh ? small.maxY : small.height) + 6), 1)
+        // At the lower edge it is as high for both of the small pages.
+        let small = place.corner(side), height = isHigh ? small.maxY : WelcomeAside.size(.adding).height
+        let corner = Frame.Color(Float(small.midX + 5), 185, Float(height + 6), 1)
         var shape = Shape()
         shape.corner = sunk(corner)
         shape.veil = Self.veil
