@@ -193,7 +193,8 @@ public final class HistoryWindow {
 
     private func copy() {
         guard let text = model.selected?.text else { return }
-        pasteboard.clearContents()
+        // Not for the other devices of the person, to which macOS would pass it on.
+        pasteboard.prepareForNewContents(with: .currentHostOnly)
         pasteboard.setString(text, forType: .string)
     }
 

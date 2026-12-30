@@ -21,6 +21,11 @@ public struct TextPlace: Equatable {
     /// Whether the app has said anything about the line.
     public var isKnown: Bool { (isVertical ? rect.width : rect.height) > 0 }
 
+    /// Whether it starts on one of these screens. An app may answer with any numbers.
+    public func isOn(_ screens: [NSRect]) -> Bool {
+        isKnown && rect.width.isFinite && rect.height.isFinite && screens.contains { $0.insetBy(dx: -2, dy: -2).contains(rect.origin) }
+    }
+
     /// Takes in the lines down to that of `last`, if it is one of the next few. Vertical lines go on to
     /// the left.
     mutating func stretch(to last: TextPlace) {
@@ -32,6 +37,14 @@ public struct TextPlace: Equatable {
             guard end.maxY <= rect.minY + 1, end.maxY > rect.minY - end.height * 4 else { return }
             rect = NSRect(x: rect.minX, y: end.minY, width: 0, height: rect.maxY - end.minY)
         }
+    }
+}
+
+extension NSRange {
+    /// The character that is `index` behind the start. Nil if there is no such place, whatever an app has answered.
+    public func character(_ index: Int) -> NSRange? {
+        let (at, isTooFar) = location.addingReportingOverflow(index)
+        return isTooFar || at < 0 || at == NSNotFound ? nil : NSRange(location: at, length: 1)
     }
 }
 

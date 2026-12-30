@@ -29,6 +29,30 @@ func wait(until isDone: () -> Bool) async throws {
         #expect(!desk.preferences.recordsHistory)
     }
 
+    /// The app in front says which of them has been chosen, and could name anything else.
+    @Test func onlyWhatTheMenuHasCanBeAskedFor() {
+        let desk = Desk()
+        let actions = desk.typing.menu().items.compactMap(\.action)
+        #expect(actions == InputMethod.Action.allCases.map(\.selector) && actions.allSatisfy(InputMethod.Action.has))
+        for name in ["terminate:", "commitComposition:", "hidePalettes", "openHistory", "release"] {
+            #expect(!InputMethod.Action.has(Selector((name))), "\(name)")
+        }
+        #expect(!InputMethod.Action.has(nil))
+    }
+
+    /// Whoever starts the process can give it arguments, and those come before what has been set.
+    @Test func settingsDoNotComeFromTheCommandLine() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "sururi-ui-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path))
+        defaults.setVolatileDomain(["recordsHistory": true, "excludedApps": [String]()], forName: UserDefaults.argumentDomain)
+        let preferences = Preferences(defaults)
+        #expect(!preferences.excludedApps.isEmpty)
+        preferences.recordsHistory = false
+        #expect(!preferences.recordsHistory)
+    }
+
     @Test func limitsReachTheStore() {
         let desk = Desk()
         _ = desk.method

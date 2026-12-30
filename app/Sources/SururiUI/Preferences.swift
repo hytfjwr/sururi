@@ -12,6 +12,10 @@ public final class Preferences {
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Whoever starts the process could otherwise set something else for as long as it runs. They are still found
+        // if they are only removed.
+        defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+        defaults.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         defaults.register(defaults: [
             Key.english: true, Key.symbols: true, Key.space: true, Key.suggests: true, Key.records: true,
             Key.excluded: [

@@ -101,7 +101,7 @@ public final class CandidateWindow {
             panel.invalidateShadow()
         }
         ground.fit(plain)
-        panel.level = NSWindow.Level(max(level + 1, NSWindow.Level.popUpMenu.rawValue))
+        panel.level = Self.level(above: level)
         panel.orderFrontRegardless()
         if speaker.isOn() { announce(choices) }
     }
@@ -169,6 +169,12 @@ public final class CandidateWindow {
         }
         content.selected = selected.map { $0 - first }
         return (content, first)
+    }
+
+    /// In front of menus too. An app may say that its window is at any level.
+    static func level(above level: Int) -> NSWindow.Level {
+        let highest = Int(CGWindowLevelForKey(.maximumWindow))
+        return NSWindow.Level(max(min(level, highest - 1) + 1, NSWindow.Level.popUpMenu.rawValue))
     }
 
     /// Where the next lines come, below or on the left, and on the other side only if the largest window
