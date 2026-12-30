@@ -19,12 +19,10 @@ public final class DictionaryFile: Sendable {
         else { throw .unreadable }
         start = UnsafePointer(map.assumingMemoryBound(to: UInt8.self))
         count = Int(info.st_size)
-        if sururi_dic_check(start, count) != 1 {
-            munmap(map, count)
-            throw .damaged
-        }
+        if sururi_dic_check(start, count) != 1 { throw .damaged }
     }
 
+    // It also runs when the initializer has refused the file.
     deinit { munmap(UnsafeMutableRawPointer(mutating: start), count) }
 }
 
