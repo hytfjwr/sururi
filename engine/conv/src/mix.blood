@@ -370,6 +370,7 @@ fn build(
         }
     }
     let id = x.unknown_id
+    let in_letters = [ascii_count(main), ascii_count(recent)]
     let held = first_held(x, d, t)
     let sure = NO_RUN
     let doubt = NO_RUN
@@ -429,7 +430,7 @@ fn build(
             doubt = NO_RUN
             continue
         }
-        g.add_known(x, d, main, recent, past, t, p, held, w)
+        g.add_known(x, d, main, recent, past, in_letters, t, p, held, w)
 
         // English words that are not in the dictionary: the cheapest one that ends behind this key.
         let from = g.english(d, id, w.joined)
@@ -834,16 +835,16 @@ fn Net.add_words(
 }
 
 /// Adds the English words that start at `p`: those of the dictionary, and those that the person has
-/// written before.
+/// written before. `in_letters` is how many entries of `main` and of `recent` have a reading in letters.
 fn Net.add_known(
-    mut g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, t: Typed, p: u64,
-    held: u64, w: Weights,
+    mut g: Net, x: base.dic.Dic, d: [u8], main: [u8], recent: [u8], past: conv.past.Past, in_letters: [u64; 2], t: Typed,
+    p: u64, held: u64, w: Weights,
 ) {
     let n = t.keys.len()
     let node: u64 = 0
     let in_dic = true
-    let in_main = Range { from: 0, to: ascii_count(main) }
-    let in_recent = Range { from: 0, to: ascii_count(recent) }
+    let in_main = Range { from: 0, to: in_letters[0] }
+    let in_recent = Range { from: 0, to: in_letters[1] }
     let word: Vec<u8> = []
     // ん in front of a consonant, but no Japanese word starts with it, other than んー.
     let v = g.groups[p]

@@ -104,8 +104,9 @@ extension Generation {
         var count = 0
         var number = first
         var firstKept: UInt64?
+        var known = read?.entry
         while at < data.count {
-            guard let entry = JournalEntry.next(data, from: at, key, number: number) else {
+            guard let entry = known ?? JournalEntry.next(data, from: at, key, number: number) else {
                 stale = true
                 // Nothing more can be read. What a torn write has left is no damage.
                 while let next = JournalEntry.end(data, at: at) {
@@ -115,6 +116,7 @@ extension Generation {
                 if number >= end, JournalEntry.isDamaged(data, at: at) { damaged += 1 }
                 break
             }
+            known = nil
             if entry.start > at { stale = true }
             // What is in a block already is not lost.
             let lost = entry.number > max(number, end) ? Int(entry.number - max(number, end)) : 0

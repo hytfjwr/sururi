@@ -161,7 +161,8 @@ public final class Typing {
         guard let app else { return .unknown }
         // The panels for opening and saving belong to an app of their own. What is typed there counts
         // for the one in front too.
-        let isExcluded = [app, method.front()].contains { $0.map(method.preferences.excludedApps.contains) == true }
+        let excluded = method.preferences.excludedApps
+        let isExcluded = [app, method.front()].contains { $0.map(excluded.contains) == true }
         return isExcluded ? .excluded : nil
     }
 
@@ -319,12 +320,15 @@ public final class Typing {
     /// kept, because some apps give another answer while the text changes.
     private func findPlace(_ panel: Panel) -> Place {
         let index = marked.focus
+        let end = max(0, marked.length - 1)
         var place = place ?? Place(index: -1, text: Self.somewhere, level: client.level)
+        var isNew = false
         if place.index != index, let text = client.place(at: index) {
             place.index = index
             place.text = text
+            isNew = true
         }
-        if case .suggestions = panel, let last = client.place(at: max(0, marked.length - 1)) {
+        if case .suggestions = panel, !(isNew && index == end), let last = client.place(at: end) {
             // The text may go on in another line. The window must not cover it.
             place.text.stretch(to: last)
         }

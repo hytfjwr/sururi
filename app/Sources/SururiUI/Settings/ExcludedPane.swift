@@ -40,6 +40,7 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
     let add = Button("アプリを追加")
     let remove = Button("外す")
     private(set) var rows: [ListedApp] = []
+    private var shown: [String]?
 
     init(_ preferences: Preferences, _ apps: AppList) {
         self.preferences = preferences
@@ -88,8 +89,12 @@ final class ExcludedPane: SettingsPane, NSTableViewDataSource, NSTableViewDelega
     }
 
     override func refresh() {
+        // The history asks for this too, each time that something is recorded.
+        let excluded = preferences.excludedApps
+        guard excluded != shown else { return }
+        shown = excluded
         let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].id : nil
-        rows = preferences.excludedApps.map(apps.app)
+        rows = excluded.map(apps.app)
         table.reloadData()
         if let row = rows.firstIndex(where: { $0.id == selected }) {
             table.selectRowIndexes([row], byExtendingSelection: false)

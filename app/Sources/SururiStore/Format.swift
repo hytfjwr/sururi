@@ -92,13 +92,14 @@ struct JournalEntry {
         return length > 0 && length < Format.sealOverhead || length > Format.maxEntry
     }
 
-    /// Where the first entry of a journal that can be read is, and the number that the journal starts with:
-    /// the one that it says itself, or `end`, the one behind the last block.
-    static func first(_ data: Data, _ key: DataKey, behind end: UInt64) -> (at: Int, number: UInt64)? {
+    /// The first entry of a journal that can be read, and the number that the journal starts with: the one
+    /// that it says itself, or `end`, the one behind the last block.
+    static func first(_ data: Data, _ key: DataKey, behind end: UInt64) -> (entry: JournalEntry, number: UInt64)? {
         guard data.count >= Format.journalHeader else { return nil }
-        return [Format.u64(data, Format.historyHeader), end].filter { $0 < Format.maxNumber }.compactMap { number in
-            next(data, from: Format.journalHeader, key, number: number).map { (at: $0.start, number: number) }
-        }.min { $0.at < $1.at }
+        let stated = Format.u64(data, Format.historyHeader)
+        return (stated == end ? [end] : [stated, end]).filter { $0 < Format.maxNumber }.compactMap { number in
+            next(data, from: Format.journalHeader, key, number: number).map { (entry: $0, number: number) }
+        }.min { $0.entry.start < $1.entry.start }
     }
 
     /// The first entry from `offset` on that can be read, where the one at `offset` has this number.

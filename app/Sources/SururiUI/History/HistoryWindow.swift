@@ -102,7 +102,8 @@ public final class HistoryWindow {
     }
 
     private func update(scrolls: Bool) {
-        view.queryLine.content = .init(shown: model.query.shown, cursor: model.query.cursor, query: model.query.query)
+        let line = model.query.line
+        view.queryLine.content = .init(shown: line.text, cursor: line.cursor, query: model.query.query)
         view.message = model.message
         view.detail.content = model.selected.map { .init(text: $0.text, date: view.list.date($0)) }
         view.footer.content = switch model.footer {

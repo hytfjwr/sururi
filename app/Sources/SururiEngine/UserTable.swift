@@ -32,7 +32,9 @@ public struct UserWord: Equatable, Hashable, Sendable {
 
     /// A reading as it is looked up: in hiragana, or in small letters of half width. Nil if there is
     /// nothing, or something that cannot be typed, such as kanji.
-    public static func normalized(_ reading: String) -> String? {
+    public static func normalized(_ reading: String) -> String? { normal(reading)?.text }
+
+    private static func normal(_ reading: String) -> (text: String, codes: [UInt8])? {
         var out = String.UnicodeScalarView()
         for c in reading.precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars
         where !c.properties.isWhitespace {
@@ -40,7 +42,8 @@ public struct UserWord: Equatable, Hashable, Sendable {
             out.append(isKatakana ? Unicode.Scalar(c.value - 0x60)! : c)
         }
         let text = String(out)
-        return codes(text) == nil ? nil : text
+        guard let codes = Kana.encode(text), (1...maxReading).contains(codes.count) else { return nil }
+        return (text, codes)
     }
 
     /// A text without what nobody can see in it: control characters, and marks that turn round the direction of a
@@ -60,17 +63,13 @@ public struct UserWord: Equatable, Hashable, Sendable {
         }
     }
 
-    private static func codes(_ reading: String) -> [UInt8]? {
-        guard let codes = Kana.encode(reading), (1...maxReading).contains(codes.count) else { return nil }
-        return codes
-    }
-
     /// The codes of the reading, or nil if this cannot be registered.
     fileprivate var codes: [UInt8]? {
-        guard Self.normalized(reading) == reading, (1...(kind == .word ? Self.maxWord : Self.maxText)).contains(text.utf8.count),
+        guard let normal = Self.normal(reading), normal.text.utf8.elementsEqual(reading.utf8),
+              (1...(kind == .word ? Self.maxWord : Self.maxText)).contains(text.utf8.count),
               kind == .text || !text.contains(where: \.isNewline), !text.unicodeScalars.contains(where: Self.isHidden)
         else { return nil }
-        return Self.codes(reading)
+        return normal.codes
     }
 
     public var isValid: Bool { codes != nil }

@@ -196,7 +196,7 @@ extension DictionaryFile {
         now: UInt32, limit: Int = 9
     ) throws(EngineError) -> Candidates {
         let request = Self.request(reading, state, typed, spans, [], front, now, limit)
-        let out = try fill(1 << 13) { buffer, size in
+        let out = try fill(1 << 14) { buffer, size in
             past.pass { user, userCount, main, mainCount, recent, recentCount in
                 request.pass {
                     sururi_predict(
