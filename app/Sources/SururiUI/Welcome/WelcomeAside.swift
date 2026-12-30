@@ -3,9 +3,11 @@ import AppKit
 /// What is said in the corner of the screen while something else is in front: how to add Sururi in the system
 /// settings, or how to go on later.
 final class WelcomeAside: NSView {
-    nonisolated static let size = NSSize(width: 340, height: 292)
     enum Side { case adding, later }
+    /// What waits for the person needs less room than the way.
+    nonisolated static func size(_ side: Side) -> NSSize { NSSize(width: 340, height: side == .adding ? 292 : 160) }
 
+    /// The thread shows the button to press first, so what waits has none.
     let loom: Loom?
     private let look: WelcomeLook
     private let moves: Bool
@@ -25,8 +27,8 @@ final class WelcomeAside: NSView {
     ) {
         (self.side, self.words, self.look, self.moves) = (side, words, look, moves)
         (self.onBack, self.onOpen, self.onClose) = (onBack, onOpen, onClose)
-        loom = painter.map { Loom($0, look, moves: moves, figure: .under) }
-        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        loom = side == .adding ? painter.map { Loom($0, look, moves: moves, figure: .under) } : nil
+        super.init(frame: NSRect(origin: .zero, size: Self.size(side)))
         turn(to: side)
     }
 
@@ -44,14 +46,14 @@ final class WelcomeAside: NSView {
     private func turn(to side: Side) {
         self.side = side
         sheets.forEach { $0.leave() }
-        let sheet = WelcomeSheet(look, moves: moves, size: Self.size)
+        let sheet = WelcomeSheet(look, moves: moves, size: bounds.size)
         switch side {
         case .adding: build(adding: sheet)
         case .later: build(later: sheet)
         }
         sheets.append(sheet)
         addSubview(sheet)
-        loom?.go(to: side == .adding ? .plus : .under)
+        loom?.go(to: .plus)
     }
 
     private func build(adding sheet: WelcomeSheet) {
@@ -77,7 +79,7 @@ final class WelcomeAside: NSView {
         }
         if let other {
             let first = WelcomeType.label("「\(other)」が追加されました。", 12, 6, look.label, line: 20, isCut: true)
-            first.setFrameSize(NSSize(width: min(first.frame.width, Self.size.width - 54), height: first.frame.height))
+            first.setFrameSize(NSSize(width: min(first.frame.width, bounds.width - 54), height: first.frame.height))
             sheet.add(first, 42, 198, after: 0.7)
             sheet.add(WelcomeType.label("「−」で外せます。するりは、もう一度 1 から。", 12, 4, look.second, line: 20), 42, 218, after: 0.7)
         } else {
@@ -92,10 +94,10 @@ final class WelcomeAside: NSView {
     }
 
     private func build(later sheet: WelcomeSheet) {
-        sheet.add(WelcomeType.label("つづきは、ここから", 17, 6, look.label, isHeading: true), 24, 158, after: 0.3)
+        sheet.add(WelcomeType.label("つづきは、ここから", 17, 6, look.label, isHeading: true), 24, 26, after: 0.3)
         let button = WelcomeButton("つづける", .plate, look) { [weak self] in self?.onBack() }
-        sheet.add(button, 24, 194, after: 0.45)
-        sheet.add(WelcomeButton("とじる", .small, look) { [weak self] in self?.onClose() }, 14, 250, after: 0.6)
+        sheet.add(button, 24, 62, after: 0.45)
+        sheet.add(WelcomeButton("とじる", .small, look) { [weak self] in self?.onClose() }, 14, 118, after: 0.6)
     }
 
     @discardableResult func advance(by seconds: Double) -> Bool {

@@ -244,7 +244,8 @@ private final class Desk {
         course = WelcomeCourse(host, try makeMethod(choices), version: "0.3.0", look, place, moves: moves, painter: painter)
         light = try Still(light: painter, MadeUpDesk.size)
         figure = try Still(figure: painter, WelcomeSky.figureSize(place), margin: WelcomeSky.margin, letters: Loom.word)
-        smallFigure = try Still(figure: painter, Point(Float(WelcomeAside.size.width), Float(WelcomeAside.size.height)), margin: .zero)
+        let small = WelcomeAside.size(.adding)
+        smallFigure = try Still(figure: painter, Point(Float(small.width), Float(small.height)), margin: .zero)
         window = NSWindow(contentRect: course.stage.frame, styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: look.isDark ? .darkAqua : .aqua)
@@ -391,9 +392,9 @@ private final class Desk {
         try put(picture(of: course.stage), CGRect(origin: CGPoint(x: place.left, y: place.top), size: WelcomeStage.size), course.page)
         let list = choices.window
         if !list.isHidden { try put(picture(of: list), list.frame.offsetBy(dx: place.left, dy: place.top), course.page) }
-        if let small = course.small, let loom = small.loom {
+        if let small = course.small {
             let rect = course.smallRect
-            try put(smallFigure.draw(loom.picture()), rect, course.corner)
+            if let loom = small.loom { try put(smallFigure.draw(loom.picture()), rect, course.corner) }
             try put(picture(of: small), rect, course.corner)
         }
         drawPointer(c)
