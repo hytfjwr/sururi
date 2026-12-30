@@ -2,7 +2,7 @@
 /// mozc's dictionary without a mistake, and counts how often a correction is suggested all the same.
 namespace bench.noise
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let args = std.os.args()
     let d = std.sys.Fs.read(args[0])?
     let x = base.dic.open(d)
@@ -38,6 +38,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.I
             }
         }
     }
-    times.sort_u64()
-    std.sys.Stdio.write_out("corrected without a mistake: ${bench.typo.percent(noisy, keys_typed)} of $keys_typed keys; median ${times[times.len() / 2] / 1000} us, 99% ${times[times.len() * 99 / 100] / 1000} us\n")?
+    let .Some((median, slow)) = bench.typo.spread(mut times) else { return 1 }
+    std.sys.Stdio.write_out("corrected without a mistake: ${bench.typo.percent(noisy, keys_typed)} of $keys_typed keys; median $median us, 99% $slow us\n")?
+    0
 }

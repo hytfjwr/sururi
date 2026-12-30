@@ -47,10 +47,13 @@ esac
 # leaves out what comes before, such as making up a history.
 need() {
     [ -n "$1" ] || return 0
-    things=$("$1/build/speed" "$1/build/sururi.dic" $PHRASES "$2" 0)
+    things=$("$1/build/speed" "$1/build/sururi.dic" $PHRASES "$2" 0) || things=
     once=$(count "$1/build/speed" "$1/build/sururi.dic" $PHRASES "$2" 1)
     again=$(count "$1/build/speed" "$1/build/sururi.dic" $PHRASES "$2" 3)
-    [ "${once:-0}" -gt 0 ] || { echo "This machine does not count instructions." >&2; exit 1; }
+    [ "${things:-0}" -gt 0 ] && [ "${once:-0}" -gt 0 ] && [ "${again:-0}" -gt 0 ] || {
+        echo "Cannot measure $2 in $1: a run failed, or this machine does not count instructions." >&2
+        exit 1
+    }
     echo $(((again - once) / 2 / things))
 }
 # bytes <folder>: the size of the index of the history, and that of the dictionary.
@@ -72,8 +75,11 @@ echo "### What the engine needs"
 echo
 echo "| | $(git rev-parse --short "$BASE") | now | |"
 echo "| --- | ---: | ---: | ---: |"
+# The values are assigned first: a failure inside the arguments of row would be lost.
 while read -r part name; do
-    row "$name" M slower "$(need "$OLD" "$part")" "$(need . "$part")"
+    before=$(need "$OLD" "$part")
+    now=$(need . "$part")
+    row "$name" M slower "$before" "$now"
 done << END
 key A key
 behind A key behind 100 kana
@@ -82,7 +88,11 @@ convert60 Converting 60 kana
 load Loading 100,000 records
 search Searching 100,000 records
 END
-row "The index of 100,000 records" MB larger "$(index "$OLD")" "$(index .)"
-row "The dictionary" MB larger "$(dictionary "$OLD")" "$(dictionary .)"
+before=$(index "$OLD")
+now=$(index .)
+row "The index of 100,000 records" MB larger "$before" "$now"
+before=$(dictionary "$OLD")
+now=$(dictionary .)
+row "The dictionary" MB larger "$before" "$now"
 echo
 echo "M is a million instructions. Their number does not depend on how fast the machine is."

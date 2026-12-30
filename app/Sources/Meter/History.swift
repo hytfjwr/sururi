@@ -131,7 +131,7 @@ func measureStore(_ folder: URL) async throws {
         store.start()
         await store.flush()
     }
-    guard store.state == .ready, store.damaged == 0, store.count > 0 else { return print("there is no good history") }
+    guard store.state == .ready, store.damaged == 0, store.count > 0 else { throw Unmeasured(description: "there is no good history") }
     say("%d records, %.1f bytes each on disk", store.count, Double(store.size) / Double(store.count))
     say("loaded in %.0f ms", start.milliseconds)
     try await Task.sleep(for: .seconds(1))

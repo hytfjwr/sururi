@@ -59,7 +59,7 @@ func measureApp(_ file: URL, _ folder: URL?) async throws {
     _ = typing.handle(space)
     say("the first conversion after %.0f ms", age())
     _ = typing.handle(enter)
-    guard field.characters > 0 else { return print("nothing came out") }
+    guard field.characters > 0 else { throw Unmeasured(description: "nothing came out") }
     await store.flush()
     say("the history of %d records after %.0f ms", store.count, age())
 
