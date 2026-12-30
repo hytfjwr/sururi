@@ -52,7 +52,10 @@ public final class Session {
     /// The phrase in front of the input.
     var front = Front.none
     /// When the last record was written, if the next one may go on with its sentence.
-    var openSentence: UInt32?
+    var openSentence: UInt32? { didSet { if openSentence == nil { held = [] } } }
+    /// The record of a sentence that has only a number so far, or something like a password. It is written once the
+    /// sentence goes on with words.
+    var held: [UInt8] = []
     /// The flag for the space that was typed since then.
     var space: UInt8 = 0
 

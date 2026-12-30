@@ -188,10 +188,12 @@ extension Session {
         let reading = composition.settledCodes
         let typed = composition.typed
         guard reading.count <= DictionaryFile.maxReading,
-              let found = try? dictionary.predict(
+              var found = try? dictionary.predict(
                   reading, state: composition.state, typed: typed.keys, spans: typed.spans, front: front, past: past,
                   now: now(), limit: 9)
         else { return }
+        // An older history has some that would not be recorded any more.
+        found.removeUsed { Discretion.judge($0) != .plain }
         if reading.contains(where: { $0 < 0x80 }) {
             let input = composition.reading(settings.width)
             var list = Restyle.suggestions(found, for: input, rule: settings.width)

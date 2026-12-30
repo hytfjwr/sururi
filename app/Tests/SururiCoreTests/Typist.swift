@@ -18,8 +18,8 @@ final class Typist {
     let session: Session
     private(set) var reply: Reply
     private(set) var committed = ""
-    /// The same with the spaces that the app writes itself.
-    private(set) var written = ""
+    /// The same key by key, and with the spaces that the app writes itself.
+    private(set) var written: [String] = []
     private(set) var rows: [UInt8] = []
 
     init(_ settings: Settings = Settings()) {
@@ -37,7 +37,7 @@ final class Typist {
     @discardableResult
     func press(_ key: KeyPress) -> Reply {
         let reply = take(session.handle(key))
-        if [.space, .character(0x20)].contains(key.key), !key.control, !reply.handled { written += " " }
+        if [.space, .character(0x20)].contains(key.key), !key.control, !reply.handled { written.append(" ") }
         return reply
     }
 
@@ -45,7 +45,7 @@ final class Typist {
     func take(_ reply: Reply) -> Reply {
         self.reply = reply
         committed += reply.commit
-        written += reply.commit
+        if !reply.commit.isEmpty { written.append(reply.commit) }
         rows += reply.rows
         if !reply.rows.isEmpty {
             #expect(throws: Never.self) { _ = try HistoryRows.count(reply.rows) }

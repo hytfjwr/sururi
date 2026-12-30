@@ -1,5 +1,5 @@
 import Foundation
-import SururiCore
+@testable import SururiCore
 @testable import SururiEngine
 import Testing
 
@@ -60,16 +60,30 @@ func seeds(from first: UInt64, _ usual: UInt64 = 6) -> [UInt64] {
         try expectTheHistoryHasAll(of: t, seed)
     }
 
-    /// Only the number of spaces in a row is not kept, nor are those between two sentences.
+    /// But for what could be a password. The number of spaces in a row is not kept either, nor are those between two
+    /// sentences.
     func expectTheHistoryHasAll(of t: Typist, _ seed: UInt64) throws {
         func words(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-        var rest = words(t.written)[...]
-        for sentence in try t.sentences() {
-            let next = try #require(rest.range(of: words(sentence)), "seed \(seed)")
-            #expect(rest[..<next.lowerBound].allSatisfy { $0.isWhitespace }, "seed \(seed)")
-            rest = rest[next.upperBound...]
+        func isLeftOut(_ text: String) -> Bool { words(text).isEmpty || Discretion.judge(Array(words(text).utf8)) != .plain }
+        var rest = t.written[...]
+        /// How many of the next make this sentence.
+        func count(_ sentence: String) -> Int? {
+            var text = ""
+            for (i, next) in rest.enumerated() where words(text).count <= sentence.count {
+                text += next
+                if words(text) == sentence { return i + 1 }
+            }
+            return nil
         }
-        #expect(rest.allSatisfy { $0.isWhitespace }, "seed \(seed)")
+        for sentence in try t.sentences().map(words) {
+            var found = count(sentence)
+            while found == nil, let next = rest.popFirst() {
+                #expect(isLeftOut(next), "seed \(seed): \(next)")
+                found = count(sentence)
+            }
+            rest.removeFirst(try #require(found, "seed \(seed): \(sentence)"))
+        }
+        for next in rest { #expect(isLeftOut(next), "seed \(seed): \(next)") }
     }
 
     /// Long compositions, where few keys end them.
@@ -86,7 +100,7 @@ func seeds(from first: UInt64, _ usual: UInt64 = 6) -> [UInt64] {
                 t.press(keys.randomElement(using: &random)!)
             }
         }
-        #expect(t.written.count > 200)
+        #expect(t.committed.count > 200)
         try expectTheHistoryHasAll(of: t, seed)
     }
 
