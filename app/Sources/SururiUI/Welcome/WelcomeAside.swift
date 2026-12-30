@@ -11,7 +11,7 @@ final class WelcomeAside: NSView {
     let loom: Loom?
     private let look: WelcomeLook
     private let moves: Bool
-    private(set) var side: Side
+    let side: Side
     private let words: SettingsWords
     /// What the person has added instead of Sururi.
     private var other: String?
@@ -29,7 +29,7 @@ final class WelcomeAside: NSView {
         (self.onBack, self.onOpen, self.onClose) = (onBack, onOpen, onClose)
         loom = side == .adding ? painter.map { Loom($0, look, moves: moves, figure: .under) } : nil
         super.init(frame: NSRect(origin: .zero, size: Self.size(side)))
-        turn(to: side)
+        turn()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -39,12 +39,11 @@ final class WelcomeAside: NSView {
     func tell(of other: String?) {
         guard side == .adding, other != self.other else { return }
         self.other = other
-        turn(to: .adding)
+        turn()
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
-    private func turn(to side: Side) {
-        self.side = side
+    private func turn() {
         sheets.forEach { $0.leave() }
         let sheet = WelcomeSheet(look, moves: moves, size: bounds.size)
         switch side {

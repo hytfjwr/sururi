@@ -27,10 +27,10 @@ enum Shader {
             float2 piece, shift;
             float2 pivot;
             float zoom, settled;
-            float flat, alpha, fan, pulse;
+            float flat, alpha;
             float2 span;
             float2 ragged;
-            float sway, turn;
+            float sway;
         };
 
         struct Spot { float2 at; half left, right, shade, brush, hold, spare; };
@@ -204,7 +204,7 @@ enum Shader {
             float turn = cos(d * 0.0105 - time * 0.42 + s.from * 2.4);
             float sway = noise(float2(d * 0.0052 - time * 0.13, s.from * 0.8 + time * 0.10)) * s.sway;
             float sheet = noise(float2(d * 0.0095 - time * 0.17 + 9.0, own * 0.8 + time * 0.09)) * s.sway * 0.5;
-            float drift = (own * s.fan * mix(1.0, turn, s.turn) + sway + sheet) * begin + own * 5.0;
+            float drift = (own * 24.0 * mix(1.0, turn, 0.72) + sway + sheet) * begin + own * 5.0;
             // On its way through the brush: close together, breathing slowly.
             float brush = float(here.brush);
             float free_ = 1.0 - s.settled;
@@ -280,8 +280,6 @@ enum Shader {
             float light = 0.62 * in.lit + 0.50 * up;
             float v = mix(0.30 + 0.62 * x, 0.18 + 0.72 * light, 0.20 + 0.80 * s.settled) + wander + in.tone * 0.24;
             float3 c = pick(f.silk, 6, v);
-            float run = (in.along - s.pulse) / 80.0;
-            c = mix(c, float3(1.0, 0.95, 0.91), exp(-run * run) * 0.65);
             c *= mix(float3(1.0), float3(0.74, 0.46, 0.50), in.shade * s.settled);
             float a = edge * in.cover * s.alpha;
             float past = max(in.along - s.head, s.tail - in.along);

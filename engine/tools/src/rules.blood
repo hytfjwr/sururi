@@ -2,23 +2,22 @@
 /// input, and where a phrase may break.
 namespace tools.rules
 
-const FLAG_NAMES: [str; 21] = [
-    "Functional", "Number", "KanjiNumber", "FirstName", "LastName", "WeakCompoundNounPrefix",
+const FLAG_NAMES: [str; 18] = [
+    "Functional", "Number", "KanjiNumber", "WeakCompoundNounPrefix",
     "WeakCompoundVerbPrefix", "WeakCompoundFillerPrefix", "WeakCompoundNounSuffix",
     "WeakCompoundVerbSuffix", "AcceptableParticleAtBeginOfSegment", "GeneralSymbol",
     "IsolatedWord", "CounterSuffixWord", "UniqueNoun", "ContentNoun", "TeSuffix", "VerbSuffix",
-    "KagyoTaConnectionVerb", "WagyoRenyoConnectionVerb", "Pronoun",
+    "KagyoTaConnectionVerb", "WagyoRenyoConnectionVerb",
 ]
 
 /// The flag of each name in `FLAG_NAMES`.
-const FLAG_BITS: [u32; 21] = [
-    base.dic.POS_FUNCTIONAL, base.dic.POS_NUMBER, base.dic.POS_KANJI_NUMBER,
-    base.dic.POS_FIRST_NAME, base.dic.POS_LAST_NAME, base.dic.POS_WEAK_NOUN_PREFIX,
+const FLAG_BITS: [u32; 18] = [
+    base.dic.POS_FUNCTIONAL, base.dic.POS_NUMBER, base.dic.POS_KANJI_NUMBER, base.dic.POS_WEAK_NOUN_PREFIX,
     base.dic.POS_WEAK_VERB_PREFIX, base.dic.POS_WEAK_FILLER, base.dic.POS_WEAK_NOUN_SUFFIX,
     base.dic.POS_WEAK_VERB_SUFFIX, base.dic.POS_PARTICLE_HEAD, base.dic.POS_GENERAL_SYMBOL,
     base.dic.POS_ISOLATED, base.dic.POS_COUNTER, base.dic.POS_UNIQUE_NOUN,
     base.dic.POS_CONTENT_NOUN, base.dic.POS_TE_SUFFIX, base.dic.POS_VERB_SUFFIX,
-    base.dic.POS_KA_TA_VERB, base.dic.POS_WA_RENYO_VERB, base.dic.POS_PRONOUN,
+    base.dic.POS_KA_TA_VERB, base.dic.POS_WA_RENYO_VERB,
 ]
 
 /// The features of `base.dic.POS_FOLLOWS` start with one of these.
@@ -162,15 +161,11 @@ pub fn boundary_costs(text: str, features: Vec<str>, specials: u64) -> Boundary 
         }
     }
     let out = Boundary { start: Vec.filled(features.len(), 0), end: Vec.filled(features.len(), 0) }
-    for id in 0..min(specials, features.len()) {
+    for id in 0..std.num.min(specials, features.len()) {
         out.start[id] = first_cost(prefixes, features[id])
         out.end[id] = first_cost(suffixes, features[id])
     }
     out
-}
-
-priv fn min(a: u64, b: u64) -> u64 {
-    if a < b { a } else { b }
 }
 
 /// `segmenter.def`, matched against every id once: a bit per rule for each side of a word pair.

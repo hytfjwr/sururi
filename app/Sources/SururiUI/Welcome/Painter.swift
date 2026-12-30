@@ -75,16 +75,12 @@ struct Strand {
     /// How far the plain stroke has taken their place.
     var flat: Float = 0
     var alpha: Float = 1
-    var fan: Float = 24
-    /// Where a light runs along them.
-    var pulse: Float = -1000
     /// `span.x` is not 0 where the start of the track may drift too.
     var span = Point.zero
     /// How far the ends of the threads are apart, at the head and at the tail, while they drift.
     var ragged = Point(130, 130)
-    /// How far they sway, and how much a sheet of them turns around itself.
+    /// How far they sway.
     var sway: Float = 40
-    var turn: Float = 0.72
 }
 
 /// A key that has been pressed, which moves the lines around it.

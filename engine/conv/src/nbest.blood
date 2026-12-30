@@ -8,7 +8,6 @@
 namespace conv.nbest
 
 const MAX_STEPS: u64 = 500
-const FAR: i32 = 0x3FFFFFFF
 
 /// A flag of a candidate besides those in `base.dic`: the person has used it before.
 pub const USED: u16 = 0x100
@@ -146,7 +145,7 @@ pub fn list(
         // Two runs of Latin letters never join: "eupho" is not "EU" + "pho".
         let latin = !edge && base.kana.is_alpha(key[r.start.to_u64() - 1]) && base.kana.is_alpha(key[r.start.to_u64()])
         let own = if right_edge { r.cost - last.cost } else { r.word }
-        let best = Step { node: conv.lattice.NONE, next: 0, cost: FAR, joints: 0 }
+        let best = Step { node: conv.lattice.NONE, next: 0, cost: conv.lattice.FAR, joints: 0 }
         let j = l.ends[r.start.to_u64()]
         while j != conv.lattice.NONE {
             let v = l.nodes[j.to_u64()]

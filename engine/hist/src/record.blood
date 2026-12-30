@@ -26,7 +26,7 @@ pub const WIDE_SPACE: u8 = 8
 pub const HEADER: u64 = 8
 pub const SEG_BYTES: u64 = 6
 pub const MAX_SEGMENTS: u64 = 64
-pub const MAX_READING: u64 = 255
+const MAX_READING: u64 = 255
 
 /// The lengths of one segment, as stored in a record.
 @derive(Copy)

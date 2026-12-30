@@ -18,9 +18,9 @@
 /// tens of megabytes, and nothing else of that size is needed on the way.
 namespace hist.build
 
-pub const MAX_PHRASE_READING: u64 = 100
-pub const MAX_SURFACE: u64 = 255
-pub const PAIR_WINDOW: u32 = 300
+const MAX_PHRASE_READING: u64 = 100
+const MAX_SURFACE: u64 = 255
+const PAIR_WINDOW: u32 = 300
 
 const NONE: u32 = 0xFFFFFFFF
 

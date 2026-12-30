@@ -24,7 +24,7 @@
 namespace hist.block
 
 pub const HEADER: u64 = 20
-pub const MAX_IMAGE: u64 = 4_194_304
+const MAX_IMAGE: u64 = 4_194_304
 
 /// Where the columns of an image are.
 @derive(Copy)

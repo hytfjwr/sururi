@@ -6,7 +6,7 @@ import SururiStore
 @MainActor
 public final class Preferences {
     /// Called after any change.
-    public var onChange: () -> Void = {}
+    var onChange: () -> Void = {}
 
     private let defaults: UserDefaults
 
@@ -42,46 +42,46 @@ public final class Preferences {
     }
 
     /// Tell English words among the romaji by themselves.
-    public var findsEnglish: Bool {
+    var findsEnglish: Bool {
         get { defaults.bool(forKey: Key.english) }
         set { set(newValue, Key.english) }
     }
 
-    public var fullWidthDigits: Bool {
+    var fullWidthDigits: Bool {
         get { defaults.bool(forKey: Key.digits) }
         set { set(newValue, Key.digits) }
     }
 
-    public var fullWidthSymbols: Bool {
+    var fullWidthSymbols: Bool {
         get { defaults.bool(forKey: Key.symbols) }
         set { set(newValue, Key.symbols) }
     }
 
-    public var fullWidthSpace: Bool {
+    var fullWidthSpace: Bool {
         get { defaults.bool(forKey: Key.space) }
         set { set(newValue, Key.space) }
     }
 
     /// Suggest while typing.
-    public var suggests: Bool {
+    var suggests: Bool {
         get { defaults.bool(forKey: Key.suggests) }
         set { set(newValue, Key.suggests) }
     }
 
     /// Keep what is committed. The person can pause it from the menu.
-    public var recordsHistory: Bool {
+    var recordsHistory: Bool {
         get { defaults.bool(forKey: Key.records) }
         set { set(newValue, Key.records) }
     }
 
     /// The most records to keep, or 0 for all.
-    public var historyCount: Int {
+    var historyCount: Int {
         get { defaults.integer(forKey: Key.count) }
         set { set(newValue, Key.count) }
     }
 
     /// How long to keep records, or 0 for ever.
-    public var historyDays: Int {
+    var historyDays: Int {
         get { defaults.integer(forKey: Key.days) }
         set { set(newValue, Key.days) }
     }
@@ -93,13 +93,13 @@ public final class Preferences {
     }
 
     /// The bundle identifiers of the apps in which nothing is recorded.
-    public var excludedApps: [String] {
+    var excludedApps: [String] {
         get { defaults.stringArray(forKey: Key.excluded) ?? [] }
         set { set(newValue, Key.excluded) }
     }
 
     /// The part that the input core needs.
-    public var session: Settings {
+    var session: Settings {
         var settings = Settings()
         settings.findsEnglish = findsEnglish
         settings.width.digits = fullWidthDigits ? .full : .half

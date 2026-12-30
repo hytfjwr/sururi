@@ -29,7 +29,7 @@ pub const MAGIC: u32 = 0x31584853
 pub const HEADER: u64 = 52
 pub const HALF_LIFE: f64 = 2592000.0
 /// Entries covered by one maximum of the first level of tops, as a power of two.
-pub const TOP_SHIFT: u64 = 5
+const TOP_SHIFT: u64 = 5
 pub const TOP_WIDTH: u64 = 32
 /// Entry numbers stay below this so that a number and a level fit in 32 bits.
 pub const MAX_ENTRIES: u64 = 0x20000000
@@ -44,7 +44,7 @@ pub const CONTENT: u8 = 4
 pub const H_STARTS: u64 = 20
 pub const H_SCORES: u64 = 24
 pub const H_LASTS: u64 = 28
-pub const H_TOPS: u64 = 32
+const H_TOPS: u64 = 32
 pub const H_PAIR_PREV: u64 = 36
 pub const H_PAIR_NEXT: u64 = 40
 pub const H_PAIR_SCORES: u64 = 44

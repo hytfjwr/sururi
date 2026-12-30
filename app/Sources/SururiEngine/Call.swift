@@ -60,8 +60,4 @@ extension Array where Element == UInt8 {
     public mutating func appendU64(_ v: UInt64) {
         for shift in stride(from: UInt64(0), to: 64, by: 8) { append(UInt8(truncatingIfNeeded: v >> shift)) }
     }
-
-    public mutating func putU32(_ at: Int, _ v: UInt32) {
-        for i in 0..<4 { self[at + i] = UInt8(truncatingIfNeeded: v >> UInt32(i * 8)) }
-    }
 }

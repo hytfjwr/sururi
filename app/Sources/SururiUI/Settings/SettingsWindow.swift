@@ -17,15 +17,15 @@ public enum SettingsPart: Sendable { case input, words, history, excluded }
 
 /// The window with the settings. Controls write straight into the preferences.
 @MainActor
-public final class SettingsWindow {
+final class SettingsWindow {
     /// Called after the window has closed.
-    public var onClose: () -> Void = {}
+    var onClose: () -> Void = {}
 
     let window: PreferenceWindow
     let tabs: SettingsTabs
     private var isPlaced = false
 
-    public convenience init(_ method: InputMethod) {
+    convenience init(_ method: InputMethod) {
         self.init(method, environment: SettingsEnvironment())
     }
 
@@ -42,7 +42,7 @@ public final class SettingsWindow {
     }
 
     /// Opens the window or brings it to the front, and activates the app.
-    public func show() {
+    func show() {
         if !isPlaced {
             isPlaced = true
             tabs.fit()
@@ -56,7 +56,7 @@ public final class SettingsWindow {
     func select(_ part: SettingsPart) { tabs.select(part) }
 
     /// Shows the values anew. The app calls it after a store or the preferences have changed.
-    public func refresh() {
+    func refresh() {
         tabs.refresh()
     }
 }
