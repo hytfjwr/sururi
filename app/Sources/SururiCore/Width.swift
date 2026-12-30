@@ -1,3 +1,5 @@
+import SururiEngine
+
 /// Whether the ASCII characters of a reading are written half or full width.
 public struct WidthRule: Equatable, Sendable {
     public enum Width: Equatable, Sendable { case half, full }
@@ -66,23 +68,9 @@ enum Ascii {
     /// The small letter of a capital, and everything else as it is.
     static func lower(_ c: UInt8) -> UInt8 { isUpper(c) ? c | 0x20 : c }
 
-    /// The full-width form of printable ASCII, as a Japanese keyboard writes it.
-    static func fullWidth(_ c: UInt8) -> Unicode.Scalar {
-        switch c {
-        case 0x20: "\u{3000}"
-        case 0x22: "\u{201D}"
-        case 0x27: "\u{2019}"
-        case 0x60: "\u{2018}"
-        case 0x7E: "\u{301C}"
-        case 0x5C: "\u{FFE5}"
-        case 0x21...0x7E: Unicode.Scalar(0xFF01 - 0x21 + UInt32(c)) ?? Unicode.Scalar(c)
-        default: Unicode.Scalar(c)
-        }
-    }
-
     static func fullWidth(_ keys: String) -> String {
         var out = String.UnicodeScalarView()
-        for s in keys.unicodeScalars { out.append(s.isASCII ? fullWidth(UInt8(s.value)) : s) }
+        for s in keys.unicodeScalars { out.append(s.isASCII ? Kana.fullWidth(UInt8(s.value)) : s) }
         return String(out)
     }
 }
