@@ -53,6 +53,23 @@ func wait(until isDone: () -> Bool) async throws {
         #expect(!preferences.recordsHistory)
     }
 
+    /// The process that keeps the defaults can end before it has written them down.
+    @Test func whatHasBeenSetHoldsThoughItIsLost() throws {
+        final class Forgetful: UserDefaults, @unchecked Sendable {
+            override func set(_ value: Any?, forKey key: String) {}
+        }
+        let preferences = Preferences(try #require(Forgetful(suiteName: "sururi-forgetful-\(UUID().uuidString)")))
+        #expect(preferences.recordsHistory)
+        preferences.recordsHistory = false
+        preferences.excludedApps = ["com.example.editor"]
+        preferences.historyDays = 30
+        #expect(!preferences.recordsHistory && preferences.excludedApps == ["com.example.editor"])
+        #expect(preferences.limits.seconds == 30 * 86400)
+        preferences.recordsHistory = true
+        preferences.excludedApps = []
+        #expect(preferences.recordsHistory && preferences.excludedApps.isEmpty)
+    }
+
     @Test func limitsReachTheStore() {
         let desk = Desk()
         _ = desk.method
