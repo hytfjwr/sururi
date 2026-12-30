@@ -100,12 +100,14 @@ final class Desk {
     let words: WordStore
     var isSecure = false
     var front: String? = "com.example.editor"
+    private let keys: KeyWatch
     private(set) lazy var method = InputMethod(
         dictionary, store, words, preferences, choices: choices, isSecure: { [unowned self] in isSecure },
-        front: { [unowned self] in front })
+        front: { [unowned self] in front }, keys: keys)
     private(set) lazy var typing = Typing(method, field)
 
-    init() {
+    init(keys: KeyWatch = .none) {
+        self.keys = keys
         // A path as the name keeps the file in the folder that is removed.
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         preferences = Preferences(UserDefaults(suiteName: folder.appending(path: "defaults").path)!)

@@ -32,6 +32,8 @@ public final class Typing {
     private var place: Place?
     /// Whether the field has the focus.
     private(set) var isActive = false
+    /// Whether the keys come from the person. If not, nothing that was typed elsewhere is shown to the app.
+    private var isTrusted = true
     /// Whether a text is being typed.
     var isTyping: Bool { !marked.isEmpty }
     /// Told of every key of the session, and of what came of it.
@@ -77,7 +79,12 @@ public final class Typing {
     /// Takes a key. False means that the app gets it.
     public func handle(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown else { return false }
+        if use == .app {
+            findApp()
+            isTrusted = method.keys.trusts(event, in: app ?? "")
+        }
         guard let key = KeyPress(event) else {
+            excuse()
             // A shortcut of the app works on finished text, and may change what is around it.
             commit()
             session.breakContext()
@@ -86,10 +93,13 @@ public final class Typing {
         prepare()
         let keys = strayKeys
         let reply = session.handle(key)
+        if !reply.handled { excuse() }
         take(reply, keys)
         onKey?(key.key, reply)
         return reply.handled
     }
+
+    private func excuse() { if use == .app { method.keys.excuse() } }
 
     public func activate() {
         isActive = true
@@ -203,7 +213,7 @@ public final class Typing {
         }
         checkRecording()
         session.isPrivate = method.isSecure()
-        session.past = session.isPrivate ? .none : past
+        session.past = session.isPrivate || !isTrusted ? .none : past
     }
 
     private var past: Past {
@@ -225,13 +235,24 @@ public final class Typing {
         }
     }
 
+    private func record(_ rows: [UInt8]) {
+        if use == .practice {
+            practise(rows)
+        } else if isTrusted {
+            method.record(rows)
+        } else {
+            // What comes next must not go on from what is not there.
+            session.breakContext()
+        }
+    }
+
     /// `keys` go to the field in place of what is committed.
     private func take(_ reply: Reply, _ keys: String? = nil) {
         turns += 1
         let turn = turns
         // The system is told in any case, unless another call has changed the mode again.
         defer { if let mode = reply.mode, mode == session.mode { client.select(mode) } }
-        if !reply.rows.isEmpty { if use == .practice { practise(reply.rows) } else { method.record(reply.rows) } }
+        if !reply.rows.isEmpty { record(reply.rows) }
         if !reply.commit.isEmpty {
             // The key may have begun the next text. What holds for that is how things were when it came.
             let mayRecord = mayRecord
@@ -281,7 +302,7 @@ public final class Typing {
     /// A password that has begun since they were made is no place for what the history suggests, and
     /// what has been deleted must not come back.
     private var choicesAreCurrent: Bool {
-        session.isPrivate || (!method.isSecure() && session.past.removals == method.store.past.removals
+        session.isPrivate || !isTrusted || (!method.isSecure() && session.past.removals == method.store.past.removals
             && session.past.user === method.words.table)
     }
 

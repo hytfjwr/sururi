@@ -47,7 +47,7 @@ func measureApp(_ file: URL, _ folder: URL?) async throws {
     store.start()
     // Another app that takes a password meanwhile would turn off half of what is measured.
     let words = WordStore(file: place.appending(path: "words"), sealer: EnclaveSealer())
-    let method = InputMethod(dictionary, store, words, preferences, isSecure: { false })
+    let method = InputMethod(dictionary, store, words, preferences, isSecure: { false }, keyCount: nil)
     for window in NSApp.windows { window.alphaValue = 0 }
     let field = Field()
     let typing = Typing(method, field)
