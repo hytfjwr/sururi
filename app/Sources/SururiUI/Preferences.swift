@@ -9,6 +9,8 @@ public final class Preferences {
     var onChange: () -> Void = {}
 
     private let defaults: UserDefaults
+    /// What has been set here. Another process keeps the defaults, and if it ends too early they are what they were.
+    private var own: [String: Any] = [:]
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -37,52 +39,56 @@ public final class Preferences {
     }
 
     private func set(_ value: Any, _ key: String) {
+        own[key] = value
         defaults.set(value, forKey: key)
         onChange()
     }
 
+    private func bool(_ key: String) -> Bool { own[key] as? Bool ?? defaults.bool(forKey: key) }
+    private func number(_ key: String) -> Int { own[key] as? Int ?? defaults.integer(forKey: key) }
+
     /// Tell English words among the romaji by themselves.
     var findsEnglish: Bool {
-        get { defaults.bool(forKey: Key.english) }
+        get { bool(Key.english) }
         set { set(newValue, Key.english) }
     }
 
     var fullWidthDigits: Bool {
-        get { defaults.bool(forKey: Key.digits) }
+        get { bool(Key.digits) }
         set { set(newValue, Key.digits) }
     }
 
     var fullWidthSymbols: Bool {
-        get { defaults.bool(forKey: Key.symbols) }
+        get { bool(Key.symbols) }
         set { set(newValue, Key.symbols) }
     }
 
     var fullWidthSpace: Bool {
-        get { defaults.bool(forKey: Key.space) }
+        get { bool(Key.space) }
         set { set(newValue, Key.space) }
     }
 
     /// Suggest while typing.
     var suggests: Bool {
-        get { defaults.bool(forKey: Key.suggests) }
+        get { bool(Key.suggests) }
         set { set(newValue, Key.suggests) }
     }
 
     /// Keep what is committed. The person can pause it from the menu.
     var recordsHistory: Bool {
-        get { defaults.bool(forKey: Key.records) }
+        get { bool(Key.records) }
         set { set(newValue, Key.records) }
     }
 
     /// The most records to keep, or 0 for all.
     var historyCount: Int {
-        get { defaults.integer(forKey: Key.count) }
+        get { number(Key.count) }
         set { set(newValue, Key.count) }
     }
 
     /// How long to keep records, or 0 for ever.
     var historyDays: Int {
-        get { defaults.integer(forKey: Key.days) }
+        get { number(Key.days) }
         set { set(newValue, Key.days) }
     }
 
@@ -94,7 +100,7 @@ public final class Preferences {
 
     /// The bundle identifiers of the apps in which nothing is recorded.
     var excludedApps: [String] {
-        get { defaults.stringArray(forKey: Key.excluded) ?? [] }
+        get { own[Key.excluded] as? [String] ?? defaults.stringArray(forKey: Key.excluded) ?? [] }
         set { set(newValue, Key.excluded) }
     }
 
