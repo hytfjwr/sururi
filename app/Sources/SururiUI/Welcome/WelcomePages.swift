@@ -131,21 +131,45 @@ final class SelectSheet: PageSheet {
     }
 }
 
-/// The practice: a field that writes with the real engine, on the line that the thread draws.
+/// The practice: a field that writes with the real engine, on the line that the thread draws. It leads from one key
+/// to the next, and once all of them have been used, to the next page.
 final class TypeSheet: PageSheet {
     enum Hint: Int, CaseIterable { case space, enter, tab }
-    static let example = "このアプリケーションはRustで書いて"
-    static let keys = "konoapurike-shonhaRustdekaite"
+
+    /// Something to write, and the keys that finish it.
+    struct Lesson {
+        let words: String
+        /// What to type, and how that is said by VoiceOver.
+        let keys, said: String
+        /// What comes of it.
+        let text: String
+        let hints: [Hint]
+    }
+
+    static let example = "このアプリケーションはBloodで書かれています。"
+    static let sentence = Lesson(
+        words: "英字も日本語も、切り替えずに。", keys: "konoapurike-shonhaBlooddekakareteimasu.", said: example, text: example, hints: [.space, .enter])
+    static let again = Lesson(words: "一度書いた文は、途中まで打って tab。", keys: "kono", said: "この", text: example, hints: [.tab, .enter])
+    /// For whoever has written something without space.
+    static let conversion = Lesson(words: "漢字にするときは、space。", keys: "henkan", said: "へんかん", text: "変換", hints: [.space, .enter])
     static let paper = NSRect(x: 48, y: 272, width: 724, height: 42)
 
     let field: OwnField
-    private var hints: [KeyName] = []
-    private var isDone = [false, false, false]
-    private let ghost: NSTextField
+    private(set) var lesson = TypeSheet.sentence
+    /// The keys that have done what they are for.
+    private(set) var used: Set<Hint> = []
+    private var names: [KeyName] = []
+    /// What changes with the lesson: the words, the keys to type, and what is to come of them.
+    private var words, guide, ghost: NSTextField?
+    /// For how long what has been written has been there to look at.
+    private var rest: Double?
+    /// For how long the text of the last lesson has been going.
+    private var fading: Double?
+    private var hasSaidTheEnd = false
+    var speaker = Speaker.voiceOver
 
     init(_ look: WelcomeLook, moves: Bool, _ method: InputMethod, _ wish: @escaping (WelcomeWish) -> Void) {
-        field = OwnField(method, hasLines: false, font: WelcomeType.font(26, 5))
-        ghost = WelcomeType.label(Self.example, 26, 5, look.label.withAlphaComponent(look.isDark ? 0.42 : 0.52))
+        field = OwnField(method, .practice, hasLines: false, font: WelcomeType.font(26, 5))
         super.init(look, moves: moves, wish)
     }
 
@@ -153,7 +177,6 @@ final class TypeSheet: PageSheet {
 
     override func build() {
         add(WelcomeType.label("打ってみる", 44, 7, look.label, kern: -0.5, isHeading: true), PageSheet.left - 4, 78, after: 0.7)
-        add(WelcomeType.label("英字も日本語も、切り替えずに。", 15, 4, look.second), PageSheet.left, 146, after: 1.1)
         // They stand over the text, since the window of choices opens below it.
         var x: CGFloat = 0
         let row = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 28))
@@ -163,18 +186,11 @@ final class TypeSheet: PageSheet {
             label.setFrameOrigin(NSPoint(x: key.frame.maxX + 7, y: ((28 - label.frame.height) / 2).rounded()))
             row.addSubview(key)
             row.addSubview(label)
-            hints.append(key)
+            names.append(key)
             x = label.frame.maxX + 22
         }
         add(row, PageSheet.left, 184, after: 1.4)
-        let guide = NSTextField(labelWithAttributedString: NSAttributedString(string: Self.keys, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: look.second,
-        ]))
-        guide.sizeToFit()
-        guide.setAccessibilityLabel("例：\(Self.example)")
-        add(guide, PageSheet.left - 2, 244, after: 1.6)
-        ghost.setAccessibilityElement(false)
-        add(ghost, PageSheet.left - 2, Self.paper.minY - 1, after: 1.8)
+        show(Self.sentence, after: (1.1, 1.6, 1.8), from: 20, text: 20)
 
         field.frame = NSRect(origin: .zero, size: Self.paper.size)
         field.minSize = Self.paper.size
@@ -186,8 +202,9 @@ final class TypeSheet: PageSheet {
         field.setAccessibilityLabel("打ってみる欄")
         field.onEdit = { [weak self] in
             guard let self else { return }
-            ghost.isHidden = !field.string.isEmpty
+            ghost?.isHidden = !field.string.isEmpty && fading == nil
         }
+        field.onKey = { [weak self] in self?.follow($0, $1) }
         // A long text goes on to the right, and the line under it stays.
         let scroll = NSScrollView(frame: NSRect(origin: .zero, size: Self.paper.size))
         scroll.documentView = field
@@ -201,16 +218,86 @@ final class TypeSheet: PageSheet {
         addButtons("次へ", .goOn, after: 1.9)
     }
 
-    /// A key is on its way into the field. Each hint lights up when it has been followed.
-    func pressed(_ key: KeyPress.Key) {
-        guard field.hasMarkedText() else { return }
-        switch key {
-        case .space: isDone[Hint.space.rawValue] = true
-        case .enter: isDone[Hint.enter.rawValue] = true
-        case .tab: isDone[Hint.tab.rawValue] = true
-        default: break
+    /// Puts a lesson in the place of the one before it, each of its parts a little after the last.
+    private func show(_ lesson: Lesson, after delays: (words: Double, keys: Double, text: Double), from below: CGFloat, text rise: CGFloat) {
+        if words == nil || lesson.keys != self.lesson.keys {
+            [words, guide].forEach { $0.map(take) }
+            let words = WelcomeType.label(lesson.words, 15, 4, look.second)
+            let guide = NSTextField(labelWithAttributedString: NSAttributedString(string: lesson.keys, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: look.second,
+            ]))
+            guide.sizeToFit()
+            guide.setAccessibilityLabel("例：\(lesson.said)")
+            add(words, PageSheet.left, 146, after: delays.words, from: below)
+            add(guide, PageSheet.left - 2, 244, after: delays.keys, from: below)
+            (self.lesson, self.words, self.guide) = (lesson, words, guide)
         }
+        ghost.map(take)
+        let ghost = WelcomeType.label(lesson.text, 26, 5, look.label.withAlphaComponent(look.isDark ? 0.42 : 0.52), kern: nil)
+        ghost.setAccessibilityElement(false)
+        add(ghost, PageSheet.left - 2, Self.paper.minY - 1, after: delays.text, from: rise)
+        self.ghost = ghost
     }
+
+    /// The page has been turned by hand, so it does not turn by itself as well.
+    override func leave() {
+        super.leave()
+        rest = nil
+    }
+
+    // MARK: What the person does
+
+    /// A key is on its way into the field. The text of the last lesson does not wait until it has faded.
+    func makeWay() { if fading != nil { empty() } }
+
+    private func empty() {
+        fading = nil
+        field.clear()
+        field.alphaValue = 1
+    }
+
+    private func follow(_ key: KeyPress.Key, _ reply: Reply) {
+        let isDone = key == .enter && !reply.commit.isEmpty
+        // Space turns to the next choice, too, but then it has converted nothing.
+        var isChoice = false
+        if case .suggestions = reply.panel { isChoice = true }
+        if reply.marked.segments.contains(where: { $0.style == .focused }) {
+            if key == .tab, isChoice { used.insert(.tab) }
+            if key == .space, !isChoice { used.insert(.space) }
+        }
+        if isDone { used.insert(.enter) }
+        // One return too many does not count as going on with the text.
+        let hasWritten = reply.marked.isEmpty && used.contains(.enter) && !field.text.isEmpty
+        rest = hasWritten || hasUsedAll ? 0 : nil
+    }
+
+    private var hasUsedAll: Bool { used.count == Hint.allCases.count }
+
+    /// How long that may be looked at before it goes on. Somebody who commits phrase by phrase is still writing.
+    private var patience: Double {
+        if hasUsedAll { return field.hasMarkedText() ? 2.4 : 1.2 }
+        if field.text == lesson.text { return 0.9 }
+        return lesson.hints == Self.sentence.hints && lesson.text.hasPrefix(field.text) ? 8 : 3
+    }
+
+    private func goOn() {
+        guard hasUsedAll else {
+            let next = used.contains(.space) ? Self.again : Self.conversion
+            // The sentence is to come back as a whole, even if only a piece of it was written, or something else.
+            if next.hints.contains(.tab) { field.remember(Self.sentence.keys, alone: Self.example.hasPrefix(field.text)) }
+            // What has been written turns into what is to be written, so that comes where it stands.
+            show(next, after: (0, 0.15, 0), from: 6, text: 0)
+            fading = 0
+            if speaker.isOn() { speaker.say("\(next.words)例：\(next.said)") }
+            return
+        }
+        // A page that turns by itself would cut off what is being read out.
+        guard speaker.isOn() else { return wish(.goOn) }
+        if !hasSaidTheEnd { speaker.say("ひととおり打てました。「次へ」で進みます。") }
+        hasSaidTheEnd = true
+    }
+
+    // MARK: Time
 
     /// Where the text ends, on the line.
     var cursor: CGFloat {
@@ -221,9 +308,23 @@ final class TypeSheet: PageSheet {
 
     override func advance(by seconds: Double) {
         super.advance(by: seconds)
-        for (key, isDone) in zip(hints, isDone) where isDone && key.lit < 1 { key.lit = min(1, key.lit + seconds / 0.45) }
+        let wanted = lesson.hints.first { !used.contains($0) } ?? Hint.allCases.first { !used.contains($0) }
+        for (hint, name) in zip(Hint.allCases, names) {
+            (name.isWanted, name.isLit) = (hint == wanted, used.contains(hint))
+            name.advance(by: seconds)
+        }
+        if let time = fading {
+            fading = time + seconds
+            field.alphaValue = 1 - Ease.both((time + seconds) / 0.9)
+            if time + seconds >= 0.9 { empty() }
+        }
+        guard let time = rest else { return }
+        rest = time + seconds
+        guard time + seconds >= patience else { return }
+        rest = nil
+        goOn()
     }
-    override var isSettled: Bool { super.isSettled && zip(hints, isDone).allSatisfy { !$1 || $0.lit >= 1 } }
+    override var isSettled: Bool { super.isSettled && rest == nil && fading == nil && names.allSatisfy(\.isSettled) }
 }
 
 final class ShortSheet: PageSheet {

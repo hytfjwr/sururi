@@ -62,9 +62,9 @@ final class WelcomeStage: NSView {
 
     /// A key goes to the text field. It moves the line under the text, and all the others around it.
     func typed(_ event: NSEvent) {
-        guard let sheet = sheet as? TypeSheet, window?.firstResponder === sheet.field, let key = KeyPress(event)?.key else { return }
-        sheet.pressed(key)
-        loom?.pluck(at: Point(Float(sheet.cursor), 314), force: 0.35)
+        guard let sheet = sheet as? TypeSheet, window?.firstResponder === sheet.field else { return }
+        sheet.makeWay()
+        if KeyPress(event) != nil { loom?.pluck(at: Point(Float(sheet.cursor), 314), force: 0.35) }
     }
 
     func skipOpening() { loom?.skipOpening() }

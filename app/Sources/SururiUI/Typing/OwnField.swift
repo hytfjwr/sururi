@@ -64,7 +64,7 @@ final class OwnField: NSTextView {
             return range.location == NSNotFound ? string : (string as NSString).replacingCharacters(in: range, with: "")
         }
         set {
-            typing?.commit()
+            typing?.startOver()
             string = newValue
             setSelectedRange(NSRange(location: (newValue as NSString).length, length: 0))
         }
@@ -72,6 +72,21 @@ final class OwnField: NSTextView {
 
     /// Finishes what is being typed.
     func commit() { typing?.commit() }
+
+    /// Takes all of the text away, as if the person had done it.
+    func clear() {
+        typing?.startOver()
+        insertText("", replacementRange: NSRange(location: 0, length: (string as NSString).length))
+    }
+
+    /// Lets a practice remember what these keys write, and nothing else if it is `alone`.
+    func remember(_ keys: String, alone: Bool) { typing?.remember(keys, alone: alone) }
+
+    /// Told of every key that is not a command of the field, and of what came of it.
+    var onKey: ((KeyPress.Key, Reply) -> Void)? {
+        get { typing?.onKey }
+        set { typing?.onKey = newValue }
+    }
 
     // MARK: Keys
 

@@ -48,6 +48,8 @@ final class WelcomePanel: NSPanel {
         switch event.keyCode {
         case 123: onGoBack()
         case 124: onGoOn()
+        // Without a beep if there is no button for it yet.
+        case 36, 76: _ = performKeyEquivalent(with: event)
         default: super.keyDown(with: event)
         }
     }
