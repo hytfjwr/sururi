@@ -259,7 +259,7 @@ public final class InputMethod {
             active?.commit()
             hasNews = false
             await store.close()
+            await words.close()
         } while hasNews || active?.isTyping == true
-        await words.close()
     }
 }

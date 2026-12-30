@@ -120,7 +120,7 @@ public final class HistoryWindow {
     /// Says what is new: the question or the trouble at the bottom, and the selected sentence.
     private func announce() {
         let footer = view.footer.content
-        let note = footer.note.map { footer == .asking ? $0 + " " + footer.keys : $0 }
+        let note = footer == .asking ? footer.question : footer.note
         let row = model.message.map { [$0.title, $0 == .unreadable ? $0.detail : nil].compactMap { $0 }.joined(separator: "。") }
             ?? model.selected.map {
             Speaker.text(

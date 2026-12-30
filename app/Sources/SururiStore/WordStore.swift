@@ -56,7 +56,7 @@ import SururiEngine
 
     private let file: URL
     private let sealer: any Sealer
-    private let queue = DispatchQueue(label: "sururi.words", qos: .utility)
+    let queue = DispatchQueue(label: "sururi.words", qos: .utility)
     private var isLoading = false
     /// The words that could not be saved. Read and written on `queue` only.
     private nonisolated(unsafe) var unsaved: [UserWord]?

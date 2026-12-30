@@ -208,4 +208,18 @@ func wait(until isDone: () -> Bool) async throws {
         #expect(desk.field.text == "明日会議予定" && desk.field.marked.isEmpty)
         #expect(desk.store.count == 3)
     }
+
+    /// The history is on the disk by then, and only the user dictionary is late.
+    @Test func whatIsTypedWhileTheWordsAreSaved() async throws {
+        let desk = Desk()
+        desk.typing.activate()
+        try await desk.register("するり", "Sururi")
+        desk.words.queue.suspend()
+        let end = Task { await desk.method.finish() }
+        try await Task.sleep(for: .milliseconds(50))
+        try desk.type("kaigi ")
+        desk.words.queue.resume()
+        await end.value
+        #expect(desk.field.text == "会議" && desk.field.marked.isEmpty && desk.store.count == 1)
+    }
 }

@@ -29,10 +29,12 @@ import Testing
         let words = [
             UserWord(reading: "するり", text: "Sururi", kind: .text, time: 5),
             UserWord(reading: "おせわ", text: "一行目\n\t二行目\\n\\", kind: .text, time: 5),
+            // A voice mark on its own joins the letter in front of it.
+            UserWord(reading: "だくてん", text: "か\n\u{3099}\t\u{3099}\\\u{3099}", kind: .text, time: 5),
             UserWord(reading: "addr", text: "住所", kind: .word, time: 5),
         ]
         let lines = WordLines.write(words)
-        #expect(lines.split(separator: "\n").count == 3)
+        #expect(lines.split(separator: "\n").count == 4)
         #expect(WordLines.read(lines, time: 5) == words)
     }
 
