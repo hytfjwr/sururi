@@ -977,7 +977,7 @@ fn Range.has(r: Range, index: [u8], depth: u64) -> bool {
 
 /// How many entries of an index have a reading that starts with an ASCII character. They come first.
 fn ascii_count(index: [u8]) -> u64 {
-    if index.is_empty() { 0 } else { hist.index.lower_code(index, 0, hist.index.count(index), 0, base.kana.KANA_FIRST.to_u64() + 1) }
+    if index.is_empty() { 0 } else { hist.index.first(index, base.kana.KANA_FIRST.to_u64()) }
 }
 
 /// The strongest entry with this reading.
