@@ -87,6 +87,14 @@ fn Sheet.add_user(mut s: Sheet, move v: Line, place: u64) -> bool {
     true
 }
 
+/// Adds the first entries of the user dictionary whose reading has been typed.
+fn Sheet.add_whole(mut s: Sheet, x: base.dic.Dic, user: [u8], mine: Registered) {
+    for i in mine.whole {
+        if s.lines.len() == REGISTERED { break }
+        let _ = s.add(user_line(x, user, i))
+    }
+}
+
 /// Puts the first line that takes the input as it is in front of all corrected ones.
 fn Sheet.as_typed_first(mut s: Sheet) {
     for i in 0..s.lines.len() {
@@ -315,7 +323,7 @@ pub fn run(
     let mine = registered(x, d, user, key, state, kana, typed)
     if key.is_empty() {
         // The keys can still be a reading of the user dictionary, such as ty.
-        for i in mine.whole { let _ = sheet.add(user_line(x, user, i)) }
+        sheet.add_whole(x, user, mine)
         for i in mine.longer { let _ = sheet.add(user_line(x, user, i)) }
         write(sheet, 0, 0, limit, at, mut out)
         return
@@ -328,10 +336,7 @@ pub fn run(
     let _ = plain.write_zeroed_u8(whole.len() * 3, { b => base.kana.put_hiragana(mut b, 0, whole) })
     sheet.seen.push(conv.text.hash(plain))
 
-    for i in mine.whole {
-        if sheet.lines.len() == REGISTERED { break }
-        let _ = sheet.add(user_line(x, user, i))
-    }
+    sheet.add_whole(x, user, mine)
     let w = walk(x, d, main, recent, key, state)
     let olds: Vec<conv.past.Old> = []
     pred.recall.list(x, d, main, recent, p, w, OLDS, mut olds)

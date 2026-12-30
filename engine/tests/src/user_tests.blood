@@ -145,6 +145,16 @@ test "a reading in letters is compared with the keys" {
     assert suggest(d, tests.small.user([("mokb", "もくば")], NOW), [], "mok").contains("+もくば ")
 }
 
+test "no more than five registered words have the same reading, with a kana or without" {
+    let d = tests.small.dic()?
+    for (reading, keys) in [("k", "k"), ("てんき", "tenki")] {
+        let words: Vec<(str, str)> = []
+        for text in ["=一", "=二", "=三", "=四", "=五", "=六", "=七"] { words.push((reading.clone(), text.clone())) }
+        let s = suggest(d, tests.small.user(words, NOW), [], keys)
+        assert s.starts_with("+一 +二 +三 +四 +五 ") && !s.contains("六") && !s.contains("七")
+    }
+}
+
 test "a word that the history suggests too is there once, with its mark" {
     let d = tests.small.dic()?
     let user = tests.small.user([("はしご", "梯子")], NOW)
