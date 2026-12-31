@@ -96,8 +96,7 @@ private func numbered(_ count: Int) -> [Written] {
 /// A store in a directory of its own with a window on it that is never put on the screen.
 @MainActor
 private final class Search {
-    let directory = FileManager.default.temporaryDirectory.appending(
-        path: "sururi-ui-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let directory = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     let keys = HistoryKeys()
     private let pasteboardName = NSPasteboard.Name("sururi-test-\(UUID().uuidString)")
     var pasteboard: NSPasteboard { NSPasteboard(name: pasteboardName) }
