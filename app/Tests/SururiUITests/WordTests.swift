@@ -277,6 +277,24 @@ import Testing
         #expect(!desk.choices.isOpen || !desk.choices.texts.contains("hanako@example.com"))
     }
 
+    /// Right after an update the old process may still have its windows open.
+    @Test func whatAnotherProcessRegistersIsThereWithTheNextFocus() async throws {
+        let desk = Desk()
+        try await desk.register("きさらぎ", "如月")
+        await desk.words.close()
+        let other = WordStore(file: desk.folder.appending(path: "words"), sealer: OpenSealer())
+        other.start()
+        try await wait { other.isLoaded }
+        other.put(UserWord(reading: "めあど", text: "hanako@example.com", kind: .text, time: 1_800_000_000))
+        await other.close()
+
+        desk.typing.activate()
+        try await wait { desk.words.words.count == 2 }
+        try desk.type("meado")
+        await desk.settle()
+        #expect(desk.choices.texts.first == "hanako@example.com")
+    }
+
     @Test func theEndWaitsForTheFile() async throws {
         let desk = Desk()
         try await desk.register("きさらぎ", "如月")

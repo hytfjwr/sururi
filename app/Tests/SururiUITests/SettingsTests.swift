@@ -655,6 +655,23 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(words.state == .ready && pane.rows.count == registered.count && pane.startAnew.isHidden && !pane.add.isHidden)
     }
 
+    @Test func theDictionaryShowsWhatAnotherProcessHasRegistered() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let pane = try await openWords(fixture)
+        await fixture.words.close()
+        let other = WordStore(file: fixture.file, sealer: OpenSealer())
+        other.start()
+        try await wait { other.isLoaded }
+        #expect(other.add([UserWord(reading: "みなづき", text: "水無月", kind: .word, time: now)]) == 1)
+        await other.close()
+        let count = pane.rows.count
+        pane.viewWillAppear()
+        try await wait { fixture.words.words.count == count + 1 }
+        pane.refresh()
+        #expect(pane.rows.count == count + 1 && pane.rows.contains { $0.text == "水無月" })
+    }
+
     @Test func namesOfAppsThatAreNotInstalled() {
         let apps = AppList(running: { [] }, installed: { _ in nil })
         let names = [

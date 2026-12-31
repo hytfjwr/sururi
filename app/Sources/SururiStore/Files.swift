@@ -12,7 +12,7 @@ public enum StoreError: Error, Equatable {
     case taken
 }
 
-/// Keeps other processes away from the history for as long as it exists.
+/// Keeps other processes away from the files of a directory for as long as it exists.
 final class Lock {
     private let descriptor: Int32
 
@@ -67,6 +67,14 @@ final class File {
     func truncate(to length: Int) throws {
         guard ftruncate(descriptor, off_t(length)) == 0 else { throw StoreError.failed }
     }
+
+    var mark: Files.Mark {
+        get throws {
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { throw StoreError.failed }
+            return Files.Mark(info)
+        }
+    }
 }
 
 enum Files {
@@ -114,13 +122,29 @@ enum Files {
         syncDirectory(url.deletingLastPathComponent())
     }
 
+    /// Tells a file from the one that `replace` puts in its place.
+    struct Mark: Equatable {
+        private let inode: UInt64
+        private let seconds: Int
+        private let nanoseconds: Int
+
+        init(_ info: stat) {
+            inode = info.st_ino
+            seconds = info.st_mtimespec.tv_sec
+            nanoseconds = info.st_mtimespec.tv_nsec
+        }
+    }
+
+    /// Nil if there is no file.
+    static func mark(_ url: URL) throws -> Mark? {
+        var info = stat()
+        guard stat(url.path, &info) != 0 else { return Mark(info) }
+        guard errno == ENOENT else { throw StoreError.failed }
+        return nil
+    }
+
     /// The bytes of a file, mapped into memory. Nil if there is no file.
     static func map(_ url: URL) throws -> Data? {
-        var info = stat()
-        if stat(url.path, &info) != 0 {
-            if errno == ENOENT { return nil }
-            throw StoreError.failed
-        }
-        return try Data(contentsOf: url, options: .alwaysMapped)
+        try mark(url) == nil ? nil : Data(contentsOf: url, options: .alwaysMapped)
     }
 }
