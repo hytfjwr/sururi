@@ -42,7 +42,7 @@ func wait(until isDone: () -> Bool) async throws {
 
     /// Whoever starts the process can give it arguments, and those come before what has been set.
     @Test func settingsDoNotComeFromTheCommandLine() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "sururi-ui-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let folder = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path))

@@ -26,8 +26,7 @@ private final class Keys: KeyKeeper {
 private final class Fixture {
     let suite: String
     let preferences: Preferences
-    let directory = FileManager.default.temporaryDirectory.appending(
-        path: "sururi-settings-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let directory = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     var history: URL { directory.appending(path: "history") }
     let keys = Keys()
     var store: HistoryStore

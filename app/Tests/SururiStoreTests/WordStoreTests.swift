@@ -31,8 +31,7 @@ private final class MemorySealer: Sealer {
 
 /// A directory that is not there yet, with the file in it.
 private struct Folder {
-    let directory = FileManager.default.temporaryDirectory.appending(
-        path: "sururi-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let directory = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     var file: URL { directory.appending(path: "words") }
 
     func write(_ data: Data) throws {

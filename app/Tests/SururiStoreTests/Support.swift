@@ -99,6 +99,13 @@ func rows(_ entries: [Entry]) -> [UInt8] { entries.flatMap(\.row) }
 
 let seed = Array("かいぎしりょうてんきさんぽりょうり会議資料天気散歩料理番".utf8)
 
+/// Everything that the tests write is in here. It goes when the last of them has ended: what a
+/// store has been asked for may be written only after the end of its test.
+let temporary: URL = {
+    atexit { try? FileManager.default.removeItem(at: temporary) }
+    return FileManager.default.temporaryDirectory.appending(path: "sururi-test-\(getpid())", directoryHint: .isDirectory)
+}()
+
 /// The stores of a place that have not ended.
 final class Running: Sendable {
     private let stores = Mutex<[HistoryStore]>([])
@@ -125,8 +132,7 @@ final class Running: Sendable {
 
 /// A directory and keys, and stores on them, one after the other.
 struct Place: Sendable {
-    let directory = FileManager.default.temporaryDirectory.appending(
-        path: "sururi-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let directory = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     let keys = MemoryKeyKeeper()
     let clock = Clock()
     let running = Running()

@@ -89,10 +89,17 @@ struct OpenSealer: Sealer {
     func open(_ sealed: Data) -> Data { sealed }
 }
 
+/// Everything that the tests write is in here. It goes when the last of them has ended: what a
+/// store has been asked for may be written only after the end of its test.
+let temporary: URL = {
+    atexit { try? FileManager.default.removeItem(at: temporary) }
+    return FileManager.default.temporaryDirectory.appending(path: "sururi-ui-test-\(getpid())", directoryHint: .isDirectory)
+}()
+
 /// An input method without windows, on a history and defaults of its own.
 @MainActor
 final class Desk {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "sururi-ui-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let folder = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     let choices = FakeChoices()
     let field = FakeField()
     let preferences: Preferences
