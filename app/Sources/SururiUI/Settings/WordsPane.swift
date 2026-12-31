@@ -144,10 +144,10 @@ final class WordsPane: SettingsPane, NSTableViewDataSource, NSTableViewDelegate 
         return [stage, scroll, line, bar]
     }
 
-    /// What kept the file from being read may have passed.
+    /// What kept the file from being read may have passed, and another process may have changed it.
     override func viewWillAppear() {
         super.viewWillAppear()
-        if words.state == .unreadable { words.start() }
+        if words.state == .unreadable { words.start() } else { words.refresh() }
     }
 
     override func refresh() {
@@ -247,7 +247,7 @@ final class WordsPane: SettingsPane, NSTableViewDataSource, NSTableViewDelegate 
         let new = WordLines.read(text, time: InputMethod.now)
         let count = words.add(new)
         // The rest of a long list may have been left out, or be there already.
-        let limit = words.words.count == WordStore.maxCount && count < new.count ? "\(WordStore.maxCount) 件が上限です。" : ""
+        let limit = words.words.count >= WordStore.maxCount && count < new.count ? "\(WordStore.maxCount) 件が上限です。" : ""
         guard count == 0 else { return done(new, "\(count) 件を登録しました。" + limit) }
         say(new.isEmpty ? "よみとことばをタブで区切った一覧を、コピーしてください。" : limit.isEmpty ? "どれも登録してあります。" : limit)
     }

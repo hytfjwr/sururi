@@ -239,6 +239,7 @@ public final class InputMethod {
 
     func activated(_ typing: Typing) {
         active = typing
+        words.refresh()
         guard !pasting.isEmpty else { return }
         DispatchQueue.main.async { [weak self] in self?.finishPaste() }
     }

@@ -10,6 +10,7 @@ private final class MemorySealer: Sealer {
     struct State {
         var failsSeal = false
         var failsOpen = false
+        var opened = 0
     }
     struct Failure: Error {}
 
@@ -22,6 +23,7 @@ private final class MemorySealer: Sealer {
     }
 
     func open(_ sealed: Data) throws -> Data {
+        state.withLock { $0.opened += 1 }
         if state.withLock({ $0.failsOpen }) { throw Failure() }
         return try AES.GCM.open(AES.GCM.SealedBox(combined: sealed), using: key)
     }
@@ -60,8 +62,8 @@ private func found(_ table: UserTable, _ reading: String) -> [String] {
 }
 
 /// Like `wait(until:)`, for what only the main actor may read.
-@MainActor private func waitUntilReady(_ store: WordStore) async throws {
-    for _ in 0..<3000 where store.state != .ready { try await Task.sleep(for: .milliseconds(10)) }
+@MainActor private func wait(for store: WordStore, to become: WordStore.State) async throws {
+    for _ in 0..<3000 where store.state != become { try await Task.sleep(for: .milliseconds(10)) }
 }
 
 /// A property list as a later or another version could have written it.
@@ -347,7 +349,7 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
         sealer.state.withLock { $0.failsSeal = false }
         #expect(store.put(word("かわ", "川")))
         // Without `close`, which would try again by itself.
-        try await waitUntilReady(store)
+        try await wait(for: store, to: .ready)
         #expect(store.state == .ready)
         #expect(await open(folder.file, sealer).words == [word("はし", "橋"), word("かわ", "川")])
     }
@@ -409,6 +411,25 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
         #expect(changes == 4)
     }
 
+    @Test func aFileThatStaysIsWrittenOver() async throws {
+        let folder = Folder()
+        defer { folder.remove() }
+        let sealer = MemorySealer()
+        try folder.write(Data("はし".utf8))
+        let store = await open(folder.file, sealer)
+        #expect(store.state == .unreadable)
+        // Nothing can be taken out of the directory, nor put into it.
+        #expect(chmod(folder.directory.path, 0o500) == 0)
+        store.startAnew()
+        try await wait(for: store, to: .failed)
+        #expect(store.state == .failed && store.words.isEmpty)
+        await store.close()
+        // It has made the directory its own again.
+        #expect(store.state == .ready)
+        let again = await open(folder.file, sealer)
+        #expect(again.state == .ready && again.words.isEmpty)
+    }
+
     /// Only the temporary directory is written to, and the keychain not at all.
     @Test(.enabled(if: SecureEnclave.isAvailable))
     func theEnclaveSealsForThisMac() throws {
@@ -436,6 +457,249 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
             changed[name] = bytes
             let data = try PropertyListSerialization.data(fromPropertyList: changed, format: .binary, options: 0)
             #expect(throws: (any Error).self) { try EnclaveSealer().open(data) }
+        }
+    }
+}
+
+/// After an update the old process and the new one run at the same time for a moment.
+@Suite @MainActor struct TwoWordStoresTests {
+    private let folder = Folder()
+    private let sealer = MemorySealer()
+    private let bridge = word("はし", "橋"), river = word("かわ", "川"), sea = word("うみ", "海")
+
+    /// Two that have read the same file.
+    private func openTwo(_ words: [UserWord]) async -> (WordStore, WordStore) {
+        let first = await open(folder.file, sealer)
+        first.add(words)
+        await first.close()
+        return (first, await open(folder.file, sealer))
+    }
+
+    private func inFile() async -> [UserWord] { await open(folder.file, sealer).words }
+
+    @Test func eachKeepsTheWordsOfTheOther() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge])
+        first.put(river)
+        await first.close()
+        second.put(sea)
+        #expect(second.words == [bridge, sea])
+        await second.close()
+        #expect(second.words == [bridge, river, sea] && found(second.table, "かわ") == ["川"])
+        #expect(await inFile() == second.words)
+
+        first.put(word("やま", "山"))
+        await first.close()
+        #expect(first.words == [bridge, river, sea, word("やま", "山")])
+        #expect(await inFile() == first.words)
+    }
+
+    @Test func whatOneHasRemovedDoesNotComeBack() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge, river])
+        first.remove([bridge])
+        await first.close()
+        second.put(sea)
+        await second.close()
+        #expect(second.words == [river, sea] && found(second.table, "はし").isEmpty)
+        #expect(await inFile() == [river, sea])
+
+        // The other has not heard of the last one yet, and takes out another. It does not matter that
+        // this one has been registered again.
+        second.put(word("かわ", "川", time: baseTime + 5))
+        await second.close()
+        first.remove([river])
+        await first.close()
+        #expect(first.words == [sea])
+        #expect(await inFile() == [sea])
+    }
+
+    @Test func theSameWordStaysThereOnce() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge])
+        first.put(river)
+        await first.close()
+        let later = word("かわ", "川", time: baseTime + 5)
+        second.put(later)
+        second.add([sea, bridge])
+        await second.close()
+        #expect(second.words == [bridge, later, sea])
+        #expect(await inFile() == second.words)
+    }
+
+    /// Both have changed the same word into something else. Neither may be lost.
+    @Test func whatBothHaveChangedIsThereTwice() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge, river])
+        let (edge, chopsticks) = (word("はし", "端"), word("はし", "箸"))
+        first.put(edge, replacing: bridge)
+        await first.close()
+        second.put(chopsticks, replacing: bridge)
+        await second.close()
+        #expect(second.words == [edge, river, chopsticks])
+        #expect(await inFile() == second.words)
+    }
+
+    @Test func aRefreshTakesInWhatIsNew() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge])
+        var changes = 0
+        second.onChange = { changes += 1 }
+        let table = second.table
+        second.refresh()
+        await second.close()
+        #expect(changes == 0 && second.table === table)
+
+        first.put(river)
+        first.remove([bridge])
+        await first.close()
+        #expect(second.words == [bridge])
+        second.refresh()
+        second.refresh()
+        await second.close()
+        #expect(changes == 1 && second.words == [river] && second.state == .ready)
+        #expect(found(second.table, "はし").isEmpty && found(second.table, "かわ") == ["川"])
+    }
+
+    @Test func whatItHasWrittenItselfIsNotReadAgain() async {
+        defer { folder.remove() }
+        let (first, _) = await openTwo([bridge])
+        let count = sealer.state.withLock { $0.opened }
+        first.put(river)
+        first.put(sea)
+        first.refresh()
+        await first.close()
+        #expect(sealer.state.withLock { $0.opened } == count)
+    }
+
+    @Test func aRefreshBeforeAnythingHasBeenReadDoesNothing() async {
+        defer { folder.remove() }
+        _ = await openTwo([bridge])
+        let store = WordStore(file: folder.file, sealer: sealer)
+        store.refresh()
+        await store.close()
+        #expect(store.state == .loading && store.words.isEmpty)
+    }
+
+    /// The first save brings what the other has done while more changes are already on their way.
+    @Test func changesOnTheirWayMeetThoseOfTheOther() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge])
+        first.put(river)
+        await first.close()
+        let mountain = word("やま", "山")
+        var lists: [[UserWord]] = []
+        second.onChange = { [unowned second] in lists.append(second.words) }
+        second.put(sea)
+        second.put(mountain)
+        second.refresh()
+        second.remove([sea])
+        await second.close()
+        // Nothing goes away for a moment, or comes back.
+        #expect(lists == [[bridge, sea], [bridge, sea, mountain], [bridge, mountain], [bridge, river, mountain]])
+        #expect(await inFile() == second.words)
+    }
+
+    @Test func whatCouldNotBeSavedMeetsWhatTheOtherHasSaved() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge])
+        sealer.state.withLock { $0.failsSeal = true }
+        second.put(sea)
+        second.remove([bridge])
+        await second.close()
+        #expect(second.state == .failed)
+        sealer.state.withLock { $0.failsSeal = false }
+        first.put(river)
+        await first.close()
+        #expect(first.words == [bridge, river])
+
+        // It has something to save, so it leaves the file to the next save.
+        second.refresh()
+        await withCheckedContinuation { done in
+            second.queue.async { DispatchQueue.main.async { done.resume() } }
+        }
+        #expect(second.state == .failed && second.words == [sea])
+        await second.close()
+        #expect(second.state == .ready && second.words == [river, sea])
+        #expect(await inFile() == second.words)
+    }
+
+    /// A later version may write what this one cannot read.
+    @Test func whatCannotBeReadIsNotWrittenOver() async throws {
+        defer { folder.remove() }
+        let (first, second) = await openTwo([bridge])
+        let old = try Data(contentsOf: folder.file)
+        let new = try sealer.seal(contents(version: 2, []))
+        try folder.write(new)
+        second.refresh()
+        await second.close()
+        #expect(second.state == .ready && second.words == [bridge])
+        second.put(sea)
+        await second.close()
+        #expect(second.state == .failed && second.words == [bridge, sea])
+        #expect(try Data(contentsOf: folder.file) == new)
+
+        try folder.write(old)
+        first.put(river)
+        await first.close()
+        await second.close()
+        #expect(second.state == .ready && second.words == [bridge, river, sea])
+        #expect(await inFile() == second.words)
+    }
+
+    @Test func aFileThatIsGoneIsWrittenAnew() async throws {
+        defer { folder.remove() }
+        let (_, second) = await openTwo([bridge, river])
+        folder.remove()
+        second.refresh()
+        await second.close()
+        #expect(second.words == [bridge, river] && !FileManager.default.fileExists(atPath: folder.file.path))
+        second.put(sea)
+        await second.close()
+        #expect(await inFile() == [bridge, river, sea])
+    }
+
+    @Test func theLimitTakesNothingAway() async {
+        defer { folder.remove() }
+        let (first, second) = await openTwo((0..<WordStore.maxCount - 1).map { word("はし", "語\($0)") })
+        first.put(river)
+        await first.close()
+        #expect(second.put(sea))
+        await second.close()
+        #expect(second.words.count == WordStore.maxCount + 1 && second.words.suffix(2) == [river, sea])
+        #expect(found(second.table, "かわ") == ["川"] && found(second.table, "うみ") == ["海"])
+        #expect(!second.put(word("やま", "山")) && second.add([word("やま", "山")]) == 0)
+        #expect(second.put(word("うみ", "海", time: baseTime + 1)))
+        await second.close()
+        #expect(await inFile().count == WordStore.maxCount + 1)
+    }
+
+    /// Each has a thread of its own for the file, so they do get in the way of each other.
+    @Test func manyAtOnceLoseNothing() async {
+        defer { folder.remove() }
+        var stores: [WordStore] = []
+        for _ in 0..<4 { stores.append(await open(folder.file, sealer)) }
+        var expected = Set<UserWord>()
+        for i in 0..<5 {
+            for (n, store) in stores.enumerated() {
+                let new = word("はし", "語\(n)-\(i)")
+                #expect(store.put(new))
+                expected.insert(new)
+                if i % 2 == 1 {
+                    let old = word("はし", "語\(n)-\(i - 1)")
+                    store.remove([old])
+                    expected.remove(old)
+                }
+            }
+            // None has to wait for the lock longer than the others need once.
+            for store in stores { await store.close() }
+        }
+        let words = await inFile()
+        #expect(words.count == expected.count && Set(words) == expected)
+        for store in stores {
+            store.refresh()
+            await store.close()
+            #expect(store.words == words && store.state == .ready)
         }
     }
 }

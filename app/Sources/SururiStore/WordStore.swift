@@ -4,7 +4,8 @@ import SururiEngine
 /// The user dictionary: sealed in a file, in memory for the sessions, changed from the settings.
 ///
 /// A change is in memory at once. All file work happens on one serial queue, in the order it was
-/// asked for, and each save writes the whole list.
+/// asked for, and each save writes the whole list. For a moment after an update two processes have
+/// the file, so a save makes the change to the list that is there by then.
 @MainActor public final class WordStore {
     public enum State: Sendable, Equatable {
         case loading, ready
@@ -44,6 +45,37 @@ import SururiEngine
         }
     }
 
+    /// What the person has asked for.
+    private enum Change: Sendable {
+        case put(UserWord, replacing: UserWord?)
+        case add([UserWord])
+        case remove(Set<Identity>)
+
+        func made(to words: [UserWord]) -> [UserWord] {
+            var changed = words
+            switch self {
+            case .put(let word, let old):
+                let identity = Identity(word)
+                if let place = old.flatMap({ old in changed.firstIndex { Identity($0) == Identity(old) } }) {
+                    changed[place] = word
+                    // What it has become may be there a second time.
+                    let others = changed.enumerated().filter { $0.offset == place || Identity($0.element) != identity }
+                    changed = others.map(\.element)
+                } else if let place = changed.firstIndex(where: { Identity($0) == identity }) {
+                    changed[place] = word
+                } else {
+                    changed.append(word)
+                }
+            case .add(let new):
+                var known = Set(words.map(Identity.init))
+                changed += new.filter { known.insert(Identity($0)).inserted }
+            case .remove(let gone):
+                changed.removeAll { gone.contains(Identity($0)) }
+            }
+            return changed
+        }
+    }
+
     private nonisolated static let version = 1
 
     public private(set) var state = State.loading
@@ -58,8 +90,15 @@ import SururiEngine
     private let sealer: any Sealer
     let queue = DispatchQueue(label: "sururi.words", qos: .utility)
     private var isLoading = false
-    /// The words that could not be saved. Read and written on `queue` only.
-    private nonisolated(unsafe) var unsaved: [UserWord]?
+    /// How many changes have been made here.
+    private var made = 0
+    /// What the file holds as far as it is known here, and which file that is. Read and written on
+    /// `queue` only, like the two below.
+    private nonisolated(unsafe) var known: (words: [UserWord], mark: Files.Mark?) = ([], nil)
+    /// How many of the changes that have been made here are in it.
+    private nonisolated(unsafe) var saved = 0
+    /// Those that are not. Nil if there is nothing to save.
+    private nonisolated(unsafe) var unsaved: [Change]?
 
     public init(file: URL, sealer: any Sealer) {
         self.file = file
@@ -71,7 +110,7 @@ import SururiEngine
         guard !isLoading, state == .loading || state == .unreadable else { return }
         isLoading = true
         queue.async(qos: .userInitiated, flags: .enforceQoS) {
-            let words = self.read()
+            let words = try? self.read()
             let table = Self.table(words ?? [])
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.loaded(words, table) }
@@ -91,20 +130,10 @@ import SururiEngine
     /// never there twice. False if it was refused.
     @discardableResult public func put(_ word: UserWord, replacing old: UserWord? = nil) -> Bool {
         guard isLoaded, word.isValid else { return false }
-        let identity = Identity(word)
-        var changed = words
-        if let place = old.flatMap({ old in changed.firstIndex { Identity($0) == Identity(old) } }) {
-            changed[place] = word
-            // What it has become may be there a second time.
-            let others = changed.enumerated().filter { $0.offset == place || Identity($0.element) != identity }
-            changed = others.map(\.element)
-        } else if let place = changed.firstIndex(where: { Identity($0) == identity }) {
-            changed[place] = word
-        } else {
-            guard changed.count < Self.maxCount else { return false }
-            changed.append(word)
-        }
-        if changed != words { change(to: changed) }
+        let change = Change.put(word, replacing: old)
+        let changed = change.made(to: words)
+        guard changed.count <= max(Self.maxCount, words.count) else { return false }
+        if changed != words { make(change, changed) }
         return true
     }
 
@@ -112,20 +141,27 @@ import SururiEngine
     /// were new.
     @discardableResult public func add(_ new: [UserWord]) -> Int {
         guard isLoaded else { return 0 }
-        var changed = words
-        var known = Set(words.map(Identity.init))
-        for word in new where changed.count < Self.maxCount && word.isValid && known.insert(Identity(word)).inserted {
-            changed.append(word)
-        }
-        let added = changed.count - words.count
-        if added > 0 { change(to: changed) }
-        return added
+        let room = max(0, Self.maxCount - words.count)
+        let added = Array(Change.add(new.filter(\.isValid)).made(to: words).dropFirst(words.count).prefix(room))
+        if !added.isEmpty { make(.add(added), words + added) }
+        return added.count
     }
 
     public func remove(_ gone: Set<UserWord>) {
         guard isLoaded else { return }
-        let changed = words.filter { !gone.contains($0) }
-        if changed.count != words.count { change(to: changed) }
+        let change = Change.remove(Set(gone.map(Identity.init)))
+        let changed = change.made(to: words)
+        if changed.count != words.count { make(change, changed) }
+    }
+
+    /// Takes in what another process has changed.
+    public func refresh() {
+        guard isLoaded else { return }
+        queue.async {
+            // The next save looks for itself.
+            guard self.unsaved == nil, (try? self.readAgain()) == true else { return }
+            self.tell(isSaved: true)
+        }
     }
 
     /// Gives up a file that cannot be opened: takes it away and begins with nothing.
@@ -133,14 +169,14 @@ import SururiEngine
         guard state == .unreadable else { return }
         state = .ready
         queue.async {
+            // Should it stay, the next save may write over it.
+            self.known.mark = try? Files.mark(self.file)
             do {
                 try Files.remove(self.file)
             } catch {
                 // An empty list takes its place with the next try.
                 self.unsaved = []
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self.saved(false) }
-                }
+                self.tell(isSaved: false)
             }
         }
         onChange()
@@ -151,13 +187,8 @@ import SururiEngine
     public func close() async {
         await withCheckedContinuation { continuation in
             queue.async(qos: .userInitiated, flags: .enforceQoS) {
-                let isSaved = self.unsaved.map { self.write($0) }
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        if let isSaved { self.saved(isSaved) }
-                    }
-                    continuation.resume()
-                }
+                if self.unsaved != nil { self.save() }
+                DispatchQueue.main.async { continuation.resume() }
             }
         }
     }
@@ -174,56 +205,84 @@ import SururiEngine
         onChange()
     }
 
-    private func change(to changed: [UserWord]) {
+    private func make(_ change: Change, _ changed: [UserWord]) {
         words = changed
         table = Self.table(changed)
+        made += 1
         queue.async {
-            let isSaved = self.write(changed)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.saved(isSaved) }
-            }
+            self.unsaved = (self.unsaved ?? []) + [change]
+            self.save()
         }
         onChange()
     }
 
-    private func saved(_ isSaved: Bool) {
+    /// `words` are what the file holds now, with the first `count` changes that have been made here.
+    private func hear(_ isSaved: Bool, _ words: [UserWord], _ count: Int) {
         let next: State = isSaved ? .ready : .failed
-        guard state != next else { return }
+        var isNew = state != next
         state = next
-        onChange()
+        // While others are on their way, the last of them will tell.
+        if isSaved && count == made && words != self.words {
+            self.words = words
+            table = Self.table(words)
+            isNew = true
+        }
+        if isNew { onChange() }
     }
 
-    /// The words of the file, none if there is no file, or nil if it cannot be opened.
-    private nonisolated func read() -> [UserWord]? {
-        do {
-            guard let sealed = try Files.map(file) else { return [] }
-            let contents = try PropertyListDecoder().decode(Contents.self, from: sealer.open(sealed))
-            guard contents.version == Self.version else { return nil }
-            // Those that are not valid here are kept: a later version may have other limits.
-            return contents.words.map {
-                UserWord(reading: $0.reading, text: $0.text, kind: $0.kind == .text ? .text : .word, time: $0.time)
-            }
-        } catch {
-            return nil
+    // MARK: On `queue`
+
+    private nonisolated func tell(isSaved: Bool) {
+        let (words, count) = (known.words, saved)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.hear(isSaved, words, count) }
         }
     }
 
-    /// Runs on `queue`.
-    private nonisolated func write(_ words: [UserWord]) -> Bool {
+    /// The words of the file, or those that are known if there is none. Throws if it cannot be opened.
+    @discardableResult private nonisolated func read() throws -> [UserWord] {
+        // If another takes its place meanwhile, it is read again before the next save.
+        let mark = try Files.mark(file)
+        guard let sealed = try Files.map(file) else { return known.words }
+        let contents = try PropertyListDecoder().decode(Contents.self, from: sealer.open(sealed))
+        guard contents.version == Self.version else { throw StoreError.unreadable }
+        // Those that are not valid here are kept: a later version may have other limits.
+        let words = contents.words.map {
+            UserWord(reading: $0.reading, text: $0.text, kind: $0.kind == .text ? .text : .word, time: $0.time)
+        }
+        known = (words, mark)
+        return words
+    }
+
+    /// Whether there was another file than the known one. If there is none, what is known stays.
+    private nonisolated func readAgain() throws -> Bool {
+        guard let mark = try Files.mark(file), mark != known.mark else { return false }
+        try read()
+        return true
+    }
+
+    private nonisolated func save() {
         do {
+            let folder = file.deletingLastPathComponent()
+            try Files.makeDirectory(folder)
+            // Between reading and writing no other process may write. Not every file system can do it.
+            let lock = try? Lock(folder, patience: 2)
+            defer { withExtendedLifetime(lock) {} }
+            _ = try readAgain()
+            let changes = unsaved ?? []
+            let words = changes.reduce(known.words) { $1.made(to: $0) }
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
             let stored = words.map {
                 Stored(reading: $0.reading, text: $0.text, kind: $0.kind == .text ? .text : .word, time: $0.time)
             }
             let sealed = try sealer.seal(encoder.encode(Contents(version: Self.version, words: stored)))
-            try Files.makeDirectory(file.deletingLastPathComponent())
-            try Files.replace(file, with: [UInt8](sealed))
+            known = (words, try Files.replace(file, with: [UInt8](sealed)).mark)
+            saved += changes.count
             unsaved = nil
-            return true
+            tell(isSaved: true)
         } catch {
-            unsaved = words
-            return false
+            tell(isSaved: false)
         }
     }
 
