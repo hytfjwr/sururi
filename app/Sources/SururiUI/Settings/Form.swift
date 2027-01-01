@@ -88,6 +88,12 @@ final class Tiles: NSStackView {
     private(set) var tiles: [Tile] = []
 
     var selected: Int { tiles.firstIndex { $0.isOn } ?? 0 }
+    var isEnabled = true {
+        didSet {
+            for tile in tiles { tile.isEnabled = isEnabled }
+            alphaValue = isEnabled ? 1 : 0.4
+        }
+    }
 
     convenience init(_ first: (Sample, String), _ second: (Sample, String)) {
         self.init(frame: .zero)

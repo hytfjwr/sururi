@@ -9,6 +9,8 @@ public final class Session {
         /// A suggestion is selected.
         case choosing(Int)
         case converting(Conversion)
+        /// Other ways to say it are wanted or on show.
+        indirect case ways(Asked)
     }
 
     let dictionary: DictionaryFile
@@ -88,18 +90,25 @@ public final class Session {
                 reply.handled = false
                 return shown(reply)
             }
-            switch stage {
-            case .empty: break
-            case .composing: composing(key, &reply)
-            case .choosing(let selected): choosing(selected, key, &reply)
-            case .converting(let conversion): converting(conversion, key, &reply)
-            }
+            press(key, &reply)
         }
         return shown(reply)
     }
 
-    /// The person clicked on a choice of the panel. A suggestion is committed, and a candidate is
-    /// picked for its phrase.
+    /// A key while something is being typed.
+    func press(_ key: KeyPress, _ reply: inout Reply) {
+        if key.key == .enter, key.shift, settings.offersWays, !isPrivate, !isAsking { return ask(&reply) }
+        switch stage {
+        case .empty: break
+        case .composing: composing(key, &reply)
+        case .choosing(let selected): choosing(selected, key, &reply)
+        case .converting(let conversion): converting(conversion, key, &reply)
+        case .ways(let asked): choosingWay(asked, key, &reply)
+        }
+    }
+
+    /// The person clicked on a choice of the panel. A candidate is picked for its phrase, and anything else is
+    /// committed.
     public func pick(_ index: Int) -> Reply {
         var reply = Reply()
         switch stage {
@@ -109,6 +118,10 @@ public final class Session {
         case .converting(var conversion):
             conversion.pick(index)
             stage = .converting(conversion)
+        case .ways(var asked) where asked.ways.all.indices.contains(index):
+            asked.choose(index)
+            stage = .ways(asked)
+            commitAll(&reply)
         default:
             break
         }
@@ -126,6 +139,8 @@ public final class Session {
     /// Focus is lost: commits what is shown.
     public func commit() -> Reply {
         var reply = Reply()
+        // The field shows the text itself, whatever has been chosen.
+        if case .ways(let asked) = stage { stage = asked.source }
         commitAll(&reply)
         return shown(reply)
     }
@@ -158,7 +173,7 @@ public final class Session {
     }
 
     /// Adds what is on the screen now.
-    private func shown(_ reply: Reply) -> Reply {
+    func shown(_ reply: Reply) -> Reply {
         var reply = reply
         switch stage {
         case .empty:
@@ -175,6 +190,10 @@ public final class Session {
         case .converting(let conversion):
             reply.marked = conversion.marked(lead: composition.lead(conversion.clauses[0].candidate.text))
             reply.panel = conversion.panel
+        case .ways(let asked):
+            let text = composition.lead(asked.ways.text.utf8) + asked.ways.text
+            reply.marked = Marked(segments: [.init(text: text, style: .focused)], cursor: text.utf16.count)
+            reply.panel = .ways(asked.ways)
         }
         return reply
     }

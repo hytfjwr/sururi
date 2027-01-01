@@ -125,6 +125,9 @@ extension Session {
             stage = .choosing(0)
         case .converting(let conversion):
             stage = .converting(renewed(conversion))
+        case .ways(let asked):
+            stage = asked.source
+            renewChoices()
         case .empty:
             break
         }

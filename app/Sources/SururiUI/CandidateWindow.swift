@@ -6,7 +6,7 @@ extension StringProtocol {
     var inOneLine: String { map { $0.isNewline ? " ⏎ " : String($0) }.joined() }
 }
 
-/// The window beside the text with suggestions or candidates. It never takes the focus.
+/// The window beside the text with suggestions, candidates or other ways to say it. It never takes the focus.
 @MainActor
 public final class CandidateWindow {
     /// While nothing is selected, only the first suggestions are shown.
@@ -19,6 +19,13 @@ public final class CandidateWindow {
 
     private let panel: NSPanel
     let view = CandidateView()
+    private(set) lazy var ways: WaysView = {
+        let ways = WaysView()
+        ways.onPick = { [weak self] in self?.onPick($0) }
+        return ways
+    }()
+    /// The one of them that is in the window.
+    private var shown: RowsView
     private let ground: WindowGround
     private let speaker: Speaker
     /// What VoiceOver was told last.
@@ -43,6 +50,7 @@ public final class CandidateWindow {
 
     init(speaker: Speaker) {
         self.speaker = speaker
+        shown = view
         ground = WindowGround(view, radius: CandidateView.Metrics.glassRadius)
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 150, height: 100), styleMask: [.borderless, .nonactivatingPanel],
@@ -80,20 +88,24 @@ public final class CandidateWindow {
     /// Shows the choices next to `anchor`, the place of the text on the screen, or closes the window
     /// if there are none. `level` is the level of the window with the text.
     public func show(_ choices: Panel, at place: TextPlace, level: Int) {
-        guard let (content, first) = Self.content(choices) else { return hide() }
+        guard let (view, plain) = draw(choices) else { return hide() }
         let anchor = place.rect
-        self.first = first
+        if view !== shown {
+            // It is as good as another window.
+            shown = view
+            side = nil
+            ground.show(view)
+        }
         if side == nil {
             scale = askScale()
             ground.follow()
         }
-        let plain = view.show(content)
         let size = NSSize(width: (plain.width * scale).rounded(.up), height: (plain.height * scale).rounded(.up))
         let screen = Self.index(of: anchor, among: NSScreen.screens.map(\.frame)).map { NSScreen.screens[$0] }
         let visible = (screen ?? .main)?.visibleFrame ?? anchor
         // An app that says only later where its text is may say then that it is vertical.
         let kept = side.flatMap { $0.isVertical == place.isVertical ? $0 : nil }
-        let side = kept ?? Self.side(place, visible, scale: scale)
+        let side = kept ?? Self.side(place, visible, height: view.tallest, scale: scale)
         self.side = side
         let frame = Self.frame(size, text: view.textStart * scale, anchor, visible, side)
         if panel.frame != frame {
@@ -106,11 +118,21 @@ public final class CandidateWindow {
         if speaker.isOn() { announce(choices) }
     }
 
+    /// Gives the choices to the view that draws them, which says what size it needs.
+    private func draw(_ choices: Panel) -> (RowsView, NSSize)? {
+        if case .ways(let all) = choices { return (ways, ways.show(all)) }
+        guard let (content, first) = Self.content(choices) else { return nil }
+        self.first = first
+        return (view, view.show(content))
+    }
+
     /// Says which choice is selected, if it is another one or stands elsewhere now.
     private func announce(_ choices: Panel) {
         let text = Self.spoken(choices)
-        if let text, text != said { speaker.say(text) }
-        said = text
+        // While one of the ways is being heard, more of them come.
+        let what = if case .ways(let ways) = choices, text != nil, !ways.isInVain { "\(ways.selected) \(ways.all[ways.selected].text)" } else { text }
+        if let text, what != said { speaker.say(text) }
+        said = what
     }
 
     /// The selected choice with its mark and its place among all, or nil if none is selected.
@@ -121,6 +143,11 @@ public final class CandidateWindow {
         case .suggestions(let all, let at?, _), .candidates(let all, let at):
             list = all
             selected = at
+        case .ways(let ways):
+            if ways.all.isEmpty { return ways.isInVain ? WaysView.inVain : nil }
+            let way = ways.all[ways.selected]
+            return Speaker.text(
+                way.text, WaysView.title(way.kind), way.meaning, row: ways.selected, of: ways.all.count, isAll: ways.isComplete)
         case .suggestions(_, nil, _), .hidden:
             return nil
         }
@@ -147,7 +174,7 @@ public final class CandidateWindow {
         let selected: Int?
         var content = CandidateView.Content()
         switch choices {
-        case .hidden:
+        case .hidden, .ways:
             return nil
         case .suggestions(let all, let at, let next):
             list = all
@@ -179,14 +206,16 @@ public final class CandidateWindow {
 
     /// Where the next lines come, below or on the left, and on the other side only if the largest window
     /// does not fit there, so that it does not jump when it grows.
-    static func side(_ place: TextPlace, _ visible: NSRect, scale: CGFloat = 1) -> Side {
+    static func side(
+        _ place: TextPlace, _ visible: NSRect, height: CGFloat = CandidateView.Metrics.page, scale: CGFloat = 1
+    ) -> Side {
         let anchor = place.rect
         if place.isVertical {
             let left = anchor.minX - gap - visible.minX
             return left < CandidateView.Metrics.maxWidth * scale && visible.maxX - anchor.maxX > left ? .right : .left
         }
         let below = anchor.minY - gap - visible.minY
-        return below < CandidateView.Metrics.page * scale && visible.maxY - anchor.maxY > below ? .above : .below
+        return below < height * scale && visible.maxY - anchor.maxY > below ? .above : .below
     }
 
     /// The screen that the text is on. A place at the edge of one touches the next one too.

@@ -37,7 +37,7 @@ enum Glass {
 
 /// The content of a window: a view that fills it, on glass or not.
 final class WindowGround: NSView {
-    private let view: NSView
+    private var view: NSView
     private let radius: CGFloat
     private var glass: NSView?
     private(set) var material = Material.paper
@@ -52,6 +52,13 @@ final class WindowGround: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Has another view in the place of the one that is in the window.
+    func show(_ other: NSView) {
+        if other === view { return }
+        view.superview?.replaceSubview(view, with: other)
+        view = other
+    }
 
     /// Changes to what the person wants now. For a window that is about to open.
     func follow() {

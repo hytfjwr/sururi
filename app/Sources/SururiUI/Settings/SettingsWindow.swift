@@ -10,6 +10,7 @@ struct SettingsEnvironment {
     var now: () -> Date = { Date() }
     var calendar = Calendar.current
     var pasteboard = NSPasteboard.general
+    var supply: () async -> WaySupply = WaySupply.ask
 }
 
 /// The tabs of the settings, in their order.
@@ -39,6 +40,7 @@ final class SettingsWindow {
         window.isReleasedWhenClosed = false
         tabs.fit()
         window.onClose = { [weak self] in self?.onClose() }
+        window.onKey = { [tabs] in tabs.input.look() }
     }
 
     /// Opens the window or brings it to the front, and activates the app.
@@ -64,6 +66,13 @@ final class SettingsWindow {
 /// A window that closes with Esc and Cmd-W, which there is no menu to do.
 final class PreferenceWindow: NSWindow {
     var onClose: () -> Void = {}
+    /// Called when it opens, and when the person comes back to it.
+    var onKey: () -> Void = {}
+
+    override func becomeKey() {
+        super.becomeKey()
+        onKey()
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,

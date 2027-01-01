@@ -21,6 +21,12 @@ extension Session {
             let candidates = conversion.clauses.map(\.candidate)
             let isKept = !candidates.contains(where: \.standsAlone)
             write(candidates.flatMap(Segment.of), rightID: candidates.last?.rightID ?? 0, isKept: isKept, &reply)
+        case .ways(let asked):
+            guard asked.isChosen else {
+                stage = asked.source
+                return commitAll(&reply, goesOn: goesOn)
+            }
+            write(asked.ways.all[asked.ways.selected], &reply)
         }
         discard()
     }
@@ -95,5 +101,21 @@ extension Session {
         let ended = reply.commit.unicodeScalars.last.map(Self.sentenceEnds.contains) ?? false
         openSentence = rows.isEmpty || ended ? nil : time
         front = isPrivate ? .none : Front(reading: last.reading, text: last.text, rightID: rightID)
+    }
+
+    /// Nobody has typed this, so there is no reading for the history to keep it under.
+    private func write(_ way: Way, _ reply: inout Reply) {
+        var text = Array(way.text.utf8)
+        var lead = composition.lead(text)
+        if way.kind == .english {
+            // A sentence stands apart from the English in front of it, and a space that is typed behind it is one of English.
+            if lead.isEmpty, space == 0, let last = front.text.last, (0x21...0x7E).contains(last) { lead = " " }
+            text.removeLast(text.reversed().prefix { Ascii.isMark($0) }.count)
+        }
+        reply.commit = lead + way.text
+        _ = Discretion.judge(way.text.utf8, behind: &digits)
+        space = 0
+        openSentence = nil
+        front = Front(reading: [], text: text, rightID: 0)
     }
 }

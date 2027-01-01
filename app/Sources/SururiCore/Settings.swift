@@ -12,6 +12,8 @@ public struct Settings: Equatable, Sendable {
     public var suggests = true
     /// A space outside of a composition is full width; shift gives the other one.
     public var fullWidthSpace = true
+    /// Shift and Enter offer other ways to say what has been typed. Otherwise they are Enter.
+    public var offersWays = false
 
     public init() {}
 }
