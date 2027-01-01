@@ -28,16 +28,18 @@ final class FakeWelcomeHost: WelcomeHost {
     func openSettings(_ part: WelcomeSettingsPart) { calls.append("\(part)") }
 }
 
-/// A Mac on which nothing is ever shown. The time is told by the test.
+/// A Mac on which nothing is ever shown. The time is told by the test, and so is what other windows do: those of other
+/// tests are open at the same time.
 @MainActor
 private func surroundings(
     isDark: Bool = false, moves: Bool = true, draws: Bool = false, isSeen: Bool? = nil, apps: NotificationCenter = NotificationCenter(),
+    windows: NotificationCenter = NotificationCenter(),
     screen: @escaping () -> WelcomeSurroundings.Screen = { .usual }, present: @escaping (NSWindow) -> Void = { _ in }
 ) -> WelcomeSurroundings {
     WelcomeSurroundings(
         screen: { _ in screen() },
         makePainter: { draws ? Painter() : nil }, isDark: { isDark }, moves: { moves }, isSpoken: { false }, present: present, isSeen: { _ in isSeen ?? draws },
-        front: { 1 }, apps: apps, makeClock: { _, _, _ in nil })
+        front: { 1 }, apps: apps, windows: windows, makeClock: { _, _, _ in nil })
 }
 
 extension WelcomeSurroundings.Screen {
@@ -54,7 +56,7 @@ extension WelcomeSurroundings.Screen {
 private final class Showing {
     let desk = Desk()
     let host: FakeWelcomeHost
-    let apps = NotificationCenter()
+    let apps = NotificationCenter(), windows = NotificationCenter()
     let window: WelcomeWindow
     var ends = 0
     var presented = 0
@@ -77,7 +79,7 @@ private final class Showing {
         host = FakeWelcomeHost(source)
         self.screen = screen
         var count: () -> Void = {}, ask = { screen }
-        let surroundings = surroundings(moves: moves, draws: draws, isSeen: isSeen, apps: apps, screen: { ask() }) { _ in count() }
+        let surroundings = surroundings(moves: moves, draws: draws, isSeen: isSeen, apps: apps, windows: windows, screen: { ask() }) { _ in count() }
         window = WelcomeWindow(host: host, method: desk.method, version: "1.2.3", surroundings)
         count = { [weak self] in self?.presented += 1 }
         ask = { [weak self] in self?.screen ?? screen }
@@ -301,7 +303,7 @@ private final class Showing {
         it.course?.flow.add()
         it.pass()
         it.screen = .usual
-        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        it.windows.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
         it.pass()
         #expect(it.showing?.small?.frame.origin == NSPoint(x: 1680 - WelcomeAside.size(.adding).width - 20, y: 20))
         #expect(it.course?.glow.frames(with: nil).map(\.place.w) == [0])
@@ -404,10 +406,10 @@ private final class Showing {
         let it = try await Showing()
         let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: .titled, backing: .buffered, defer: true)
         other.isReleasedWhenClosed = false
-        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
+        it.windows.post(name: NSWindow.didBecomeKeyNotification, object: other)
         #expect(it.course?.isPaused == true)
         it.pass()
-        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: other)
+        it.windows.post(name: NSWindow.willCloseNotification, object: other)
         // The app from before comes to the front then.
         it.showing?.appCame(2)
         #expect(it.course?.spot == .page)

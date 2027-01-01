@@ -85,6 +85,8 @@ struct WelcomeSurroundings {
     /// The app in front, and where it is told that another one is.
     var front: () -> pid_t?
     var apps: NotificationCenter
+    /// Where it is told what happens to the windows of Sururi and to the screens.
+    var windows: NotificationCenter
     /// The clock of the screen, or nil if the time is told by somebody else.
     var makeClock: (Screen, Any, Selector) -> CADisplayLink?
 
@@ -102,6 +104,7 @@ struct WelcomeSurroundings {
         isSeen: { $0.occlusionState.contains(.visible) },
         front: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
         apps: NSWorkspace.shared.notificationCenter,
+        windows: .default,
         makeClock: { find($0.id)?.displayLink(target: $1, selector: $2) })
 
     /// The app in front may have asked for the menu bar to be hidden. If this is wrong, a strip under the bar is

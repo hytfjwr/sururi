@@ -191,7 +191,8 @@ private func selecting(_ index: Int, _ ways: Ways) -> Ways {
     }
 
     @Test func itStandsWhereTheTextStarts() throws {
-        let place = try middle()
+        // So far to the left that there is room for all of it, also on a small screen.
+        let place = TextPlace(NSRect(x: try screen().minX + 80, y: try screen().midY, width: 1, height: 20))
         window.askScale = { 1 }
         let plain = try show(.ways(all), place).frame
         #expect(plain.minX == (place.rect.minX - 36).rounded())
