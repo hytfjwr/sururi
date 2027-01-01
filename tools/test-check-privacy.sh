@@ -103,6 +103,9 @@ stopped "a name looked up" "$network"
 program 'extern int OBJC_CLASS_NSURLSession __asm("_OBJC_CLASS_$_NSURLSession");
 int main(void) { return OBJC_CLASS_NSURLSession; }' "-framework Foundation"
 stopped "NSURLSession" "$network"
+program 'extern int model __asm("_$s16FoundationModels32PrivateCloudComputeLanguageModelVMa");
+int main(void) { return model; }' "-undefined dynamic_lookup"
+stopped "the language model on a server" "$network"
 program '#include <syslog.h>
 int main(void) { syslog(LOG_ERR, "x"); return 0; }'
 stopped "syslog in the program" "the app has nothing that writes to a log"
@@ -128,6 +131,8 @@ add $swift '    NSWorkspace.shared.open(URL(string: "https://example.com/?q=\(te
 stopped "an address opened in the browser" "$ways"
 add $swift '    let connect = dlsym(handle, "connect")'
 stopped "a function looked up by its name" "$ways"
+add $swift 'import Translation'
+stopped "the translation of macOS in another place" "$ways"
 
 key="no key goes to the iCloud keychain"
 keeper=app/Sources/SururiStore/EnclaveKeyKeeper.swift
