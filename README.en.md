@@ -74,6 +74,12 @@ Register a name or a term as a word (単語), and it is used inside sentences to
 A snippet (定型文), such as an address, comes up as soon as you type its short reading.
 Add them under 辞書 in the settings, or with 単語を登録… in the input menu.
 
+## Say it another way
+
+Press Shift + Enter while typing, and Sururi lists the same thing in polite Japanese, in English, and as names for use in a program.
+The translation of macOS and Apple Intelligence make them on your Mac, so the text does not leave it.
+This needs macOS 26 or later, and is off until you switch it on in the settings under 入力 (input), at ほかの言い方 (other ways to say it).
+
 ## Measurements
 
 <!-- numbers -->
@@ -140,6 +146,7 @@ To delete the history as well, do that first: in the settings under 履歴 (hist
 | --- | --- |
 | Space | Convert; during a conversion, go to the next choice |
 | Enter | Commit |
+| Shift + Enter | Offer other ways to say it, if that is switched on |
 | Tab, ↓ | Pick from the suggestions that appear while typing |
 | 1–9 | While picking, take the choice with that number |
 | ←, → | Move the cursor while typing, or go from phrase to phrase in a conversion |
