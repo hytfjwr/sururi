@@ -17,6 +17,8 @@ public final class InputMethod {
     let front: () -> String?
     /// Tells whether an app hands on what the person types.
     let keys: KeyWatch
+    /// Says a text in other ways. Nil where macOS has nothing for it.
+    var maker = WaySupply.maker
 
     private var history: HistoryWindow?
     private var settings: SettingsWindow?

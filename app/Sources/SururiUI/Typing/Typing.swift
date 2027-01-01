@@ -43,6 +43,8 @@ public final class Typing {
     /// Counts what has been handed to the field. An app may move the focus while it takes something,
     /// and then the next call comes before the one before it is over.
     private var turns = 0
+    /// Finds other ways to say what has been typed, for as long as they are wanted.
+    private(set) var asking: Task<Void, Never>?
 
     /// What a field is for.
     enum Use {
@@ -210,6 +212,7 @@ public final class Typing {
         if marked.isEmpty {
             session.settings = use == .practice ? Settings() : method.preferences.session
             if use == .reading { session.settings.suggests = false }
+            if use == .reading || method.maker == nil { session.settings.offersWays = false }
             session.records = true
         }
         checkRecording()
@@ -271,6 +274,31 @@ public final class Typing {
         // There is one of this for every field, and an index that has been replaced is to go.
         if marked.isEmpty { session.past = .none }
         show(reply.panel)
+        if let question = reply.question {
+            ask(question)
+        } else if !session.isAsking {
+            asking?.cancel()
+            asking = nil
+        }
+    }
+
+    /// Has other ways to say a text made, and shows them as they come.
+    private func ask(_ text: String) {
+        asking?.cancel()
+        asking = Task { [weak self, maker = method.maker] in
+            var all: [Way] = []
+            await maker?.find(text) {
+                all = $0
+                self?.take(all, for: text, isAll: false)
+            }
+            self?.take(all, for: text, isAll: true)
+        }
+    }
+
+    private func take(_ ways: [Way], for text: String, isAll: Bool) {
+        // Nobody waits for them any more.
+        if Task.isCancelled { return }
+        take(session.take(ways, for: text, isAll: isAll))
     }
 
     /// Shows the choices once the app has its answer, and only the last ones if keys come fast. The
@@ -328,7 +356,11 @@ public final class Typing {
             place.text = text
             isNew = true
         }
-        if case .suggestions = panel, !(isNew && index == end), let last = client.place(at: end) {
+        let isForAll = switch panel {
+        case .suggestions, .ways: true
+        case .candidates, .hidden: false
+        }
+        if isForAll, !(isNew && index == end), let last = client.place(at: end) {
             // The text may go on in another line. The window must not cover it.
             place.text.stretch(to: last)
         }

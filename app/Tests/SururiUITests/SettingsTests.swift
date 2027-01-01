@@ -37,6 +37,7 @@ private final class Fixture {
     var running: [ListedApp] = []
     var installed: [ListedApp] = []
     var yes = true
+    var supply = WaySupply.all
     private(set) var asked: [Question] = []
     private(set) var failures = 0
 
@@ -64,7 +65,7 @@ private final class Fixture {
                 },
                 deletionFailed: { [unowned self] _ in failures += 1 }),
             now: { Date(timeIntervalSince1970: Double(now)) },
-            calendar: tokyo, pasteboard: pasteboard)
+            calendar: tokyo, pasteboard: pasteboard, supply: { [unowned self] in supply })
     }
 
     func makeWindow() -> SettingsWindow {
@@ -303,6 +304,9 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(!fixture.preferences.findsEnglish && input.english.tiles.map(\.isOn) == [false, true])
         for row in [input.digits, input.symbols, input.space, input.suggests] { row.tiles[1].performClick(nil) }
         let preferences = fixture.preferences
+        #expect(input.ways.selected == 1 && !preferences.offersWays && !preferences.session.offersWays)
+        input.ways.tiles[0].performClick(nil)
+        #expect(preferences.offersWays && preferences.session.offersWays)
         #expect(preferences.fullWidthDigits && !preferences.fullWidthSymbols && !preferences.fullWidthSpace)
         #expect(!preferences.suggests)
         // Nothing but a refresh, which the app does after every change, brings the sentence up to date.
@@ -323,6 +327,32 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
         #expect(history.count.titleOfSelectedItem == "12,345 件" && history.days.titleOfSelectedItem == "45 日")
         try choose(history.count, "無制限")
         #expect(preferences.historyCount == 0 && history.count.indexOfItem(withTitle: "12,345 件") == -1)
+    }
+
+    /// It is asked each time that the window opens, because the person may have been in the System Settings.
+    @Test func whatIsSaidAboutTheOtherWays() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let window = fixture.makeWindow()
+        let input = open(\.input, of: window)
+        let first = input.waysNote.stringValue
+        #expect(first.hasPrefix("打っている途中に") && input.ways.tiles.allSatisfy { $0.isEnabled })
+        var notes: Set<String> = [first]
+        for (supply, words) in [(WaySupply.off, "いまは使えません"), (.english, "英語だけ"), (.absent, "macOS 26 以降")] {
+            fixture.supply = supply
+            window.window.becomeKey()
+            try await wait { input.waysNote.stringValue.contains(words) }
+            #expect(input.ways.tiles.allSatisfy { $0.isEnabled == (supply != .absent) } && notes.insert(input.waysNote.stringValue).inserted)
+            // There is room for all of it.
+            let content = try #require(window.window.contentView)
+            #expect(content.frame.height == input.height && input.waysNote.frame.height >= input.waysNote.intrinsicContentSize.height)
+        }
+        input.ways.tiles[0].performClick(nil)
+        #expect(!fixture.preferences.offersWays)
+        fixture.supply = .all
+        window.window.becomeKey()
+        try await wait { input.waysNote.stringValue == first }
+        #expect(input.ways.tiles.allSatisfy { $0.isEnabled })
     }
 
     @Test func aLimitThatDeletesIsAskedFirst() async throws {
@@ -760,8 +790,14 @@ private func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap
                     ground: .windowBackgroundColor)
             }
 
-            _ = open(\.input, of: settings)
-            try draw(settings.window, "settings-input-\(name)")
+            let input = open(\.input, of: settings)
+            for (supply, state) in [(WaySupply.off, "-off"), (.english, "-english"), (.absent, "-absent"), (.all, "")] {
+                let before = input.waysNote.stringValue
+                fixture.supply = supply
+                input.look()
+                try await wait { input.waysNote.stringValue != before }
+                try draw(settings.window, "settings-input\(state)-\(name)")
+            }
             let history = open(\.history, of: settings)
             history.stage.content = .amount(number: "12,480", rest: "件、0.3 MB", remark: nil)
             try draw(settings.window, "settings-history-\(name)")

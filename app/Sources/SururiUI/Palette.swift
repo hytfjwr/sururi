@@ -163,11 +163,12 @@ struct Palette {
 
     /// The band behind a selected row: it comes out of its head at the left edge and ends round.
     func drawBand(_ row: NSRect) {
-        let radius = row.height / 2
+        // A row of several lines has corners there, so that it does not get too narrow for what is at its end.
+        let radius = min(row.height / 2, 18)
         let band = NSBezierPath()
         band.move(to: NSPoint(x: row.minX, y: row.minY))
-        band.line(to: NSPoint(x: row.maxX - radius, y: row.minY))
-        band.appendArc(withCenter: NSPoint(x: row.maxX - radius, y: row.midY), radius: radius, startAngle: -90, endAngle: 90)
+        band.appendArc(withCenter: NSPoint(x: row.maxX - radius, y: row.minY + radius), radius: radius, startAngle: -90, endAngle: 0)
+        band.appendArc(withCenter: NSPoint(x: row.maxX - radius, y: row.maxY - radius), radius: radius, startAngle: 0, endAngle: 90)
         band.line(to: NSPoint(x: row.minX, y: row.maxY))
         band.close()
         tint.setFill()

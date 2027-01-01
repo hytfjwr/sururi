@@ -76,7 +76,7 @@ final class Typist {
     /// The choices of the panel, and which is selected.
     var choices: [Choice] {
         switch reply.panel {
-        case .hidden: []
+        case .hidden, .ways: []
         case .suggestions(let list, _, _), .candidates(let list, _): Array(list)
         }
     }
@@ -86,8 +86,12 @@ final class Typist {
         case .hidden: nil
         case .suggestions(_, let selected, _): selected
         case .candidates(_, let selected): selected
+        case .ways(let ways): ways.all.isEmpty ? nil : ways.selected
         }
     }
+
+    /// The other ways to say it, if they are wanted or on show.
+    var ways: Ways? { if case .ways(let ways) = reply.panel { ways } else { nil } }
 
     /// The one that the panel says Tab will select.
     var next: Int? { if case .suggestions(_, _, let next) = reply.panel { next } else { nil } }

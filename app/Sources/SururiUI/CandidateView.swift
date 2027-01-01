@@ -3,7 +3,7 @@ import SururiCore
 
 /// The rows of the candidate window, drawn by hand: it changes with every key and must not cost
 /// anything.
-final class CandidateView: NSView {
+final class CandidateView: RowsView {
     struct Row: Equatable {
         /// The key that picks it, if one does.
         var number: Int?
@@ -101,18 +101,18 @@ final class CandidateView: NSView {
     private static let kanjiDrop: CGFloat = 0.38
     private static let digitDrop: CGFloat = 0.352
 
-    /// Called with the row that was clicked.
-    var onPick: (Int) -> Void = { _ in }
     private(set) var content = Content()
     private var texts: [Line] = []
     private var footer: Line?
-    private var pressed: Int?
 
-    override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var rowCount: Int { content.rows.count }
+    override var selectedRow: Int? { content.selected }
+    override var textStart: CGFloat { content.selected == nil ? Metrics.text : Metrics.numberedText }
+    override var tallest: CGFloat { Metrics.page }
 
-    /// Where the texts start now.
-    var textStart: CGFloat { content.selected == nil ? Metrics.text : Metrics.numberedText }
+    override func name(ofRow i: Int) -> String {
+        [content.rows[i].text, content.rows[i].tag?.title].compactMap { $0 }.joined(separator: "、")
+    }
 
     /// Takes new content and returns the size that it needs.
     func show(_ content: Content) -> NSSize {
@@ -154,7 +154,7 @@ final class CandidateView: NSView {
         return Metrics.tag + word.width + Metrics.tagGap
     }
 
-    private func frame(ofRow i: Int) -> NSRect {
+    override func frame(ofRow i: Int) -> NSRect {
         NSRect(x: 0, y: Metrics.margin + Metrics.row * CGFloat(i), width: bounds.width, height: Metrics.row)
     }
 
@@ -229,61 +229,5 @@ final class CandidateView: NSView {
         CTLineDraw(line.line, context)
     }
 
-    // MARK: Accessibility
-
-    override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .list }
     override func accessibilityLabel() -> String? { "候補" }
-
-    /// Made only when something asks for them.
-    override func accessibilityChildren() -> [Any]? {
-        content.rows.indices.map { i in
-            let row = content.rows[i]
-            let element = RowElement()
-            element.setAccessibilityRole(.staticText)
-            element.setAccessibilityParent(self)
-            element.setAccessibilityLabel([row.text, row.tag?.title].compactMap { $0 }.joined(separator: "、"))
-            element.setAccessibilitySelected(i == content.selected)
-            element.setAccessibilityFrame(NSAccessibility.screenRect(fromView: self, rect: frame(ofRow: i)))
-            element.onPress = { [weak self] in
-                // The rows may have changed since.
-                if let self, content.rows.indices.contains(i), content.rows[i] == row { onPick(i) }
-            }
-            return element
-        }
-    }
-
-    override func accessibilitySelectedChildren() -> [Any]? {
-        accessibilityChildren()?.filter { ($0 as? RowElement)?.isAccessibilitySelected() == true }
-    }
-
-    private final class RowElement: NSAccessibilityElement {
-        var onPress: @MainActor @Sendable () -> Void = {}
-        override func accessibilityPerformPress() -> Bool {
-            let press = onPress
-            MainActor.assumeIsolated { press() }
-            return true
-        }
-    }
-
-    // MARK: Mouse
-
-    private func row(at event: NSEvent) -> Int? {
-        let point = convert(event.locationInWindow, from: nil)
-        return content.rows.indices.first { frame(ofRow: $0).contains(point) }
-    }
-
-    override func mouseDown(with event: NSEvent) { press(row(at: event)) }
-    override func mouseDragged(with event: NSEvent) { press(row(at: event)) }
-
-    override func mouseUp(with event: NSEvent) {
-        press(nil)
-        if let row = row(at: event) { onPick(row) }
-    }
-
-    private func press(_ row: Int?) {
-        if row == pressed { return }
-        pressed = row
-        needsDisplay = true
-    }
 }

@@ -73,18 +73,25 @@ final class SampleStage: StageView {
 final class InputPane: SettingsPane {
     private let preferences: Preferences
     private let dictionary: DictionaryFile
+    private let environment: SettingsEnvironment
     let stage = SampleStage(height: SampleStage.height)
     let english = Tiles((.text("Rust"), "見分ける"), (.text("るst"), "見分けない"))
     let digits = Tiles((.text("3"), "半角"), (.text("３"), "全角"))
     let symbols = Tiles((.text("！"), "全角"), (.text("!"), "半角"))
     let space = Tiles((.space(isFull: true), "全角"), (.space(isFull: false), "半角"))
     let suggests = Tiles((.none, "出す"), (.none, "出さない"))
+    let ways = Tiles((.text("⇧⏎"), "で出す"), (.none, "出さない"))
+    let waysNote = Form.note("", width: InputPane.noteWidth)
+    /// What this Mac has for the other ways, once that is known.
+    private var supply: WaySupply?
+    private static let noteWidth = SettingsPane.width - SettingsPane.axis - SettingsPane.margin
     /// The settings that the sentence belongs to.
     private var shown: Settings?
 
-    init(_ preferences: Preferences, _ dictionary: DictionaryFile) {
+    init(_ preferences: Preferences, _ dictionary: DictionaryFile, _ environment: SettingsEnvironment) {
         self.preferences = preferences
         self.dictionary = dictionary
+        self.environment = environment
         super.init()
     }
 
@@ -94,14 +101,16 @@ final class InputPane: SettingsPane {
         symbols.onChoose = { [preferences] in preferences.fullWidthSymbols = $0 == 0 }
         space.onChoose = { [preferences] in preferences.fullWidthSpace = $0 == 0 }
         suggests.onChoose = { [preferences] in preferences.suggests = $0 == 0 }
-        let note = Form.note(
-            "英単語を見分けないときは、大文字を打つと、そこから確定するまでが英字になります。", width: SettingsPane.width - SettingsPane.axis - SettingsPane.margin)
-        let below = NSStackView(views: [note])
+        ways.onChoose = { [preferences] in preferences.offersWays = $0 == 0 }
+        let note = Form.note("英単語を見分けないときは、大文字を打つと、そこから確定するまでが英字になります。", width: Self.noteWidth)
+        let below = NSStackView(views: [note, waysNote])
+        below.orientation = .vertical
+        below.alignment = .leading
         below.edgeInsets = NSEdgeInsets(top: 4, left: SettingsPane.axis, bottom: 0, right: 0)
         return [
             stage, Form.space(8),
             Form.row("英単語", english), Form.row("数字", digits), Form.row("記号", symbols), Form.row("スペース", space),
-            Form.row("途中の候補", suggests),
+            Form.row("途中の候補", suggests), Form.row("ほかの言い方", ways),
             below, Form.space(18),
         ]
     }
@@ -112,10 +121,35 @@ final class InputPane: SettingsPane {
         symbols.show(preferences.fullWidthSymbols ? 0 : 1)
         space.show(preferences.fullWidthSpace ? 0 : 1)
         suggests.show(preferences.suggests ? 0 : 1)
+        ways.show(preferences.offersWays ? 0 : 1)
+        ways.isEnabled = supply != .absent
+        waysNote.stringValue = Self.note(supply)
         // The store asks for a refresh too, each time that something is recorded.
         if shown != preferences.session {
             shown = preferences.session
             stage.sample = SampleSentence(dictionary, preferences.session)
+        }
+    }
+
+    /// Finds out what this Mac has for the other ways. The person may have changed it in the System Settings.
+    func look() {
+        Task { [weak self, environment] in
+            let now = await environment.supply()
+            guard let self, now != supply else { return }
+            supply = now
+            guard isViewLoaded else { return }
+            refresh()
+            onResize()
+        }
+    }
+
+    static func note(_ supply: WaySupply?) -> String {
+        if supply == .absent { return "ほかの言い方は、macOS 26 以降で使えます。" }
+        let what = "打っている途中に shift + return を押すと、丁寧な言い方、英語、プログラムで使う名前が出ます。macOS の翻訳と Apple Intelligence が作り、文は Mac の外に出ません。"
+        return switch supply {
+        case .off: what + "いまは使えません。システム設定で Apple Intelligence をオンにすると使えます。"
+        case .english: what + "いまは Apple Intelligence が使えないので、英語だけが出ます。"
+        case .all, .absent, nil: what
         }
     }
 }

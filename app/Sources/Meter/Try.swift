@@ -32,7 +32,7 @@ private func show(_ keys: String, _ session: Session) {
     func text() -> String { reply.marked.segments.map(\.text).joined() }
     func choices(_ count: Int = 6) -> String {
         switch reply.panel {
-        case .hidden: ""
+        case .hidden, .ways: ""
         case .suggestions(let list, _, _), .candidates(let list, _):
             list.prefix(count).map { $0.text + ($0.isCorrection ? " (corrected)" : "") }.joined(separator: "  ")
         }

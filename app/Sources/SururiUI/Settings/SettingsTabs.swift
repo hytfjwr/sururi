@@ -12,7 +12,7 @@ final class SettingsTabs: NSTabViewController {
     private var panes: [SettingsPane] { [input, words, history, excluded] }
 
     init(_ method: InputMethod, _ environment: SettingsEnvironment) {
-        input = InputPane(method.preferences, method.dictionary)
+        input = InputPane(method.preferences, method.dictionary, environment)
         words = WordsPane(method, environment)
         history = HistoryPane(method.preferences, method.store, environment)
         excluded = ExcludedPane(method.preferences, environment.apps)

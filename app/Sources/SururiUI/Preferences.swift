@@ -32,6 +32,7 @@ public final class Preferences {
         static let symbols = "fullWidthSymbols"
         static let space = "fullWidthSpace"
         static let suggests = "suggests"
+        static let ways = "offersWays"
         static let records = "recordsHistory"
         static let count = "historyCount"
         static let days = "historyDays"
@@ -74,6 +75,12 @@ public final class Preferences {
         set { set(newValue, Key.suggests) }
     }
 
+    /// Offer other ways to say what has been typed, for shift and Enter.
+    var offersWays: Bool {
+        get { bool(Key.ways) }
+        set { set(newValue, Key.ways) }
+    }
+
     /// Keep what is committed. The person can pause it from the menu.
     var recordsHistory: Bool {
         get { bool(Key.records) }
@@ -112,6 +119,7 @@ public final class Preferences {
         settings.width.symbols = fullWidthSymbols ? .full : .half
         settings.fullWidthSpace = fullWidthSpace
         settings.suggests = suggests
+        settings.offersWays = offersWays
         return settings
     }
 }

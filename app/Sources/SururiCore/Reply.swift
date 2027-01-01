@@ -33,6 +33,7 @@ public enum Panel: Sendable {
     /// `next` is the one that Tab selects while none is.
     case suggestions(ChoiceList, selected: Int?, next: Int?)
     case candidates(ChoiceList, selected: Int)
+    case ways(Ways)
 }
 
 /// What the app layer has to do after a key.
@@ -47,6 +48,8 @@ public struct Reply: Sendable {
     public var panel = Panel.hidden
     /// Records of the history for this commit.
     public var rows: [UInt8] = []
+    /// A text that other ways to say it are wanted for. They go to `Session.take`.
+    public var question: String?
     /// A switch of the input mode to make.
     public var mode: InputMode?
 }
