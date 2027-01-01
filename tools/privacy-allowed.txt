@@ -6,3 +6,8 @@ app/Sources/Sururi/main.swift: NSLog("Sururi cannot start: %@", error.localizedD
 
 # Opens the list of input sources in System Settings, when the person asks for it. The address never changes.
 app/Sources/Sururi/InputSources.swift: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")!)
+
+# Says a text in other ways, when the person presses shift and Enter for it. Other processes of macOS do that on this
+# Mac: the language model is not the one on Apple's servers, and the translation is only used if it is installed.
+app/Sources/SururiUI/Ways/SystemWays.swift: import FoundationModels
+app/Sources/SururiUI/Ways/SystemWays.swift: @preconcurrency import Translation

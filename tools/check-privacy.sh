@@ -71,6 +71,8 @@ otool -L "$PROGRAM" | sed 1d | awk '{ print $1 }' > "$WORK/libraries"
     grep -E '^_OBJC_(META)?CLASS_\$_(NSURLSession.*|NSURLConnection|NSURLDownload|NSURLRequest|NSMutableURLRequest|NSNetService.*|NSHost|NSPort.*|NSSocketPort|NSStream|NSInputStream|NSOutputStream|WK.*|WebView|CK.*|NSUbiquitousKeyValueStore|NSUserActivity|NSSharingService.*|NSTask|NSAppleScript|NSXPCConnection|MC.*|MF.*)$' "$WORK/symbols" || :
     # The same from Swift: the module Network, and what Foundation has for the network.
     grep -E '^_\$s(7Network|10Foundation10URLRequest|So12NSURLSession)' "$WORK/symbols" || :
+    # The language model on Apple's servers. That on this Mac is another one.
+    grep 'PrivateCloudCompute' "$WORK/symbols" || :
     grep -E '/(Network|NetworkExtension|CFNetwork|WebKit|CloudKit|MultipeerConnectivity|SystemConfiguration|SafariServices|AuthenticationServices|CoreBluetooth|IOBluetooth|CoreWLAN|MessageUI|StoreKit|GameKit)\.framework/|libcurl|libresolv' "$WORK/libraries" || :
 } > "$WORK/network"
 none "the app uses nothing for the network" "$WORK/network"
@@ -113,9 +115,10 @@ tr '\n' '\0' < "$WORK/files" | xargs -0 perl -0777 -ne '
     }' > "$WORK/crash-lines"
 none "no message of a crash has a value in it" "$WORK/crash-lines"
 
-# Ways out that need no permission for the network, and ways around the look at the symbols.
-find_in_app 'NSWorkspace.*\.open|\.openURL|NSUserActivity|NSSharing|NSAppleScript|Process\(\)|dlopen|dlsym|NSClassFromString|NSSelectorFromString|_silgen_name|posix_spawn|URLSession|URLRequest|import (Network|WebKit|CloudKit)' > "$WORK/ways-out"
-none "the app hands nothing to other programs, and looks nothing up by its name" "$WORK/ways-out"
+# Ways out that need no permission for the network, among them the parts of macOS that other processes do, and ways
+# around the look at the symbols.
+find_in_app 'NSWorkspace.*\.open|\.openURL|NSUserActivity|NSSharing|NSAppleScript|Process\(\)|dlopen|dlsym|NSClassFromString|NSSelectorFromString|_silgen_name|posix_spawn|URLSession|URLRequest|import (Network|WebKit|CloudKit|Translation|FoundationModels)|PrivateCloudCompute' > "$WORK/ways-out"
+none "the app hands nothing to other programs, except where that is allowed, and looks nothing up by its name" "$WORK/ways-out"
 
 find_in_app 'kSecAttrSynchronizable' | grep -vE '\[kSecAttrSynchronizable as String\] = false$' >> "$WORK/any" || :
 find_in_app 'SecItemAdd\(' | cut -d: -f1 | sort -u | while IFS= read -r file; do
