@@ -240,7 +240,7 @@ final class WelcomeShowing: NSObject {
     // MARK: What else happens on the Mac
 
     private func watch() {
-        let here = NotificationCenter.default, apps = surroundings.apps
+        let here = surroundings.windows, apps = surroundings.apps
         here.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         here.addObserver(self, selector: #selector(wake), name: NSWindow.didChangeOcclusionStateNotification, object: light)
         here.addObserver(self, selector: #selector(wake), name: NSWindow.didBecomeKeyNotification, object: page)
@@ -304,7 +304,7 @@ final class WelcomeShowing: NSObject {
         course?.flow.end()
         link?.invalidate()
         link = nil
-        NotificationCenter.default.removeObserver(self)
+        surroundings.windows.removeObserver(self)
         surroundings.apps.removeObserver(self)
         for window in [soft, light, page, small] {
             window?.close()
