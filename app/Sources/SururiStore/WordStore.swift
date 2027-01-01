@@ -88,6 +88,8 @@ import SururiEngine
 
     private let file: URL
     private let sealer: any Sealer
+    /// Seconds to wait for another process that is saving.
+    private let patience: Double
     let queue = DispatchQueue(label: "sururi.words", qos: .utility)
     private var isLoading = false
     /// How many changes have been made here.
@@ -100,9 +102,10 @@ import SururiEngine
     /// Those that are not. Nil if there is nothing to save.
     private nonisolated(unsafe) var unsaved: [Change]?
 
-    public init(file: URL, sealer: any Sealer) {
+    public init(file: URL, sealer: any Sealer, patience: Double = 2) {
         self.file = file
         self.sealer = sealer
+        self.patience = patience
     }
 
     /// Loads in the background. While the file is unreadable, calling it again tries once more.
@@ -265,8 +268,15 @@ import SururiEngine
         do {
             let folder = file.deletingLastPathComponent()
             try Files.makeDirectory(folder)
-            // Between reading and writing no other process may write. Not every file system can do it.
-            let lock = try? Lock(folder, patience: 2)
+            // Between reading and writing no other process may write. If one takes long, the change waits for
+            // the next try, because it would write over what that one has.
+            let lock: Lock?
+            do {
+                lock = try Lock(folder, patience: patience)
+            } catch StoreError.failed {
+                // Not every file system can do it.
+                lock = nil
+            }
             defer { withExtendedLifetime(lock) {} }
             _ = try readAgain()
             let changes = unsaved ?? []
