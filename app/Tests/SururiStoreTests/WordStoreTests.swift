@@ -53,8 +53,8 @@ private func found(_ table: UserTable, _ reading: String) -> [String] {
 }
 
 /// A store that has loaded. `close` returns after all that the queue was asked to do before.
-@MainActor private func open(_ file: URL, _ sealer: any Sealer) async -> WordStore {
-    let store = WordStore(file: file, sealer: sealer)
+@MainActor private func open(_ file: URL, _ sealer: any Sealer, patience: Double = 2) async -> WordStore {
+    let store = WordStore(file: file, sealer: sealer, patience: patience)
     store.start()
     await store.close()
     return store
@@ -673,11 +673,31 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
         #expect(await inFile().count == WordStore.maxCount + 1)
     }
 
-    /// Each has a thread of its own for the file, so they do get in the way of each other.
-    @Test func manyAtOnceLoseNothing() async {
+    /// Saving may take the other long, on a Mac that is busy.
+    @Test func whatIsBeingSavedIsNotWrittenOver() async throws {
+        defer { folder.remove() }
+        let (first, _) = await openTwo([bridge])
+        let second = await open(folder.file, sealer, patience: 0.05)
+        var other: Lock? = try Lock(folder.directory, patience: 0)
+        second.put(sea)
+        await second.close()
+        #expect(second.state == .failed && second.words == [bridge, sea] && found(second.table, "うみ") == ["海"])
+        #expect(await inFile() == [bridge])
+        withExtendedLifetime(other) {}
+        other = nil
+        first.put(river)
+        await first.close()
+        await second.close()
+        #expect(second.state == .ready && second.words == [bridge, river, sea])
+        #expect(await inFile() == second.words)
+    }
+
+    /// Each has a thread of its own for the file, so they do get in the way of each other. Some give up before the
+    /// others are through, and try again.
+    @Test(arguments: [2, 0.01]) func manyAtOnceLoseNothing(_ patience: Double) async {
         defer { folder.remove() }
         var stores: [WordStore] = []
-        for _ in 0..<4 { stores.append(await open(folder.file, sealer)) }
+        for _ in 0..<4 { stores.append(await open(folder.file, sealer, patience: patience)) }
         var expected = Set<UserWord>()
         for i in 0..<5 {
             for (n, store) in stores.enumerated() {
@@ -690,8 +710,10 @@ private func contents(version: Int, _ words: [[String: Any]]) throws -> Data {
                     expected.remove(old)
                 }
             }
-            // None has to wait for the lock longer than the others need once.
-            for store in stores { await store.close() }
+            for store in stores {
+                await store.close()
+                for _ in 0..<500 where store.state == .failed { await store.close() }
+            }
         }
         let words = await inFile()
         #expect(words.count == expected.count && Set(words) == expected)
